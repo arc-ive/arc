@@ -36,7 +36,7 @@ vectors, not authorization state (V2-ADR-008).
 ## 2. Setup
 
 ```bash
-# 1. Backend and frontend running (see PROJECT_CONTEXT.md).
+# 1. Backend and frontend running (see README.md).
 # 2. Load knowledge - through the real API, not the database.
 python demo/load_knowledge.py \
   --tenant ref-acme-technologies \

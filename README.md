@@ -1,97 +1,53 @@
-# Arc
+# ARC
 
-> Enterprise multi-tenant AI platform for IT Services organizations.
+ARC gives a company an AI-accessible brain. It connects to the systems a company already uses, turns what it finds into cited answers and executable skills, and lets agents act on them inside strict tenant, permission and approval boundaries.
 
-## Project Status
+- [What ARC is and where it stands](docs/PRODUCT.md): the 13 modules and their status
+- [How it works](docs/ARCHITECTURE.md): request path, isolation, AI boundaries, data
+- [Security rules](SECURITY.md) and [working conventions](AGENTS.md)
+- [Decisions](docs/decisions/README.md): why it is built this way
 
-**Foundation Phase — X-10 complete, X-11 next**
+## Run it
 
-Arc has completed X-10 (tenant membership boundary enforcement) and is continuing Foundation Phase work. The team is establishing the engineering workflow, development environment, AI development system, documentation, security baseline, architecture decision process, and product roadmap before implementing the product modules.
+Needs Docker and Node 22.19 or newer.
 
-## Domain
+```bash
+cp .env.example .env
+docker compose up --build -d          # Postgres + API on http://localhost:8000
+cd frontend && npm ci && npm run dev  # UI on http://localhost:5173
+```
 
-**IT Services**
+Open the UI and pick a demo person. `APP_ENV=development` creates four demo companies and allows sign-in without credentials, so never expose it beyond your machine.
 
-## Team
+Out of the box every AI provider is a local fake: the app works, but answers are placeholders. For real answers set these in `.env`:
 
-- Bala — Engineering + AI Lead
-- Joe — Product + Roadmap Lead
-- Bharath — Platform + DevOps Lead
+| Setting | Value |
+|---|---|
+| `LLM_PROVIDER`, `LLM_MODEL`, `OPENROUTER_API_KEY` | `openrouter`, a model name, your key |
+| `EMBEDDING_PROVIDER`, `OPENAI_API_KEY` | `openai`, your key |
+| `CONNECTOR_PROVIDER_MODE`, `CONNECTOR_ENCRYPTION_KEY` | `live`, 32 random bytes in base64 |
 
-## Foundation Goals
+Outside `APP_ENV=development` the app refuses to start on fake providers or the example JWT secret.
 
-The Foundation Phase aims to establish:
+## Test it
 
-- Reproducible development environments
-- A controlled GitHub workflow
-- Pull request and CI quality gates
-- Durable project and AI context
-- Architecture decision records
-- Security and secret-handling rules
-- Product and requirements documentation
-- A standardized AI-assisted development workflow
+```bash
+docker compose --profile test run --rm arc-test                    # backend, real Postgres
+cd frontend && npm run lint && npm test && npm run build           # frontend
+cd frontend && npx playwright install chromium && npm run test:e2e # browser, needs the stack running
+```
 
-## Repository Structure
+Backend tests drop and recreate their schema, so they only accept a database whose name ends in `_test`.
+
+## Layout
 
 ```text
-.github/          GitHub workflows, templates and repository configuration
-.devcontainer/    Reproducible development container configuration
-docs/             Product, requirements, architecture and operational documentation
-scripts/          Developer and automation scripts
-src/              Application source code
-tests/            Shared test infrastructure
+src/arc/api            HTTP routes, middleware, request schemas
+src/arc/security       sign-in, sessions, roles, encryption
+src/arc/services       business logic: knowledge, retrieval, agent, skills, tools, connectors, webhooks
+src/arc/repositories   tenant-scoped SQL
+src/arc/db/schema.sql  the whole database schema
+frontend/              React app and browser tests
+tests/                 backend tests; tests/evaluation measures AI behaviour
+demo/                  sample company documents with known answers
 ```
-
-Additional application directories will be introduced when the agreed technical architecture requires them.
-
-## Source of Truth
-
-GitHub is the canonical source for:
-
-- Source code
-- Engineering documentation
-- Architecture decisions
-- AI project context
-- Security rules
-- Development conventions
-
-Linear is used for:
-
-- Work tracking
-- Issues
-- Cycles
-- Priorities
-- Roadmap execution
-
-AI tools are development aids. They do not replace the repository's authoritative documentation.
-
-## Quick Start (fresh clone)
-
-```powershell
-# 1. Clone and configure environment (safe development defaults)
-cp .env.example .env
-
-# 2. Start PostgreSQL + pgvector and the backend (schema is
-#    provisioned automatically from src/arc/db/schema.sql on first
-#    startup; restarts are idempotent and preserve data)
-docker compose up --build -d
-
-# 3. Verify health
-curl http://localhost:8000/health
-# {"status":"ok"}
-
-# 4. Start the frontend (requires Node 24)
-cd frontend
-npm install
-npm run dev
-# http://localhost:5173
-```
-
-Fresh database provisioning is exercised by CI (``schema-bootstrap``
-job) and covered by ``tests/test_schema_bootstrap.py``.
-
-## Development Status
-
-X-10 (tenant membership boundary) is implemented and verified. The product modules are **not yet under implementation**.
-
-See `CURRENT_STATE.md` for the current engineering state.

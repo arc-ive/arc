@@ -6,7 +6,7 @@
 
 This document consolidates the V2 architectural decisions resulting from the reconciled Bala/Bharath audits and the product direction agreed for Arc.
 
-All decisions in this document are numbered V2-ADR-001 through V2-ADR-028. When this V2-ADR set conflicts with an older draft ADR or with the historical ADRs under `docs/architecture/decisions/`, this V2-ADR set is authoritative for V2 implementation.
+All decisions in this document are numbered V2-ADR-001 through V2-ADR-028. When this V2-ADR set conflicts with an older draft ADR or with the historical ADRs under `docs/decisions/`, this V2-ADR set is authoritative for V2 implementation.
 
 ---
 

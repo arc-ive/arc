@@ -165,7 +165,7 @@ entirely out of reach.
 
 ## Related Documents
 
-- `docs/architecture/decisions/ADR-003-company-brain-document-identity-and-re-ingestion.md`
+- `docs/decisions/ADR-003-company-brain-document-identity-and-re-ingestion.md`
 
 ## Related Work
 

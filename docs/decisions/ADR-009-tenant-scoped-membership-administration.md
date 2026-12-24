@@ -178,7 +178,7 @@ into a workspace is administration. Invitation deserves its own design.
 
 ## Related Documents
 
-- `docs/architecture/decisions/ADR-008-tenant-membership-and-application-rbac-roles.md`
+- `docs/decisions/ADR-008-tenant-membership-and-application-rbac-roles.md`
 
 ## Related Work
 

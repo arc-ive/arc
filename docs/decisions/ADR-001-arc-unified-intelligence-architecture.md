@@ -714,7 +714,7 @@ AWS follows local validation. Exact service mapping remains open.
 
 - `docs/requirements/PRD.md`
 - `docs/requirements/TRD.md`
-- `docs/architecture/decisions/ADR_TEMPLATE.md`
+- `docs/decisions/ADR_TEMPLATE.md`
 
 The PRD defines product behavior and contains the canonical product-level
 architecture diagram.

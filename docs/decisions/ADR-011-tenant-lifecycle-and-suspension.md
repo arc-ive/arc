@@ -183,7 +183,7 @@ records an operator needs after a customer leaves.
 
 ## Related Documents
 
-- `docs/architecture/decisions/ADR-008-tenant-membership-and-application-rbac-roles.md`
+- `docs/decisions/ADR-008-tenant-membership-and-application-rbac-roles.md`
 
 ## Related Work
 
