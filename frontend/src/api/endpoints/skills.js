@@ -1,8 +1,8 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
-export async function listSkills(tenantId) {
-  const response = await client.get(`/tenants/${encodeURIComponent(tenantId)}/skills`)
-  return response.data.items
+export function listSkills(tenantId, page) {
+  return getPage(`/tenants/${encodeURIComponent(tenantId)}/skills`, page)
 }
 
 export async function getSkill(tenantId, skillId) {

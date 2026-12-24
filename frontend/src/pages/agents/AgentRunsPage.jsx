@@ -16,11 +16,11 @@ import { Textarea } from '../../components/ui/Textarea.jsx'
 import { Spinner } from '../../components/ui/Spinner.jsx'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
-
-const RUN_LIMIT = 20
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
 
 /**
- * Bounded Agent runs (PRD 09).
+ * Bounded Agent runs.
  *
  * Starting a run posts to the real `POST /agent/runs`; history is read
  * from the observability aggregate. The two require different
@@ -173,9 +173,9 @@ export function AgentRunsPage() {
   const canExecute = can('agent:execute')
   const canReadHistory = can('observability:read')
 
-  const runsQuery = useQuery({
-    queryKey: queryKeys.agentRuns(tenantId, RUN_LIMIT),
-    queryFn: () => listAgentRuns(tenantId, { limit: RUN_LIMIT }),
+  const runsQuery = usePagedList({
+    queryKey: queryKeys.agentRuns(tenantId),
+    queryFn: (page) => listAgentRuns(tenantId, page),
     enabled: canReadHistory && Boolean(tenantId),
   })
 
@@ -183,11 +183,11 @@ export function AgentRunsPage() {
     mutationFn: () => runAgent(tenantId, { goal: goal.trim() }),
     onSuccess: () => {
       setGoal('')
-      queryClient.invalidateQueries({ queryKey: queryKeys.agentRuns(tenantId, RUN_LIMIT) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.agentRuns(tenantId) })
     },
   })
 
-  const runs = runsQuery.data?.items ?? []
+  const runs = runsQuery.data ?? []
   const canSubmit = goal.trim().length > 0 && !startMutation.isPending
 
   const handleSubmit = (event) => {
@@ -310,6 +310,7 @@ export function AgentRunsPage() {
                   canReadHistory={canReadHistory}
                 />
               ))}
+              <LoadMore list={runsQuery} />
             </div>
           )}
         </section>

@@ -14,7 +14,7 @@ import { cn } from '../../lib/cn.js'
  *
  * Twelve call sites hand-rolled the second shape, in three different
  * paddings (`px-3 py-2.5`, `px-3.5 py-3`, and one with `mb-4` baked in),
- * which is the duplication ARC_DESIGN_SYSTEM.md §19 warns about. Routing
+ * which is duplication. Routing
  * them through `ErrorState` instead would have been worse, not better — a
  * centred full-region failure state is the wrong shape for "this one save
  * did not go through".

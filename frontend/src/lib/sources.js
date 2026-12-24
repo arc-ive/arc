@@ -21,8 +21,8 @@ export const sourceLabels = {
  * colour-named Badge API hid this — "red" asserts nothing, "danger" does.
  *
  * The label already names the type, so nothing is lost. If scanning a large
- * library proves harder without a colour channel, PR-3 owns Company Brain
- * presentation and can introduce a categorical palette that is distinct
+ * library proves harder without a colour channel, Company Brain
+ * presentation can introduce a categorical palette that is distinct
  * from the status one.
  */
 export const sourceVariants = {
@@ -32,8 +32,4 @@ export const sourceVariants = {
   troubleshooting: 'neutral',
   internal_knowledge: 'neutral',
   solution: 'neutral',
-}
-
-export function isKnowledgeSource(value) {
-  return KNOWLEDGE_SOURCES.includes(value)
 }

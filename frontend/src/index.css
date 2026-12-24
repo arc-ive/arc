@@ -3,8 +3,7 @@
 /* ====================================================================
    Arc — visual language.
 
-   See docs/design/ARC_VISUAL_LANGUAGE.md for the reasoning. The short
-   version: Arc is a record, not an assistant, so it is set like one —
+   Arc is a record, not an assistant, so it is set like one —
    editorial serif for content, a public-information grotesque for
    chrome, mono for the identifiers Arc is full of.
 
@@ -82,7 +81,7 @@
 
   /* Arc Ink — one saturated blue, used as a marking and never as a fill
      for meaning. Status colours are separate and always paired with a
-     word, per ARC_DESIGN_SYSTEM.md §12. */
+     word, never colour alone. */
   --arc-accent: #1f3a8a;
 
   /* Status. Two sets, because a colour legible on paper is not legible

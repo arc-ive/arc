@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, Plus } from 'lucide-react'
 import { queryKeys } from '../../api/queryKeys.js'
 import {
@@ -19,6 +19,8 @@ import { Select } from '../../components/ui/Select.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
 import { errorMessage } from '../../api/errors.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { usePagedList } from '../../lib/usePagedList.js'
 
 const PROVIDERS = [
   { value: 'github', label: 'GitHub', targetHint: 'owner/repo (e.g. arc-ive/arc)' },
@@ -56,52 +58,49 @@ function CreateConnectorDialog({ open, onClose }) {
   const selectedProvider = PROVIDERS.find((p) => p.value === provider)
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <div className="w-full max-w-md rounded-xl border border-line bg-surface-overlay p-6 shadow-xl">
-        <h2 className="text-lg font-semibold text-fg mb-4">Create Connector</h2>
-        {error && (
-          <InlineError className="mb-4">
-            {errorMessage(error)}
-          </InlineError>
-        )}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Select
-            label="Provider"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            disabled={createMutation.isPending}
-          >
-            {PROVIDERS.map((p) => (
-              <option key={p.value} value={p.value}>{p.label}</option>
-            ))}
-          </Select>
-          <Input
-            label="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Main GitHub integration"
-            required
-            disabled={createMutation.isPending}
-          />
-          <Input
-            label="Target"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            placeholder={selectedProvider?.targetHint ?? 'Provider-specific target'}
-            required
-            disabled={createMutation.isPending}
-            hint={selectedProvider?.targetHint}
-          />
-          <div className="flex justify-end gap-3">
-            <Button variant="secondary" onClick={onClose} disabled={createMutation.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending || !name.trim() || !target.trim()}>
-              {createMutation.isPending ? 'Creating...' : 'Create'}
-            </Button>
-          </div>
-        </form>
-      </div>
+    <Dialog open={open} onClose={onClose} title="Create Connector">
+      {error && (
+        <InlineError className="mb-4">
+          {errorMessage(error)}
+        </InlineError>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Select
+          label="Provider"
+          value={provider}
+          onChange={(e) => setProvider(e.target.value)}
+          disabled={createMutation.isPending}
+        >
+          {PROVIDERS.map((p) => (
+            <option key={p.value} value={p.value}>{p.label}</option>
+          ))}
+        </Select>
+        <Input
+          label="Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Main GitHub integration"
+          required
+          disabled={createMutation.isPending}
+        />
+        <Input
+          label="Target"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          placeholder={selectedProvider?.targetHint ?? 'Provider-specific target'}
+          required
+          disabled={createMutation.isPending}
+          hint={selectedProvider?.targetHint}
+        />
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" onClick={onClose} disabled={createMutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={createMutation.isPending || !name.trim() || !target.trim()}>
+            {createMutation.isPending ? 'Creating...' : 'Create'}
+          </Button>
+        </div>
+      </form>
     </Dialog>
   )
 }
@@ -115,11 +114,12 @@ export function ConnectorsPage() {
   const canSync = can('connector:sync')
   const [showCreate, setShowCreate] = useState(false)
 
-  const { data: connectors, isLoading, error } = useQuery({
+  const connectorList = usePagedList({
     queryKey: queryKeys.connectors(tenantId),
-    queryFn: () => listConnectors(tenantId),
+    queryFn: (page) => listConnectors(tenantId, page),
     enabled: Boolean(tenantId),
   })
+  const { data: connectors, total, isLoading, isError, error } = connectorList
 
   const syncMutation = useMutation({
     mutationFn: (connectorId) => syncConnector(tenantId, connectorId),
@@ -144,8 +144,8 @@ export function ConnectorsPage() {
           <h1 className="type-display-lg text-fg">Sources</h1>
           {!isLoading && connectors?.length > 0 && (
             <p className="mt-2 text-[14px] text-fg-muted">
-              {connectors.length}{' '}
-              {connectors.length === 1 ? 'system' : 'systems'} Arc reads company
+              {total}{' '}
+              {total === 1 ? 'system' : 'systems'} Arc reads company
               knowledge from
             </p>
           )}
@@ -166,9 +166,9 @@ export function ConnectorsPage() {
           <Skeleton className="h-6 w-64" />
         </div>
       )}
-      {error && <div className="mt-8"><ErrorState error={error} /></div>}
+      {isError && <div className="mt-8"><ErrorState error={error} /></div>}
 
-      {!isLoading && !error && (!connectors || connectors.length === 0) && (
+      {!isLoading && !isError && (!connectors || connectors.length === 0) && (
         <div className="measure mt-8 border-t border-line pt-6">
           <p className="type-prose text-fg-subtle">
             Nothing is connected yet.
@@ -185,7 +185,7 @@ export function ConnectorsPage() {
         </div>
       )}
 
-      {!isLoading && !error && connectors?.length > 0 && (
+      {!isLoading && !isError && connectors?.length > 0 && (
         <>
           {syncMutation.isError && (
             <InlineError className="mt-8">
@@ -261,6 +261,7 @@ export function ConnectorsPage() {
               </li>
             ))}
           </ul>
+          <LoadMore list={connectorList} />
 
           {/* Stated rather than implied: the record carries no last-sync
               time, so the page cannot claim one. */}

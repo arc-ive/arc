@@ -13,7 +13,10 @@ vi.mock('../../api/endpoints/tools.js', () => ({
 }))
 
 vi.mock('../../api/endpoints/approvals.js', () => ({
-  listApprovals: (...args) => mockListApprovals(...args),
+  listApprovals: async (...args) => {
+    const items = await mockListApprovals(...args)
+    return { items, total: items.length, page: 1, page_size: 100 }
+  },
   decideApproval: (...args) => mockDecideApproval(...args),
 }))
 
@@ -45,7 +48,7 @@ function renderWithProviders() {
   )
 }
 
-// Mirrors the reproduction in issue #224: three approvals, none pending.
+// Mirrors the reported reproduction: three approvals, none pending.
 const MOCK_APPROVALS = [
   {
     id: 'ap-approved',
@@ -91,7 +94,7 @@ describe('ApprovalsPage status filter', () => {
   })
 
   it('includes the status filter in the query key', () => {
-    // Regression guard for #224: the key must change with the filter,
+    // Regression guard: the key must change with the filter,
     // otherwise React Query serves the previous status from cache.
     expect(queryKeys.approvalsList('t-123', null)).not.toEqual(
       queryKeys.approvalsList('t-123', 'pending'),
@@ -112,14 +115,15 @@ describe('ApprovalsPage status filter', () => {
     renderWithProviders()
 
     expect(await screen.findByText('Check service health')).toBeInTheDocument()
-    expect(mockListApprovals).toHaveBeenCalledTimes(1)
-    expect(mockListApprovals).toHaveBeenLastCalledWith('t-123', { status: null })
+    // The second call is the headline's own count of what is pending.
+    expect(mockListApprovals).toHaveBeenCalledTimes(2)
+    expect(mockListApprovals).toHaveBeenCalledWith('t-123', { status: null, offset: 0 })
 
     await user.click(screen.getByRole('button', { name: 'pending' }))
 
     // The bug: no second call was ever issued for the whole page lifetime.
-    await waitFor(() => expect(mockListApprovals).toHaveBeenCalledTimes(2))
-    expect(mockListApprovals).toHaveBeenLastCalledWith('t-123', { status: 'pending' })
+    await waitFor(() => expect(mockListApprovals).toHaveBeenCalledTimes(3))
+    expect(mockListApprovals).toHaveBeenLastCalledWith('t-123', { status: 'pending', offset: 0 })
   })
 
   it('renders only approvals matching the selected status', async () => {
@@ -168,7 +172,7 @@ describe('ApprovalsPage status filter', () => {
   })
 })
 
-describe('spending an approved request (issue #300)', () => {
+describe('spending an approved request', () => {
   const APPROVED = {
     id: 'appr-run-1',
     tool_name: 'grant_temporary_access',
@@ -222,6 +226,36 @@ describe('spending an approved request (issue #300)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('does not offer it once the approval has been used', async () => {
+    mockListApprovals.mockResolvedValue([
+      { ...APPROVED, consumed_at: '2026-01-01T02:00:00Z' },
+    ])
+    renderWithProviders()
+
+    await screen.findByText(/grant temporary access/i)
+    expect(screen.queryByRole('button', { name: /run it now/i })).not.toBeInTheDocument()
+  })
+
+  it('does not offer it without tool:execute', async () => {
+    mockCan.mockImplementation((p) => p !== 'tool:execute')
+    mockListApprovals.mockResolvedValue([APPROVED])
+    renderWithProviders()
+
+    await screen.findByText(/grant temporary access/i)
+    expect(screen.queryByRole('button', { name: /run it now/i })).not.toBeInTheDocument()
+  })
+
+  it('reports the reason the server gave when a run is refused', async () => {
+    mockListApprovals.mockResolvedValue([APPROVED])
+    mockExecuteTool.mockRejectedValue(new Error('Tool execution is not permitted'))
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tool execution is not permitted')
+  })
+
   it('does not offer it while a request is still pending', async () => {
     mockListApprovals.mockResolvedValue([{ ...APPROVED, status: 'pending' }])
     renderWithProviders()
@@ -255,7 +289,7 @@ describe('the self-scoped reader (ADR-012)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUseAuth.mockReturnValue({ principal: { sub: 'ops-user' } })
-    mockCan.mockReturnValue(false)
+    mockCan.mockImplementation((p) => p === 'tool:execute')
     mockListApprovals.mockResolvedValue([OWN_APPROVED])
   })
 
@@ -272,7 +306,7 @@ describe('the self-scoped reader (ADR-012)', () => {
     renderWithProviders()
 
     await waitFor(() => expect(mockListApprovals).toHaveBeenCalled())
-    expect(mockListApprovals).toHaveBeenCalledWith('t-123', { status: null })
+    expect(mockListApprovals).toHaveBeenCalledWith('t-123', { status: null, offset: 0 })
   })
 
   it('lets the requester spend the approval they were granted', async () => {

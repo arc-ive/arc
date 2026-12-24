@@ -1,6 +1,5 @@
-import client from '../client.js'
+import { getPage } from '../pages.js'
 
-export async function listWebhookEvents(tenantId) {
-  const response = await client.get(`/tenants/${tenantId}/webhooks/events`)
-  return response.data.items
+export function listWebhookEvents(tenantId, page) {
+  return getPage(`/tenants/${tenantId}/webhooks/events`, page)
 }

@@ -12,7 +12,10 @@ const mockDeleteSkill = vi.fn()
 const mockExecuteSkill = vi.fn()
 
 vi.mock('../../api/endpoints/skills.js', () => ({
-  listSkills: (...args) => mockListSkills(...args),
+  listSkills: async (...args) => {
+    const items = await mockListSkills(...args)
+    return { items, total: items.length, page: 1, page_size: 100 }
+  },
   getSkill: (...args) => mockGetSkill(...args),
   createSkill: (...args) => mockCreateSkill(...args),
   updateSkill: (...args) => mockUpdateSkill(...args),
@@ -205,7 +208,7 @@ describe('SkillsPage — execution controls', () => {
 
     expect(await screen.findByText('Failed')).toBeInTheDocument()
     // Humanised, like agent run failures. The identifier itself is the
-    // backend's key; ARC_UX_SPEC.md §1 keeps it off the screen.
+    // backend's key; it stays off the screen.
     expect(screen.getByText(/Inactive skill/i)).toBeInTheDocument()
     expect(screen.queryByText('inactive_skill')).not.toBeInTheDocument()
   })
@@ -290,7 +293,7 @@ describe('SkillsPage — execution controls', () => {
   })
 
   it('shows the empty state when the tenant has no skills', async () => {
-    // Replaces a demo-mode test. Demo Mode is gone (PR-2 decision D4); the
+    // Replaces a demo-mode test. Demo Mode is gone; the
     // behaviour worth pinning is the genuine empty state.
     mockListSkills.mockResolvedValueOnce([])
     renderWithProviders(<SkillsPage view="list" />)
@@ -893,5 +896,33 @@ describe('SkillsPage — delete controls', () => {
       'Skill is referenced by a webhook action',
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+})
+
+describe('SkillsPage — after creating', () => {
+  it('goes to the new skill and confirms it', async () => {
+    vi.clearAllMocks()
+    mockUseTenant.mockReturnValue({ tenantId: 't-123' })
+    mockCan.mockReturnValue(true)
+    mockCreateSkill.mockResolvedValue({ id: 'skill-new' })
+    mockGetSkill.mockResolvedValue({ ...MOCK_SKILLS[0], id: 'skill-new' })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/app/t/t-123/skills/new']}>
+          <Routes>
+            <Route path="/app/t/:tenantId/skills/new" element={<SkillsPage view="new" />} />
+            <Route path="/app/t/:tenantId/skills/:skillId" element={<SkillsPage view="detail" />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await user.type(screen.getByLabelText(/^name/i), 'Restart service')
+    await user.type(screen.getByLabelText(/^purpose/i), 'Recover it')
+    await user.click(screen.getByRole('button', { name: 'Create skill' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Skill created.')
+    expect(mockGetSkill).toHaveBeenCalledWith('t-123', 'skill-new')
   })
 })

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import {
   ArrowUpRight,
   Loader2,
@@ -21,6 +21,7 @@ import { queryKeys } from '../../api/queryKeys.js'
 import { documentTitle } from '../../lib/knowledge.js'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
 import { toApiError } from '../../api/errors.js'
+import { usePagedList } from '../../lib/usePagedList.js'
 
 /**
  * The questions that type themselves into the empty field.
@@ -77,14 +78,13 @@ export function AskArcPage() {
   const sources = answer ? parseCitations(answer.citations, tenantId) : []
 
   // What Arc can actually search, for the empty state's rail.
-  const knowledge = useQuery({
+  const knowledge = usePagedList({
     queryKey: queryKeys.knowledge(tenantId),
-    queryFn: () => getKnowledge(tenantId),
+    queryFn: (page) => getKnowledge(tenantId, page),
     enabled: Boolean(tenantId),
   })
-  const corpus = Array.isArray(knowledge.data)
-    ? knowledge.data
-    : (knowledge.data?.items ?? [])
+  const corpus = knowledge.data ?? []
+  const corpusTotal = knowledge.total ?? 0
   const lastSubmitRef = useRef(0)
   const [touched, setTouched] = useState(false)
 
@@ -256,7 +256,7 @@ export function AskArcPage() {
             <InlineError>
               {/* Deliberately not errorMessage(error): that returns the
                   backend's own `detail`, which on a 500 is whatever the
-                  server said. ARC_UX_SPEC.md §1 rules out raw API errors,
+                  server said. Raw API errors are not for readers,
                   and the primary product surface is the last place to
                   leak one. */}
               <p className="font-medium text-fg">{askErrorTitle(error)}</p>
@@ -349,7 +349,7 @@ export function AskArcPage() {
             <>
               <h2 className="type-label text-fg-muted">
                 Arc is reading
-                {corpus.length > 0 && ` · ${corpus.length}`}
+                {corpusTotal > 0 && ` · ${corpusTotal}`}
               </h2>
               {knowledge.isPending ? (
                 <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
@@ -376,7 +376,7 @@ export function AskArcPage() {
                     ))}
                   </ul>
                   <p className="measure-tight mt-3 text-[12.5px] leading-relaxed text-fg-muted">
-                    {corpus.length > 5 && `and ${corpus.length - 5} more. `}
+                    {corpusTotal > 5 && `and ${corpusTotal - 5} more. `}
                     Arc never answers from outside these.
                   </p>
                 </>

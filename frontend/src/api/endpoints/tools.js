@@ -1,8 +1,8 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
-export async function listTools(tenantId) {
-  const response = await client.get(`/tenants/${tenantId}/tools`)
-  return response.data.items
+export function listTools(tenantId, page) {
+  return getPage(`/tenants/${tenantId}/tools`, page)
 }
 
 export async function executeTool(tenantId, toolName, input = {}, approvalId = null) {

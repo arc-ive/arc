@@ -40,7 +40,7 @@ import { Sidebar } from '../shell/Sidebar.jsx'
  * The real permission matrix, transcribed from `ROLE_PERMISSIONS` in
  * `src/arc/security/authorization.py`.
  *
- * PR-2 made navigation permission-derived, so a harness that invented
+ * Navigation became permission-derived, so a harness that invented
  * permission sets would assert nothing useful. These are the sets the
  * backend actually returns from `GET /auth/me`.
  */
@@ -240,7 +240,7 @@ describe('Sidebar permission-derived navigation', () => {
     })
 
     it('labels the webhook route Webhooks, not Activity', () => {
-      // Review on #282: the route serves GET ~/webhooks/events — webhook
+      // The route serves GET ~/webhooks/events — webhook
       // deliveries. "Activity" promises all workspace activity (agent runs,
       // skill executions, knowledge changes) and delivers one slice of it.
       renderSidebar('company_administrator')
@@ -249,7 +249,7 @@ describe('Sidebar permission-derived navigation', () => {
     })
 
     it('does not offer a second view of the usage endpoint', () => {
-      // Review on #282: Observability was labelled "Health" but called the
+      // Observability was labelled "Health" but called the
       // same getTenantUsageSummary endpoint as Usage and rendered a card
       // titled "Usage Summary". Two nav items, one dataset.
       renderSidebar('company_administrator')
@@ -258,14 +258,14 @@ describe('Sidebar permission-derived navigation', () => {
     })
 
     it('no longer offers Tools as a top-level area', () => {
-      // PRD §13: tools are platform-owned, and the tenant API has no
+      // Tools are platform-owned, and the tenant API has no
       // create/update/delete. There is nothing to manage here.
       renderSidebar('company_administrator')
       expect(workspaceRoutes()).not.toContain('tools')
     })
 
     it('does not route to the removed non-functional surfaces', () => {
-      // PR-1 deleted the Operations, Incidents and Activity SHELL PAGES.
+      // We deleted the Operations, Incidents and Activity SHELL PAGES.
       // "Operations" and "Activity" now exist as an area name and a nav
       // label, so this asserts on routes rather than on words.
       renderSidebar('company_administrator')
@@ -329,7 +329,7 @@ describe('Sidebar permission-derived navigation', () => {
     })
   })
 
-  describe('unresolved profile fails closed (PRD P4)', () => {
+  describe('unresolved profile fails closed', () => {
     it('offers nothing while permissions are unknown', () => {
       // The old default case returned the FULL product surface for an
       // unknown role. An unresolved profile must offer the minimum.

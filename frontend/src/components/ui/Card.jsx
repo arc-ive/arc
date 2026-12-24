@@ -59,15 +59,3 @@ export function CardHeader({ className, title, description, action, ...props }) 
 export function CardContent({ className, ...props }) {
   return <div className={cn('px-5 py-4', className)} {...props} />
 }
-
-export function CardFooter({ className, ...props }) {
-  return (
-    <div
-      className={cn(
-        'border-t border-line px-5 py-3',
-        className,
-      )}
-      {...props}
-    />
-  )
-}

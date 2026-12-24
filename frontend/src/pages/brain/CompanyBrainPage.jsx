@@ -18,12 +18,15 @@ import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { SkeletonCard } from '../../components/ui/Skeleton.jsx'
 import { cn } from '../../lib/cn.js'
+import { isQueryFailed, isQueryLoading, STALLED_MESSAGE } from '../../api/queryState.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
 
 /**
  * Company Brain — the central knowledge surface.
  *
  * The information architecture mirrors the backend's real knowledge source
- * taxonomy (TRD 9.2): policies, procedures, incident reports,
+ * taxonomy: policies, procedures, incident reports,
  * troubleshooting documents, internal knowledge, and historical solutions.
  * The "Sources & provenance" tab summarizes where knowledge comes from.
  */
@@ -56,10 +59,12 @@ export function CompanyBrainPage() {
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebounced(query)
 
-  const knowledge = useQuery({
+  const knowledge = usePagedList({
     queryKey: queryKeys.knowledge(tenantId),
-    queryFn: () => getKnowledge(tenantId),
+    queryFn: (page) => getKnowledge(tenantId, page),
     enabled: Boolean(tenantId),
+    // Type tabs and per-type counts are computed here, so need every document.
+    loadAll: tab !== 'all',
   })
 
   const search = useQuery({
@@ -102,8 +107,8 @@ export function CompanyBrainPage() {
           <h1 className="type-display-lg text-fg">Company Brain</h1>
           {!knowledge.isPending && documents.length > 0 && (
             <p className="mt-2 text-[14px] text-fg-muted">
-              {documents.length}{' '}
-              {documents.length === 1 ? 'document' : 'documents'} Arc can
+              {knowledge.total}{' '}
+              {knowledge.total === 1 ? 'document' : 'documents'} Arc can
               answer from
             </p>
           )}
@@ -219,6 +224,19 @@ export function CompanyBrainPage() {
           </Card>
         )}
 
+      {isSearching && isQueryLoading(search) && <SkeletonCard />}
+
+      {isSearching && isQueryFailed(search) && (
+        <Card>
+          <ErrorState
+            title="Search failed"
+            message={search.error ? errorMessage(search.error) : STALLED_MESSAGE}
+            onRetry={() => search.refetch()}
+            error={search.error}
+          />
+        </Card>
+      )}
+
       {isSearching &&
         !search.isPending &&
         !search.isError &&
@@ -263,6 +281,7 @@ export function CompanyBrainPage() {
         filtered.length === 0 &&
         !knowledge.isPending &&
         !knowledge.isError &&
+        !knowledge.hasNextPage &&
         knowledge.data?.length > 0 &&
         tab !== 'sources' && (
           <Card>
@@ -306,6 +325,8 @@ export function CompanyBrainPage() {
             ))}
           </section>
         )}
+
+      {!isSearching && tab !== 'sources' && <LoadMore list={knowledge} />}
 
     </div>
   )

@@ -26,7 +26,7 @@ import { ErrorState } from '../../components/ui/ErrorState.jsx'
 
 const FIXTURE = {
   window_hours: 24,
-  // Issue #223: the backend has always returned these; the page ignored them.
+  // The backend has always returned these; the page ignored them.
   llm: {
     total_calls: 312,
     total_tokens: 48210,
@@ -207,11 +207,11 @@ describe('TenantUsagePage field mapping', () => {
 })
 
 /**
- * Issue #223: the page reported metrics the backend does track as
+ * The page reported metrics the backend does track as
  * "Not tracked". These cover the distinction the issue asks for —
  * a real zero, a genuinely absent metric, and a failed request.
  */
-describe('TenantUsagePage metric honesty (Issue #223)', () => {
+describe('TenantUsagePage metric honesty', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUseAuth.mockReturnValue({ principal: { sub: 'user-1' } })

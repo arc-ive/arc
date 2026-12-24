@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PlatformUsersPage } from './PlatformUsersPage.jsx'
 
+const page = (items) => ({ items, total: items.length, page: 1, page_size: 100 })
+
 vi.mock('../../auth/useAuth.js', () => ({
   useAuth: () => ({
     principal: { sub: 'demo-user', roles: ['platform_administrator'] },
@@ -21,7 +23,7 @@ vi.mock('../../api/endpoints/users.js', () => ({
     updated_at: '2026-01-01T00:00:00Z',
   }),
   listPlatformUsers: vi.fn(),
-  getTenantUsers: vi.fn().mockResolvedValue([]),
+  getTenantUsers: vi.fn(),
 }))
 
 function renderWithProviders(ui) {
@@ -44,7 +46,7 @@ describe('PlatformUsersPage', () => {
 
   it('renders the page title', async () => {
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([])
+    listPlatformUsers.mockResolvedValue(page([]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -58,7 +60,7 @@ describe('PlatformUsersPage', () => {
 
   it('shows empty state when no users exist', async () => {
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([])
+    listPlatformUsers.mockResolvedValue(page([]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -69,7 +71,7 @@ describe('PlatformUsersPage', () => {
 
   it('shows New user button', async () => {
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([])
+    listPlatformUsers.mockResolvedValue(page([]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -79,7 +81,7 @@ describe('PlatformUsersPage', () => {
 
   it('displays user table when users exist', async () => {
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       {
         id: 'u-1',
         email: 'alice@example.com',
@@ -96,7 +98,7 @@ describe('PlatformUsersPage', () => {
         created_at: '2026-02-01T00:00:00Z',
         updated_at: '2026-02-01T00:00:00Z',
       },
-    ])
+    ]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -111,7 +113,7 @@ describe('PlatformUsersPage', () => {
   })
 
   it('enables New user for a platform administrator', async () => {
-    // Replaces a demo-mode test. Demo Mode is gone (PR-2 decision D4) and
+    // Replaces a demo-mode test. Demo Mode is gone and
     // with it the disabled variant it was the only cause of. Reaching this
     // page requires the platform-admin guard, so the control is live.
     renderWithProviders(<PlatformUsersPage />)
@@ -252,7 +254,7 @@ describe('PlatformUsersPage', () => {
   })
 })
 
-describe('grouping by company (issue #296)', () => {
+describe('grouping by company', () => {
   const ACME = { tenant_id: 't-acme', tenant_name: 'Acme Technologies', role: 'owner' }
   const NOVA = { tenant_id: 't-nova', tenant_name: 'Nova Systems', role: 'member' }
 
@@ -272,10 +274,10 @@ describe('grouping by company (issue #296)', () => {
     // One flat list of every person across every customer is unreadable
     // the moment there is more than one customer.
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       person('u1', 'a@acme.example', [ACME]),
       person('u2', 'b@nova.example', [NOVA]),
-    ])
+    ]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -290,9 +292,9 @@ describe('grouping by company (issue #296)', () => {
   it('shows a person in every company they belong to', async () => {
     // Hiding the second membership would misrepresent their access.
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       person('u1', 'consultant@example.com', [ACME, NOVA]),
-    ])
+    ]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -305,9 +307,9 @@ describe('grouping by company (issue #296)', () => {
     // groups, so a platform holding users but no memberships -- a fresh
     // deployment -- rendered an empty page.
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       person('u1', 'platform-admin@example.com', []),
-    ])
+    ]))
 
     renderWithProviders(<PlatformUsersPage />)
 
@@ -319,10 +321,10 @@ describe('grouping by company (issue #296)', () => {
 
   it('filters by role without emptying the directory', async () => {
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       person('u1', 'owner@acme.example', [ACME]),
       person('u2', 'member@nova.example', [NOVA]),
-    ])
+    ]))
     const user = userEvent.setup()
     renderWithProviders(<PlatformUsersPage />)
 
@@ -337,10 +339,10 @@ describe('grouping by company (issue #296)', () => {
     // A role filter asks "who holds this role"; someone with no
     // membership holds none, so they belong in neither result.
     const { listPlatformUsers } = await import('../../api/endpoints/users.js')
-    listPlatformUsers.mockResolvedValue([
+    listPlatformUsers.mockResolvedValue(page([
       person('u1', 'owner@acme.example', [ACME]),
       person('u2', 'nobody@example.com', []),
-    ])
+    ]))
     const user = userEvent.setup()
     renderWithProviders(<PlatformUsersPage />)
 

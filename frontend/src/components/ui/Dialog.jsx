@@ -4,6 +4,24 @@ import { X } from 'lucide-react'
 import { cn } from '../../lib/cn.js'
 import { IconButton } from './IconButton.jsx'
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Wrap Tab / Shift+Tab at the edges so focus cannot leave the dialog. */
+function trapTab(event, dialog) {
+  if (!dialog) return
+  const items = dialog.querySelectorAll(FOCUSABLE)
+  const first = items[0] ?? dialog
+  const last = items[items.length - 1] ?? dialog
+  const active = document.activeElement
+  const outside = active === dialog || !dialog.contains(active)
+  const leaving = event.shiftKey ? active === first : active === last
+  if (outside || leaving) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  }
+}
+
 export function Dialog({
   open,
   onClose,
@@ -16,6 +34,12 @@ export function Dialog({
 }) {
   const dialogRef = useRef(null)
   const previouslyFocused = useRef(null)
+  // Callers pass a new `onClose` on most renders. Holding it in a ref keeps
+  // the effect below from re-running (and stealing focus) on each keystroke.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return undefined
@@ -24,19 +48,22 @@ export function Dialog({
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose()
+        onCloseRef.current()
+      } else if (event.key === 'Tab') {
+        trapTab(event, dialogRef.current)
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     document.body.style.overflow = 'hidden'
-    window.setTimeout(() => dialogRef.current?.focus(), 0)
+    const timer = window.setTimeout(() => dialogRef.current?.focus(), 0)
 
     return () => {
+      window.clearTimeout(timer)
       document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = ''
       previouslyFocused.current?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

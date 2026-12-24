@@ -5,7 +5,7 @@
  * (`grant_temporary_access`), and `input_summary` is a JSON object. Both
  * were being rendered verbatim — the tool key as the card's heading, in
  * snake_case, which is exactly the kind of implementation identifier
- * ARC_UX_SPEC.md §2 rules out of the UI.
+ * that does not belong in the UI.
  *
  * Nothing in the contract carries a human label for a tool, so the label is
  * derived here rather than blocking on a backend field.

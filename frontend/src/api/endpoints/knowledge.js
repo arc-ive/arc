@@ -1,4 +1,5 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
 export const KNOWLEDGE_SOURCES = [
   'policy',
@@ -9,11 +10,8 @@ export const KNOWLEDGE_SOURCES = [
   'solution',
 ]
 
-export async function getKnowledge(tenantId) {
-  const { data } = await client.get(
-    `/tenants/${encodeURIComponent(tenantId)}/knowledge`,
-  )
-  return data.items
+export function getKnowledge(tenantId, page) {
+  return getPage(`/tenants/${encodeURIComponent(tenantId)}/knowledge`, page)
 }
 
 export async function getKnowledgeDocument(tenantId, documentId) {

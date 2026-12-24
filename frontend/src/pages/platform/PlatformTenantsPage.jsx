@@ -3,9 +3,9 @@ import { InlineError } from '../../components/ui/InlineError.jsx'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { cn } from '../../lib/cn.js'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, Building2, Plus } from 'lucide-react'
-import { createTenant, getPlatformTenants } from '../../api/endpoints/tenants.js'
+import { createTenant, getPlatformTenantsPage } from '../../api/endpoints/tenants.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
 import { Button } from '../../components/ui/Button.jsx'
@@ -18,6 +18,8 @@ import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { SkeletonCard } from '../../components/ui/Skeleton.jsx'
 import { formatDate } from '../../lib/format.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
 
 function CreateTenantDialog({ open, onClose }) {
   const queryClient = useQueryClient()
@@ -27,7 +29,7 @@ function CreateTenantDialog({ open, onClose }) {
   const mutation = useMutation({
     mutationFn: () => createTenant(form),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.platformTenants })
+      queryClient.invalidateQueries({ queryKey: queryKeys.platformTenants() })
       onClose()
       setForm({ id: '', name: '', status: 'active' })
     },
@@ -105,10 +107,9 @@ export function PlatformTenantsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const handleCloseCreate = useCallback(() => setCreateOpen(false), [])
 
-  const userTenants = useQuery({
-    queryKey: queryKeys.platformTenants,
-    queryFn: () => getPlatformTenants(),
-    staleTime: 30 * 1000,
+  const tenants = usePagedList({
+    queryKey: queryKeys.platformTenants(),
+    queryFn: getPlatformTenantsPage,
   })
 
   return (
@@ -124,7 +125,7 @@ export function PlatformTenantsPage() {
         </Button>
       </section>
 
-      {userTenants.isPending && (
+      {tenants.isPending && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }, (_, i) => (
             <SkeletonCard key={i} />
@@ -132,18 +133,18 @@ export function PlatformTenantsPage() {
         </div>
       )}
 
-      {userTenants.isError && (
+      {tenants.isError && (
         <Card>
           <ErrorState
             title="Could not load tenants"
-            message={errorMessage(userTenants.error)}
-            onRetry={() => userTenants.refetch()}
-            error={userTenants.error}
+            message={errorMessage(tenants.error)}
+            onRetry={() => tenants.refetch()}
+            error={tenants.error}
           />
         </Card>
       )}
 
-      {userTenants.data?.length === 0 && (
+      {tenants.data?.length === 0 && (
         <Card>
           <EmptyState
             icon={Building2}
@@ -162,9 +163,9 @@ export function PlatformTenantsPage() {
       {/* A real link per row, not a div with role="link" and an Enter-only
           key handler: that gave no href, so no middle-click, no
           open-in-new-tab, no context menu. */}
-      {userTenants.data?.length > 0 && (
+      {tenants.data?.length > 0 && (
         <section className="stagger border-t border-line">
-          {userTenants.data.map((tenant) => (
+          {tenants.data.map((tenant) => (
             <Link
               key={tenant.id}
               to={`/platform/tenants/${encodeURIComponent(tenant.id)}`}
@@ -196,6 +197,7 @@ export function PlatformTenantsPage() {
           ))}
         </section>
       )}
+      <LoadMore list={tenants} />
 
       <CreateTenantDialog
         open={createOpen}

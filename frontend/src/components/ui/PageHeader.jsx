@@ -14,7 +14,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
  * Retained decisions from the previous version:
  *
  *  - No icon tile. It restated the nav item the user had just clicked, at
- *    four times the size. ARC_DESIGN_SYSTEM.md §6: no icons as decoration.
+ *    four times the size. No icons as decoration.
  *  - The description is capped at a reading measure. Several were running
  *    the full width of a 1440px viewport, roughly twice a comfortable line.
  *  - It sets `document.title`, so the tab and the <h1> cannot disagree.

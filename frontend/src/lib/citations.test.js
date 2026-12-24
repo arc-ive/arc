@@ -7,7 +7,7 @@ describe('parseCitation', () => {
   it('separates the document from the chunk index', () => {
     // The contract returns `{document_id}#c{chunk_index}`. The chunk index
     // is a retrieval detail that changes whenever a document is re-chunked
-    // — ARC_UX_SPEC.md §2 rules it out of the UI.
+    // — it has no place in the UI.
     const c = parseCitation(`${TENANT}-employee-handbook#c0`, TENANT)
     expect(c.documentId).toBe(`${TENANT}-employee-handbook`)
     expect(c.chunkIndex).toBe(0)

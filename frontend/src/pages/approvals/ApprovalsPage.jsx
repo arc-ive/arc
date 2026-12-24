@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { useAuth } from '../../auth/useAuth.js'
@@ -14,6 +14,9 @@ import { ApprovalTimeline } from './ApprovalTimeline.jsx'
 import { toolLabel, formatSummary } from '../../lib/approvals.js'
 import { executeTool } from '../../api/endpoints/tools.js'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { PERMISSIONS } from '../../auth/permissions.js'
 
 /**
  * The decision queue.
@@ -46,7 +49,7 @@ const FILTERS = [
   { value: 'rejected', label: 'rejected' },
 ]
 
-function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserId, canDecide, pending }) {
+function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserId, canDecide, canRun, pending }) {
   const isPending = approval.status === 'pending'
 
   // approvals.py:255 — the requester may NOT decide their own request.
@@ -54,6 +57,9 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
   const viewerIsRequester = approval.requester_user_id === viewerUserId
   const blockedByFourEyes = isPending && viewerIsRequester
   const decidable = isPending && canDecide && !viewerIsRequester
+  // Single use: once `consumed_at` is set there is nothing left to spend.
+  const runnable =
+    canRun && viewerIsRequester && approval.status === 'approved' && !approval.consumed_at
 
   return (
     <li className="border-b border-line py-6">
@@ -103,15 +109,19 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
         {/* An approved request is not finished — it is a licence the
             requester still has to use. Without somewhere to spend it, the
             approval is a dead end and the action never runs. */}
-        {approval.status === 'approved' && viewerIsRequester && (
+        {(runnable || runError) && (
           <div className="flex shrink-0 flex-col items-stretch gap-2 lg:w-56">
-            <Button size="sm" onClick={() => onRun(approval)} disabled={running}>
-              {running ? 'Running…' : 'Run it now'}
-            </Button>
-            <p className="text-[11.5px] leading-relaxed text-fg-muted">
-              Runs the action exactly as it was approved. The arguments are
-              not re-entered.
-            </p>
+            {runnable && (
+              <>
+                <Button size="sm" onClick={() => onRun(approval)} disabled={running}>
+                  {running ? 'Running…' : 'Run it now'}
+                </Button>
+                <p className="text-[11.5px] leading-relaxed text-fg-muted">
+                  Runs the action exactly as it was approved. The arguments are
+                  not re-entered.
+                </p>
+              </>
+            )}
             {runError && (
               <p role="alert" className="text-[11.5px] leading-relaxed text-danger">
                 {runError}
@@ -225,10 +235,23 @@ export function ApprovalsPage() {
   const readsWholeTenant = can('approval:read')
   const canDecide = can('approval:decide')
 
-  const { data: approvals, isPending, isError, error } = useQuery({
+  const list = usePagedList({
     queryKey: queryKeys.approvalsList(tenantId, statusFilter),
-    queryFn: () => listApprovals(tenantId, { status: statusFilter }),
+    queryFn: (page) => listApprovals(tenantId, { status: statusFilter, ...page }),
     enabled: Boolean(tenantId),
+    // The server filters after slicing, so matches can sit on any page.
+    loadAll: Boolean(statusFilter),
+  })
+  const { data: approvals, isPending, isError, error } = list
+
+  // The headline counts what is waiting whatever filter is on screen.
+  // shortcut: reads the whole history because `total` ignores the status
+  // filter; use `total` once the server filters in SQL.
+  const pendingList = usePagedList({
+    queryKey: queryKeys.approvalsList(tenantId, 'pending'),
+    queryFn: (page) => listApprovals(tenantId, { status: 'pending', ...page }),
+    enabled: Boolean(tenantId),
+    loadAll: true,
   })
 
   const decideMutation = useMutation({
@@ -249,7 +272,8 @@ export function ApprovalsPage() {
   const runMutation = useMutation({
     mutationFn: ({ approval }) =>
       executeTool(tenantId, approval.tool_name, {}, approval.id),
-    onSuccess: () => {
+    // On failure too: the refusal may mean the row on screen is stale.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.approvals(tenantId) })
     },
   })
@@ -257,7 +281,8 @@ export function ApprovalsPage() {
   const handleRun = (approval) => runMutation.mutate({ approval })
 
   const rows = approvals ?? []
-  const waiting = rows.filter((a) => a.status === 'pending')
+  const waiting = (pendingList.data ?? []).filter((a) => a.status === 'pending')
+  const counted = !pendingList.isPending && !pendingList.isError && !pendingList.hasNextPage
   // What is waiting on the reader is not the same as what is waiting:
   // their own requests are someone else's to decide.
   const waitingOnYou = waiting.filter(
@@ -270,7 +295,7 @@ export function ApprovalsPage() {
         <h1 className="type-display-lg text-fg">
           {readsWholeTenant ? 'Approvals' : 'Your requests'}
         </h1>
-        {!isPending && !isError && (
+        {counted && (
           <p className="measure mt-2 text-[14px] text-fg-muted">
             {headerSummary({ readsWholeTenant, waiting, waitingOnYou })}
           </p>
@@ -330,7 +355,7 @@ export function ApprovalsPage() {
         </p>
       )}
 
-      {!isPending && !isError && rows.length === 0 && (
+      {!isPending && !isError && !list.hasNextPage && rows.length === 0 && (
         <p className="measure mt-8 type-prose text-fg-subtle">
           {statusFilter
             ? `No ${statusFilter} approvals`
@@ -360,16 +385,18 @@ export function ApprovalsPage() {
                 runError={
                   runMutation.isError &&
                   runMutation.variables?.approval?.id === approval.id
-                    ? 'That action could not be run. It may have already been used, or the approval may have expired.'
+                    ? errorMessage(runMutation.error)
                     : null
                 }
                 viewerUserId={principal?.sub}
                 canDecide={canDecide}
+                canRun={can(PERMISSIONS.TOOL_EXECUTE)}
                 pending={decideMutation.isPending}
               />
             ))}
         </ul>
       )}
+      <LoadMore list={list} />
     </div>
   )
 }

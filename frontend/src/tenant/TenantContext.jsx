@@ -31,14 +31,7 @@ export function TenantProvider({ children }) {
       prevTenantRef.current = tenantId
 
       if (oldTenant && newTenant && oldTenant !== newTenant) {
-        queryClient.removeQueries({ queryKey: queryKeys.knowledge(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.skills(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.tools(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.connectors(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.webhookEvents(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.observabilityTenant(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.approvals(oldTenant), exact: true })
-        queryClient.removeQueries({ queryKey: queryKeys.tenantUsers(oldTenant), exact: true })
+        queryClient.removeQueries({ queryKey: queryKeys.tenant(oldTenant) })
       }
     }
   }, [tenantId, queryClient])

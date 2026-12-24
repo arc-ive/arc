@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
 import { useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, Trash2, UserPlus } from 'lucide-react'
 import {
   createTenantMembership,
@@ -21,6 +21,10 @@ import { Avatar } from '../../components/ui/Avatar.jsx'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { formatDate } from '../../lib/format.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { useCapabilities } from '../../auth/capabilities.js'
+import { PERMISSIONS } from '../../auth/permissions.js'
 
 function AddMemberDialog({ open, onClose, tenantId }) {
   const queryClient = useQueryClient()
@@ -161,13 +165,20 @@ export function TenantUsersPage() {
   const [addOpen, setAddOpen] = useState(false)
   const [removeTarget, setRemoveTarget] = useState(null)
 
-  const users = useQuery({
-    queryKey: queryKeys.tenantUsers(tenantId),
-    queryFn: () => getTenantUsers(tenantId),
-    enabled: Boolean(tenantId),
-  })
-
   const [query, setQuery] = useState('')
+
+  // Either route the backend accepts for adding or removing a member.
+  const { can } = useCapabilities()
+  const canManage =
+    can(PERMISSIONS.MEMBERSHIP_CREATE) || can(PERMISSIONS.MEMBERSHIP_MANAGE)
+
+  const users = usePagedList({
+    queryKey: queryKeys.tenantUsers(tenantId),
+    queryFn: (page) => getTenantUsers(tenantId, page),
+    enabled: Boolean(tenantId),
+    // Search runs here, so it needs everyone loaded.
+    loadAll: Boolean(query.trim()),
+  })
 
   const people = users.data ?? []
   const needle = query.trim().toLowerCase()
@@ -189,18 +200,21 @@ export function TenantUsersPage() {
               restating the page title. */}
           {!users.isPending && people.length > 0 && (
             <p className="mt-2 text-[14px] text-fg-muted">
-              {people.length} {people.length === 1 ? 'person' : 'people'}
-              {inactive > 0 ? ` · ${inactive} not active` : ' · all active'}
+              {users.total} {users.total === 1 ? 'person' : 'people'}
+              {!users.hasNextPage &&
+                (inactive > 0 ? ` · ${inactive} not active` : ' · all active')}
             </p>
           )}
         </div>
-        <Button variant="secondary" onClick={() => setAddOpen(true)}>
-          <UserPlus className="size-4" />
-          Add member
-        </Button>
+        {canManage && (
+          <Button variant="secondary" onClick={() => setAddOpen(true)}>
+            <UserPlus className="size-4" />
+            Add member
+          </Button>
+        )}
       </header>
 
-      {people.length > 4 && (
+      {users.total > 4 && (
         <div className="relative mt-8">
           <Search className="pointer-events-none absolute left-0 top-1/2 size-4 -translate-y-1/2 text-fg-muted" />
           <input
@@ -278,21 +292,25 @@ export function TenantUsersPage() {
 
               {/* The destructive action stays out of the way until the row
                   is under the pointer or the button is focused. */}
-              <IconButton
-                variant="danger"
-                size="sm"
-                onClick={() => setRemoveTarget(user)}
-                label={`Remove ${user.username || user.email}`}
-                className="opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100"
-              >
-                <Trash2 className="size-4" />
-              </IconButton>
+              {canManage && (
+                <IconButton
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setRemoveTarget(user)}
+                  label={`Remove ${user.username || user.email}`}
+                  className="opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <Trash2 className="size-4" />
+                </IconButton>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      {needle && shown.length === 0 && (
+      <LoadMore list={users} />
+
+      {needle && !users.hasNextPage && shown.length === 0 && (
         <p className="mt-8 border-t border-line pt-6 text-[14px] text-fg-muted">
           Nobody here matches “{query}”.
         </p>

@@ -8,7 +8,7 @@ import {
 } from './App.jsx'
 
 /**
- * Issue #225 AC 3. The aliases previously used relative `to` values, which
+ * The aliases previously used relative `to` values, which
  * React Router resolves against the MATCHED ROUTE — so "knowledge" from
  * /company-brain landed on /company-brain/knowledge -> /knowledge/knowledge,
  * a 404 document id that then rendered a permanent skeleton.
@@ -67,9 +67,9 @@ describe('legacy Company Brain aliases', () => {
 })
 
 /**
- * PR-1. Operations, Incidents and Activity were shells that called no API and
- * rendered internal build status (UX_SPEC §1); Incidents additionally
- * contradicted V2-ADR-021 and PRD §24. The pages are gone, but their URLs
+ * Operations, Incidents and Activity were shells that called no API and
+ * rendered internal build status; Incidents additionally
+ * contradicted V2-ADR-021. The pages are gone, but their URLs
  * must not 404 — existing bookmarks resolve to a live destination.
  */
 function renderRemovedAt(initialPath) {

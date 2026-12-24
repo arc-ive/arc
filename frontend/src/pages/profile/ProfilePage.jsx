@@ -19,8 +19,8 @@ const ROLE_LABELS = {
  *
  * This replaces a grid of 23 permission strings (`agent:execute`,
  * `knowledge:read`, `connector:manage_credentials`…). Those are the
- * backend's own matrix keys: ARC_UX_SPEC.md §1 rules raw internals out of
- * the UI, and §5 of the redesign brief puts it directly — backend
+ * backend's own matrix keys, and raw internals stay out of the UI:
+ * backend
  * permissions should power the UI, not become the UI.
  *
  * The sentences are derived from ROLE_PERMISSIONS in

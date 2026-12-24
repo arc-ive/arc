@@ -47,9 +47,11 @@ export const PERMISSIONS = {
   TENANT_UPDATE: 'tenant:update',
   TENANT_CREATE: 'tenant:create',
   TENANT_LIST: 'tenant:list',
+  TENANT_SUSPEND: 'tenant:suspend',
 
   USER_READ: 'user:read',
   USER_CREATE: 'user:create',
   MEMBERSHIP_CREATE: 'membership:create',
+  MEMBERSHIP_MANAGE: 'membership:manage',
   CAPABILITY_MANAGE: 'capability:manage',
 }

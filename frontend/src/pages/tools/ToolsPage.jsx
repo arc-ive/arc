@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { InlineError } from '../../components/ui/InlineError.jsx'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { Play, CheckCircle, ShieldAlert } from 'lucide-react'
 import { queryKeys } from '../../api/queryKeys.js'
 import { listTools, executeTool } from '../../api/endpoints/tools.js'
@@ -16,8 +16,11 @@ import { Textarea } from '../../components/ui/Textarea.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { errorMessage } from '../../api/errors.js'
 import { STALLED_MESSAGE, isQueryFailed, isQueryLoading } from '../../api/queryState.js'
+import { Dialog } from '../../components/ui/Dialog.jsx'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { usePagedList } from '../../lib/usePagedList.js'
 
-function ToolExecuteDialog({ tool, open, onClose }) {
+function ToolExecuteDialog({ tool, onClose }) {
   const { tenantId } = useTenant()
   const { can } = useCapabilities()
   const [inputJson, setInputJson] = useState('{}')
@@ -48,20 +51,33 @@ function ToolExecuteDialog({ tool, open, onClose }) {
   }
 
   const handleClose = () => {
+    if (executeMutation.isPending) return
     setInputJson('{}')
     setResult(null)
     setError(null)
     onClose()
   }
 
-  if (!open) return null
+  if (!tool) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-full max-w-lg rounded-xl border border-line bg-surface-overlay p-6 shadow-xl max-h-[80vh] overflow-y-auto">
-        <h2 className="text-lg font-semibold text-fg mb-1">Execute Tool</h2>
-        <p className="text-sm text-fg-muted mb-4">{tool.name} — {tool.description}</p>
-
+    <Dialog
+      open
+      onClose={handleClose}
+      title="Execute Tool"
+      description={`${tool.name} — ${tool.description}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={handleClose} disabled={executeMutation.isPending}>
+            Close
+          </Button>
+          <Button onClick={handleExecute} disabled={executeMutation.isPending}>
+            <Play className="size-4" />
+            {executeMutation.isPending ? 'Executing...' : 'Execute'}
+          </Button>
+        </>
+      }
+    >
         {tool.input_schema && (
           <div className="mb-4 p-3 rounded-lg bg-surface-overlay border border-line-strong">
             <p className="text-xs font-medium text-fg-muted mb-2">Input Schema</p>
@@ -133,18 +149,7 @@ function ToolExecuteDialog({ tool, open, onClose }) {
             <pre className="text-xs text-fg-subtle overflow-x-auto whitespace-pre-wrap">{JSON.stringify(result.output, null, 2)}</pre>
           </div>
         )}
-
-        <div className="flex justify-end gap-3">
-          <Button variant="secondary" onClick={handleClose} disabled={executeMutation.isPending}>
-            Close
-          </Button>
-          <Button onClick={handleExecute} disabled={executeMutation.isPending}>
-            <Play className="size-4" />
-            {executeMutation.isPending ? 'Executing...' : 'Execute'}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -157,14 +162,14 @@ export function ToolsPage() {
   const canExecute = can('tool:execute')
   const [executeTarget, setExecuteTarget] = useState(null)
 
-  const toolsQuery = useQuery({
+  const toolsQuery = usePagedList({
     queryKey: queryKeys.tools(tenantId),
-    queryFn: () => listTools(tenantId),
+    queryFn: (page) => listTools(tenantId, page),
     enabled: Boolean(tenantId),
   })
   const tools = toolsQuery.data
   const isLoading = isQueryLoading(toolsQuery)
-  // Issue #225: a failed-and-parked query is a failure, not loading.
+  // A failed-and-parked query is a failure, not loading.
   const failed = isQueryFailed(toolsQuery)
   const error = toolsQuery.error
 
@@ -179,18 +184,14 @@ export function ToolsPage() {
           <h1 className="type-display-lg text-fg">Tools</h1>
           {!isLoading && tools?.length > 0 && (
             <p className="mt-2 measure text-[14px] text-fg-muted">
-              {tools.length} {tools.length === 1 ? 'action' : 'actions'} Arc can
+              {toolsQuery.total} {toolsQuery.total === 1 ? 'action' : 'actions'} Arc can
               take. Registered by the platform — they cannot be changed here.
             </p>
           )}
         </div>
       </header>
 
-      <ToolExecuteDialog
-        tool={executeTarget}
-        open={Boolean(executeTarget)}
-        onClose={() => setExecuteTarget(null)}
-      />
+      <ToolExecuteDialog tool={executeTarget} onClose={() => setExecuteTarget(null)} />
 
       {isLoading && (
         <div className="mt-8 flex flex-col gap-4 border-t border-line pt-6">
@@ -277,6 +278,7 @@ export function ToolsPage() {
           })}
         </ul>
       )}
+      <LoadMore list={toolsQuery} />
     </div>
   )
 }

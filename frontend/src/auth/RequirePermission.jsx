@@ -13,8 +13,8 @@ import { Spinner } from '../components/ui/Spinner.jsx'
  *     so `isEmployee` was false, so the guard admitted the request — the
  *     page mounted, fired its queries and collected 403s before the
  *     redirect landed. The behaviour was nondeterministic: the same
- *     navigation produced different network traffic run to run. Both
- *     ARC_V2_PRD.md P4 and ARC_V2_TRD.md §6 require failing closed.
+ *     navigation produced different network traffic run to run. A guard
+ *     must fail closed.
  *
  *  2. It was coarser than the backend. One role check stood in for
  *     fourteen different permissions, so it simultaneously denied an

@@ -9,7 +9,7 @@ import { documentTitle } from './knowledge.js'
  *     ref-acme-technologies-employee-handbook#c0
  *
  * The page rendered them verbatim, in monospace, under a heading reading
- * "Sources & Provenance". ARC_UX_SPEC.md §2 prohibits exactly this:
+ * "Sources & Provenance". The product rule is exactly this:
  * "Avoid exposing chunk IDs, embedding details, repository names or other
  * implementation concepts."
  *

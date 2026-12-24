@@ -10,7 +10,7 @@ vi.mock('../../api/endpoints/intelligence.js', () => ({
 }))
 
 vi.mock('../../api/endpoints/knowledge.js', () => ({
-  getKnowledge: () => Promise.resolve([]),
+  getKnowledge: () => Promise.resolve({ items: [], total: 0, page: 1, page_size: 100 }),
 }))
 
 vi.mock('../../tenant/useTenant.js', () => ({

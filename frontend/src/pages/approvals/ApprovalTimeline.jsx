@@ -5,9 +5,9 @@ import { relativeTime } from '../../lib/format.js'
 /**
  * An approval as a decision timeline rather than a status word.
  *
- * ARC_UX_SPEC.md §4 asks an approval surface to show what action is
+ * An approval surface has to show what action is
  * requested, who requested it, why approval is required, what happens if
- * approved, and the current status — and warns: "Never imply that approval
+ * approved, and the current status — and: "Never imply that approval
  * itself grants authorization." V2-ADR-012 is titled exactly that.
  *
  * The previous page showed a status badge and two buttons. A reader could

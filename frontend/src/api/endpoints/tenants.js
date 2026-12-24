@@ -1,13 +1,17 @@
 import client from '../client.js'
+import { getAll, getPage } from '../pages.js'
 
-export async function getUserTenants(userId) {
-  const { data } = await client.get(`/users/${encodeURIComponent(userId)}/tenants`)
-  return data.items
+// Complete, not paged: these back the membership check and the switcher.
+export function getUserTenants(userId) {
+  return getAll(`/users/${encodeURIComponent(userId)}/tenants`)
 }
 
-export async function getPlatformTenants() {
-  const { data } = await client.get('/platform/tenants')
-  return data.items
+export function getPlatformTenants() {
+  return getAll('/platform/tenants')
+}
+
+export function getPlatformTenantsPage(page) {
+  return getPage('/platform/tenants', page)
 }
 
 export async function getTenant(tenantId) {
@@ -17,6 +21,13 @@ export async function getTenant(tenantId) {
 
 export async function createTenant(payload) {
   const { data } = await client.post('/tenants', payload)
+  return data
+}
+
+export async function setTenantStatus(tenantId, status) {
+  const { data } = await client.post(`/tenants/${encodeURIComponent(tenantId)}/status`, {
+    status,
+  })
   return data
 }
 

@@ -25,6 +25,10 @@ vi.mock('../../auth/useAuth.js', () => ({
   useAuth: (...args) => mockUseAuth(...args),
 }))
 
+vi.mock('../../auth/capabilities.js', () => ({
+  useCapabilities: () => ({ can: () => true }),
+}))
+
 import { KnowledgeDetailPage } from './KnowledgeDetailPage.jsx'
 import { queryKeys } from '../../api/queryKeys.js'
 

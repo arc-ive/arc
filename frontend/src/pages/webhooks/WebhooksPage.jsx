@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { useTenant } from '../../tenant/useTenant.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { listWebhookEvents } from '../../api/endpoints/webhooks.js'
@@ -9,6 +8,8 @@ import { deliveryStage, retryState, payloadSize } from '../../lib/webhookEvents.
 import { runFailureReason } from '../../lib/agentRuns.js'
 import { relativeTime } from '../../lib/format.js'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
 import { cn } from '../../lib/cn.js'
 
 const TONE_TEXT = {
@@ -34,15 +35,15 @@ export function WebhooksPage() {
   const { tenantId } = useTenant()
   useDocumentTitle('Webhooks')
 
-  const eventsQuery = useQuery({
+  const eventsQuery = usePagedList({
     queryKey: queryKeys.webhookEvents(tenantId),
-    queryFn: () => listWebhookEvents(tenantId),
+    queryFn: (page) => listWebhookEvents(tenantId, page),
     enabled: Boolean(tenantId),
   })
 
   const events = eventsQuery.data ?? []
   const isLoading = isQueryLoading(eventsQuery)
-  // Issue #225: a failed-and-parked query is a failure, not loading.
+  // A failed-and-parked query is a failure, not loading.
   const failed = isQueryFailed(eventsQuery)
   const error = eventsQuery.error
 
@@ -55,7 +56,7 @@ export function WebhooksPage() {
         <h1 className="type-display-lg text-fg">Webhooks</h1>
         {!isLoading && events.length > 0 && (
           <p className="mt-2 text-[14px] text-fg-muted">
-            {events.length} {events.length === 1 ? 'event' : 'events'} received
+            {eventsQuery.total} {eventsQuery.total === 1 ? 'event' : 'events'} received
             {failures.length > 0 && (
               <>
                 {' · '}
@@ -65,6 +66,7 @@ export function WebhooksPage() {
               </>
             )}
             {inFlight.length > 0 && ` · ${inFlight.length} in flight`}
+            {eventsQuery.hasNextPage && ` · states counted in the latest ${events.length}`}
           </p>
         )}
       </header>
@@ -210,6 +212,7 @@ export function WebhooksPage() {
                 </tbody>
               </table>
             </div>
+            <LoadMore list={eventsQuery} />
           </section>
 
           <p className="measure mt-6 text-[12.5px] leading-relaxed text-fg-muted">

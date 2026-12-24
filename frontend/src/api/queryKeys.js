@@ -21,14 +21,6 @@ export const queryKeys = {
     query,
     limit,
   ],
-  intelligenceQuery: (tenantId, query, limit) => [
-    'tenants',
-    tenantId,
-    'intelligence',
-    'query',
-    query,
-    limit,
-  ],
   skills: (tenantId) => ['tenants', tenantId, 'skills'],
   skill: (tenantId, skillId) => ['tenants', tenantId, 'skills', skillId],
   tools: (tenantId) => ['tenants', tenantId, 'tools'],
@@ -43,7 +35,7 @@ export const queryKeys = {
   ],
   observabilityPlatform: () => ['observability', 'platform', 'summary'],
   healthComponents: () => ['observability', 'health'],
-  agentRuns: (tenantId, limit) => ['tenants', tenantId, 'agent-runs', limit],
+  agentRuns: (tenantId) => ['tenants', tenantId, 'agent-runs'],
   agentRun: (tenantId, runId) => ['tenants', tenantId, 'agent-runs', 'detail', runId],
   approvals: (tenantId) => ['tenants', tenantId, 'approvals'],
   // The status filter is part of the key: the server filters, so two
@@ -56,12 +48,6 @@ export const queryKeys = {
     'approvals',
     'list',
     status ?? 'all',
-  ],
-  approval: (tenantId, approvalId) => [
-    'tenants',
-    tenantId,
-    'approvals',
-    approvalId,
   ],
 }
 

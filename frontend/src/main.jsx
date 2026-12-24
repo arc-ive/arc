@@ -13,7 +13,7 @@ const queryClient = new QueryClient({
       retry: 1,
       refetchOnWindowFocus: false,
       staleTime: 30 * 1000,
-      // Issue #225: React Query's default `online` network mode PAUSES a
+      // React Query's default `online` network mode PAUSES a
       // fetch whenever its online heuristic says the browser is offline.
       // A paused query keeps `status: 'pending'` indefinitely, so every
       // page that renders a skeleton while pending shows a loading state

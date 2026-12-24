@@ -65,7 +65,7 @@ describe('RequirePermission', () => {
     vi.clearAllMocks()
   })
 
-  describe('fails closed while the profile is unresolved (PRD P4, TRD §6)', () => {
+  describe('fails closed while the profile is unresolved', () => {
     it('does not render the protected route while the profile is pending', () => {
       renderGuard(caps({ isPending: true, isLoaded: false }))
       expect(screen.queryByTestId('protected')).not.toBeInTheDocument()

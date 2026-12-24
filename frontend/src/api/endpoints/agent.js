@@ -1,7 +1,8 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
 /**
- * Bounded Agent orchestration (PRD 09, V2-ADR-006).
+ * Bounded Agent orchestration (V2-ADR-006).
  *
  * Starting a run requires `agent:execute`; reading run history is served
  * by the observability aggregate and requires `observability:read`. The
@@ -16,12 +17,8 @@ export async function runAgent(tenantId, { goal }) {
   return response.data
 }
 
-export async function listAgentRuns(tenantId, { limit = 20, offset = 0 } = {}) {
-  const response = await client.get(
-    `/tenants/${encodeURIComponent(tenantId)}/observability/agent-runs`,
-    { params: { limit, offset } },
-  )
-  return response.data
+export function listAgentRuns(tenantId, page) {
+  return getPage(`/tenants/${encodeURIComponent(tenantId)}/observability/agent-runs`, page)
 }
 
 export async function getAgentRun(tenantId, recordId) {
