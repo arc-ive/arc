@@ -39,6 +39,25 @@ def _request(tenant_id, **overrides):
     return ApprovalRequest(**defaults)
 
 
+async def _rows(repo, tenant_id, **filters):
+    rows, _ = await repo.list_for_tenant_paginated(tenant_id, 100, 0, **filters)
+    return rows
+
+
+async def _lapse(db, *approval_ids):
+    """Move pending rows past their expiry without sweeping them."""
+    async with db._connection_pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE approval_requests
+            SET created_at = NOW() - INTERVAL '25 hours',
+                expires_at = NOW() - INTERVAL '1 hour'
+            WHERE id = ANY($1::text[])
+            """,
+            list(approval_ids),
+        )
+
+
 @pytest.fixture
 async def two_tenants(db):
     tenants = PostgreSQLTenantRepository(db)
@@ -71,8 +90,37 @@ class TestPersistenceAndIsolation:
         repo = PostgreSQLApprovalRequestRepository(db)
         await repo.create(_request(two_tenants[0].id))
         await repo.create(_request(two_tenants[1].id))
-        assert len(await repo.list_for_tenant(two_tenants[0].id)) == 1
-        assert len(await repo.list_for_tenant(two_tenants[1].id)) == 1
+        assert len(await _rows(repo, two_tenants[0].id)) == 1
+        assert len(await _rows(repo, two_tenants[1].id)) == 1
+
+    async def test_status_filter_runs_before_pagination(self, db, two_tenants):
+        """An older pending row is found behind newer ones, a lapsed one counts as expired."""
+        repo = PostgreSQLApprovalRequestRepository(db)
+        tenant_id = two_tenants[0].id
+        pending = _request(tenant_id, arguments_digest="1" * 64)
+        lapsed = _request(tenant_id, arguments_digest="2" * 64)
+        newer = [
+            _request(
+                tenant_id,
+                arguments_digest=str(seed) * 64,
+                status=ApprovalStatus.REJECTED,
+                created_at=_NOW + timedelta(minutes=seed),
+                decided_at=_NOW + timedelta(minutes=seed),
+                decided_by_user_id="approver-1",
+            )
+            for seed in (3, 4)
+        ]
+        for request in (pending, lapsed, *newer):
+            await repo.create(request)
+        await _lapse(db, lapsed.id)
+
+        for status, expected in (
+            (ApprovalStatus.PENDING, pending.id),
+            (ApprovalStatus.EXPIRED, lapsed.id),
+        ):
+            rows, total = await repo.list_for_tenant_paginated(tenant_id, 1, 0, status=status)
+            assert [row.id for row in rows] == [expected]
+            assert total == 1
 
 
 class TestDecideTransitions:
@@ -163,7 +211,9 @@ class TestSingleUseConsumption:
         request = _request(two_tenants[0].id)  # still pending
         await repo.create(request)
         assert (
-            await repo.consume(request.id, request.tenant_id, "restart_service", "1", _DIGEST)
+            await repo.consume(
+                request.id, request.tenant_id, "user-1", "restart_service", "1", _DIGEST
+            )
             is False
         )
 
@@ -174,7 +224,9 @@ class TestSingleUseConsumption:
         await repo.decide(request.id, request.tenant_id, ApprovalStatus.APPROVED, "approver-1")
 
         assert (
-            await repo.consume(request.id, request.tenant_id, "restart_service", "1", _DIGEST)
+            await repo.consume(
+                request.id, request.tenant_id, "user-1", "restart_service", "1", _DIGEST
+            )
             is True
         )
         consumed = await repo.get_by_id(request.id, request.tenant_id)
@@ -183,13 +235,16 @@ class TestSingleUseConsumption:
 
         # Replay fails.
         assert (
-            await repo.consume(request.id, request.tenant_id, "restart_service", "1", _DIGEST)
+            await repo.consume(
+                request.id, request.tenant_id, "user-1", "restart_service", "1", _DIGEST
+            )
             is False
         )
 
     @pytest.mark.parametrize(
         "kwargs",
         [
+            {"requester_user_id": "user-2"},
             {"tool_name": "other_tool"},
             {"tool_version": "2"},
             {"arguments_digest": "c" * 64},
@@ -201,6 +256,7 @@ class TestSingleUseConsumption:
         await repo.create(request)
         await repo.decide(request.id, request.tenant_id, ApprovalStatus.APPROVED, "approver-1")
         binding = {
+            "requester_user_id": "user-1",
             "tool_name": "restart_service",
             "tool_version": "1",
             "arguments_digest": _DIGEST,
@@ -214,7 +270,9 @@ class TestSingleUseConsumption:
         await repo.create(request)
         await repo.decide(request.id, request.tenant_id, ApprovalStatus.APPROVED, "approver-1")
         assert (
-            await repo.consume(request.id, two_tenants[1].id, "restart_service", "1", _DIGEST)
+            await repo.consume(
+                request.id, two_tenants[1].id, "user-1", "restart_service", "1", _DIGEST
+            )
             is False
         )
 
@@ -226,7 +284,9 @@ class TestSingleUseConsumption:
 
         results = await asyncio.gather(
             *[
-                repo.consume(request.id, request.tenant_id, "restart_service", "1", _DIGEST)
+                repo.consume(
+                    request.id, request.tenant_id, "user-1", "restart_service", "1", _DIGEST
+                )
                 for _ in range(2)
             ]
         )
@@ -236,8 +296,62 @@ class TestSingleUseConsumption:
 
 
 class TestRaceSafeCreation:
-    """Unique partial index on (tenant, tool, version, digest) WHERE
-    status='pending' enforces at most one open approval per binding."""
+    """Unique partial index on (tenant, requester, tool, version, digest) WHERE
+    status='pending' enforces at most one open approval per requester and binding."""
+
+    async def test_lapsed_row_does_not_block_a_new_request(self, db, two_tenants):
+        repo = PostgreSQLApprovalRequestRepository(db)
+        old = _request(two_tenants[0].id)
+        await repo.create(old)
+        await _lapse(db, old.id)
+
+        fresh = _request(two_tenants[0].id)
+        assert (await repo.create(fresh)).id == fresh.id
+        assert (await repo.get_by_id(old.id, old.tenant_id)).status == ApprovalStatus.EXPIRED
+
+    async def test_identical_calls_of_two_people_get_separate_approvals(self, db, two_tenants):
+        repo = PostgreSQLApprovalRequestRepository(db)
+        mine = _request(two_tenants[0].id)
+        theirs = _request(two_tenants[0].id, requester_user_id="user-2")
+        for request in (mine, theirs):
+            assert (await repo.create(request)).id == request.id
+            found = await repo.find_open(
+                request.tenant_id, request.requester_user_id, "restart_service", "1", _DIGEST
+            )
+            assert found.id == request.id
+
+    async def test_schema_upgrade_keeps_rows_of_every_status(self, db, two_tenants):
+        """Startup swaps the old index over real data, and can run again."""
+        repo = PostgreSQLApprovalRequestRepository(db)
+        tenant_id = two_tenants[0].id
+        for status in ApprovalStatus:
+            decided = status not in (ApprovalStatus.PENDING, ApprovalStatus.EXPIRED)
+            await repo.create(
+                _request(
+                    tenant_id,
+                    status=status,
+                    decided_at=_NOW if decided else None,
+                    decided_by_user_id="approver-1" if decided else None,
+                    consumed_at=_NOW if status is ApprovalStatus.CONSUMED else None,
+                )
+            )
+        async with db._connection_pool.acquire() as conn:
+            await conn.execute("DROP INDEX uq_approval_requests_open_requester_binding")
+            await conn.execute(
+                "CREATE UNIQUE INDEX uq_approval_requests_open_binding ON approval_requests"
+                "(tenant_id, tool_name, tool_version, arguments_digest) WHERE status = 'pending'"
+            )
+
+        await db.ensure_schema()
+        await db.ensure_schema()
+
+        second = _request(tenant_id, requester_user_id="user-2")
+        assert (await repo.create(second)).id == second.id
+        async with db._connection_pool.acquire() as conn:
+            count = await conn.fetchval(
+                "SELECT COUNT(*) FROM approval_requests WHERE tenant_id = $1", tenant_id
+            )
+        assert count == len(ApprovalStatus) + 1
 
     async def test_concurrent_create_exactly_one_open(self, db, two_tenants):
         repo = PostgreSQLApprovalRequestRepository(db)
@@ -255,7 +369,7 @@ class TestRaceSafeCreation:
         assert len(ids) == 1
 
         # Exactly one pending row in the database for this binding.
-        rows = await repo.list_for_tenant(two_tenants[0].id)
+        rows = await _rows(repo, two_tenants[0].id)
         pending = [r for r in rows if r.status == ApprovalStatus.PENDING]
         assert len(pending) == 1
 
@@ -265,8 +379,8 @@ class TestRaceSafeCreation:
         r_b = _request(two_tenants[1].id)
         await repo.create(r_a)
         await repo.create(r_b)
-        assert len(await repo.list_for_tenant(two_tenants[0].id)) == 1
-        assert len(await repo.list_for_tenant(two_tenants[1].id)) == 1
+        assert len(await _rows(repo, two_tenants[0].id)) == 1
+        assert len(await _rows(repo, two_tenants[1].id)) == 1
 
     async def test_different_bindings_create_independently(self, db, two_tenants):
         repo = PostgreSQLApprovalRequestRepository(db)
@@ -274,7 +388,7 @@ class TestRaceSafeCreation:
         r2 = _request(two_tenants[0].id, tool_name="tool_b")
         await repo.create(r1)
         await repo.create(r2)
-        rows = await repo.list_for_tenant(two_tenants[0].id)
+        rows = await _rows(repo, two_tenants[0].id)
         assert len(rows) == 2
 
 
@@ -370,7 +484,7 @@ class TestBulkExpiry:
         count = await repo.expire_stale_approvals()
         assert count == 2
         for tenant in two_tenants:
-            rows = await repo.list_for_tenant(tenant.id)
+            rows = await _rows(repo, tenant.id)
             assert all(r.status == ApprovalStatus.EXPIRED for r in rows)
 
 
@@ -419,7 +533,7 @@ class TestExpiryOrderingConstraint:
         now = datetime.now(timezone.utc)
         await self._raw_insert(db, two_tenants[0].id, "e" * 64, now, now + timedelta(hours=1))
         repo = PostgreSQLApprovalRequestRepository(db)
-        rows = await repo.list_for_tenant(two_tenants[0].id)
+        rows = await _rows(repo, two_tenants[0].id)
         assert len(rows) == 1
         assert rows[0].expires_at > rows[0].created_at
 
@@ -444,6 +558,7 @@ class TestMalformedRowHandling:
             "decided_at": None,
             "decided_by_user_id": None,
             "consumed_at": None,
+            "skill_id": None,
         }
         row.update(overrides)
         return row

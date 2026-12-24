@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 from arc.db.connection import NotFoundError
 from arc.domain.models import (
+    ApprovalStatus,
     Skill,
     SkillExecutionStatus,
     SkillStatus,
@@ -24,10 +25,14 @@ from arc.domain.models import (
     ToolExecutionStatus,
     UserRole,
 )
+from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
+from arc.repositories.skill_execution import PostgreSQLSkillExecutionRecordRepository
 from arc.repositories.skills import PostgreSQLSkillRepository
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.security.authorization import TOOL_EXECUTE, AuthorizationService
+from arc.security.encryption import EncryptionService
 from arc.security.models import ApplicationRole, AuthenticatedPrincipal, Permission
+from arc.services.approvals import ApprovalNotFoundError, HumanApprovalService
 from arc.services.skill_execution import MAX_TOOL_CALLS, SkillExecutionService
 from arc.services.skills import SkillService
 from arc.services.tools import (
@@ -654,136 +659,43 @@ async def test_malformed_proposals_raise_value_error(repositories, db):
 # ---------------------------------------------------------------------------
 
 
-class _RecordingApprovalService:
-    """In-memory approval service for testing the per-tool-call approval flow."""
-
-    def __init__(self):
-        self.approvals = {}
-        self.consumed = []
-
-    async def record_required_approval(self, **kwargs):
-        from datetime import datetime, timedelta, timezone
-
-        from arc.domain.models import ApprovalRequest, ApprovalStatus
-
-        now = datetime.now(timezone.utc)
-        req = ApprovalRequest(
-            id=f"appr-{len(self.approvals)}",
-            tenant_id=kwargs["tenant_id"],
-            requester_user_id=kwargs["requester_user_id"],
-            tool_name=kwargs["tool_name"],
-            tool_version=kwargs["tool_version"],
-            risk_level=kwargs["risk_level"],
-            input_summary=kwargs["input_summary"],
-            arguments_digest=kwargs["arguments_digest"],
-            status=ApprovalStatus.PENDING,
-            created_at=now,
-            expires_at=now + timedelta(hours=24),
-        )
-        self.approvals[req.id] = req
-        return req.id
-
-    async def consume_approval(
-        self, context, approval_id, tool_name, tool_version, arguments_digest
-    ):
-        from arc.domain.models import ApprovalStatus
-        from arc.services.approvals import (
-            ApprovalBindingError,
-            ApprovalNotFoundError,
-            ApprovalStateError,
-        )
-
-        req = self.approvals.get(approval_id)
-        if req is None or req.tenant_id != context.tenant_id:
-            raise ApprovalNotFoundError(f"Approval {approval_id} not found")
-        if req.status != ApprovalStatus.APPROVED:
-            raise ApprovalStateError(f"Approval {approval_id} is '{req.status.value}'")
-        if (
-            req.tool_name != tool_name
-            or req.tool_version != tool_version
-            or req.arguments_digest != arguments_digest
-        ):
-            raise ApprovalBindingError(f"Approval {approval_id} binding mismatch")
-        self.approvals[approval_id].status = ApprovalStatus.CONSUMED
-        self.consumed.append(approval_id)
-        return self.approvals[approval_id]
-
-    async def decide_request(self, context, principal_user_id, approval_id, decision):
-        from datetime import datetime, timezone
-
-        from arc.services.approvals import ApprovalSelfDecisionError
-
-        req = self.approvals.get(approval_id)
-        if req is None:
-            raise Exception("not found")
-        if req.requester_user_id == principal_user_id:
-            raise ApprovalSelfDecisionError("self-approval")
-        req.status = decision
-        req.decided_by_user_id = principal_user_id
-        req.decided_at = datetime.now(timezone.utc)
-        return req
-
-
 async def _build_environment_with_approval(repositories, db):
-    """Wire the real service stack with an approval service for gated tools."""
-    tenant_repo, _, _ = repositories
-    tenant = await tenant_repo.create(Tenant(id=_unique("tenant"), name="Skill Execution"))
+    """The real stack plus the real approval service and skill run records."""
+    env = await _build_environment(repositories, db)
+    approval_service = HumanApprovalService(PostgreSQLApprovalRequestRepository(db))
+    env["tool_service"].approval_service = approval_service
+    env["tool_service"].encryption_service = EncryptionService()
+    env["engine"] = SkillExecutionService(
+        skill_service=env["skill_service"],
+        tool_service=env["tool_service"],
+        approval_service=approval_service,
+        record_repo=PostgreSQLSkillExecutionRecordRepository(db),
+    )
+    env["approval_service"] = approval_service
+    return env
 
-    calls = []
 
-    def _echo_handler(input_data, tenant_id):
-        calls.append(("echo_tool", dict(input_data), tenant_id))
-        return {"tenant_id": tenant_id, "echo": input_data}
-
-    def _gated_handler(input_data, tenant_id):
-        calls.append(("gated_tool", dict(input_data), tenant_id))
-        return {"tenant_id": tenant_id}
-
-    def _tool(name, *, permissions=None, policy=None, handler=None):
-        return ToolDefinition(
-            name=name,
-            version="1",
-            description=f"Deterministic {name} test tool",
-            input_model=EchoInput,
-            output_model=EchoInput,
-            required_permissions=frozenset(permissions or {TOOL_EXECUTE}),
-            risk_level=ToolRiskLevel.LOW,
-            execution_policy=policy or ToolExecutionPolicy(),
-            audit_policy=ToolAuditPolicy(record_summary_only=True),
-            handler=handler or (lambda input_data, tenant_id: {"tenant_id": tenant_id}),
-        )
-
-    registry = ToolRegistry(
-        {
-            "check_service_health": SERVICE_HEALTH_TOOL,
-            "echo_tool": _tool("echo_tool", handler=_echo_handler),
-            "gated_tool": _tool(
-                "gated_tool",
-                policy=ToolExecutionPolicy(ToolExecutionPolicyMode.REQUIRE_HUMAN_APPROVAL),
-                handler=_gated_handler,
-            ),
-        }
+async def _start(env, skill, calls, **kwargs):
+    return await env["engine"].execute(
+        env["context"], env["principal"], skill.id, calls, [], env["authorization"], **kwargs
     )
 
-    skill_repo = PostgreSQLSkillRepository(db)
-    skill_service = SkillService(skill_repo)
-    record_repo = PostgreSQLToolExecutionRepository(db)
-    approval_service = _RecordingApprovalService()
-    tool_service = ToolExecutionService(registry, record_repo, approval_service=approval_service)
-    engine = SkillExecutionService(skill_service=skill_service, tool_service=tool_service)
 
-    context = _context(tenant.id)
-    return {
-        "engine": engine,
-        "skill_service": skill_service,
-        "record_repo": record_repo,
-        "approval_service": approval_service,
-        "tenant": tenant,
-        "context": context,
-        "principal": _principal(),
-        "authorization": _authorization(),
-        "calls": calls,
-    }
+async def _decide(env, approval_id, decision=ApprovalStatus.APPROVED):
+    await env["approval_service"].decide_request(
+        env["context"], "approver-1", approval_id, decision
+    )
+
+
+async def _resume(env, approval_id, **kwargs):
+    return await env["engine"].resume(
+        env["context"], env["principal"], approval_id, env["authorization"], **kwargs
+    )
+
+
+async def _approvals(env):
+    rows, _ = await env["approval_service"].list_requests_paginated(env["context"], 100, 0)
+    return rows
 
 
 async def test_gated_tool_creates_approval_and_returns_id(repositories, db):
@@ -810,212 +722,43 @@ async def test_gated_tool_creates_approval_and_returns_id(repositories, db):
     # Handler must NOT have run.
     assert env["calls"] == []
     # Exactly one pending approval was created.
-    assert len(env["approval_service"].approvals) == 1
+    assert len(await _approvals(env)) == 1
 
 
-async def test_resume_from_approval_gate_executes_handler(repositories, db):
-    """After approval is granted, passing approval_id resumes execution."""
+async def test_resume_continues_after_the_completed_steps(repositories, db):
+    """The approval ID alone resumes the run, and finished steps never run twice."""
     env = await _build_environment_with_approval(repositories, db)
-    skill = await _create_skill(env, allowed_tools=["check_service_health", "gated_tool"])
-
-    # 1. First execution: creates approval.
-    initial = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
+    skill = await _create_skill(env, allowed_tools=["echo_tool", "gated_tool"])
+    initial = await _start(
+        env, skill, [_call("echo_tool", marker="a"), _call("gated_tool", marker="b")]
     )
     assert initial.status is SkillExecutionStatus.APPROVAL_REQUIRED
-    approval_id = initial.approval_id
+    await _decide(env, initial.approval_id)
 
-    # 2. Approve it.
-    from arc.domain.models import ApprovalStatus
+    resumed = await _resume(env, initial.approval_id)
 
-    await env["approval_service"].decide_request(
-        env["context"], "approver-1", approval_id, ApprovalStatus.APPROVED
-    )
-
-    # 3. Resume: handler should run.
-    resumed = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
-        approval_id=approval_id,
-        resume_from_step=0,
-        previous_steps=[],
-    )
     assert resumed.status is SkillExecutionStatus.SUCCEEDED
-    assert len(env["calls"]) == 1
-    assert env["calls"][0][0] == "gated_tool"
-    assert approval_id in env["approval_service"].consumed
-
-
-async def test_resume_preserves_completed_steps(repositories, db):
-    """When resuming, previous_steps are included without re-execution."""
-    env = await _build_environment_with_approval(repositories, db)
-    skill = await _create_skill(
-        env, allowed_tools=["check_service_health", "echo_tool", "gated_tool"]
-    )
-
-    from arc.domain.models import SkillExecutionStepOutcome
-
-    # Simulate: echo_tool succeeded, gated_tool needs approval.
-    previous_steps = [
-        SkillExecutionStepOutcome(
-            sequence=0,
-            tool_name="echo_tool",
-            status=ToolExecutionStatus.SUCCESS,
-            tool_version="1",
-            output={"tenant_id": env["tenant"].id, "echo": {}},
-        )
+    assert [(step.sequence, step.tool_name) for step in resumed.steps] == [
+        (0, "echo_tool"),
+        (1, "gated_tool"),
     ]
-
-    # Create approval for gated_tool at step 1.
-    initial = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("echo_tool"), _call("gated_tool")],
-        [],
-        env["authorization"],
-    )
-    # Step 0 (echo_tool) succeeds, step 1 (gated_tool) creates approval.
-    assert initial.status is SkillExecutionStatus.APPROVAL_REQUIRED
-    approval_id = initial.approval_id
-
-    # Approve.
-    from arc.domain.models import ApprovalStatus
-
-    await env["approval_service"].decide_request(
-        env["context"], "approver-1", approval_id, ApprovalStatus.APPROVED
-    )
-
-    # Resume from step 1 with previous_steps.
-    resumed = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("echo_tool"), _call("gated_tool")],
-        [],
-        env["authorization"],
-        approval_id=approval_id,
-        resume_from_step=1,
-        previous_steps=previous_steps,
-    )
-    assert resumed.status is SkillExecutionStatus.SUCCEEDED
-    assert len(resumed.steps) == 2
-    # Step 0 is from previous_steps (not re-executed).
-    assert resumed.steps[0].tool_name == "echo_tool"
-    assert resumed.steps[0].status is ToolExecutionStatus.SUCCESS
-    # Step 1 was executed.
-    assert resumed.steps[1].tool_name == "gated_tool"
-    assert resumed.steps[1].status is ToolExecutionStatus.SUCCESS
-    # echo_tool handler was called once during the initial run (step 0
-    # succeeded before step 1 blocked).  gated_tool was called once during
-    # resume (step 1).  No other handlers should have run.
-    assert len(env["calls"]) == 2
-    assert env["calls"][0][0] == "echo_tool"
-    assert env["calls"][1][0] == "gated_tool"
-
-
-async def test_resume_without_approval_id_raises_value_error(repositories, db):
-    """approval_id and resume_from_step must be provided together."""
-    env = await _build_environment_with_approval(repositories, db)
-    skill = await _create_skill(env)
-
-    with pytest.raises(ValueError, match="approval_id and resume_from_step"):
-        await env["engine"].execute(
-            env["context"],
-            env["principal"],
-            skill.id,
-            [_call("check_service_health")],
-            [],
-            env["authorization"],
-            approval_id="appr-0",
-        )
-
-    with pytest.raises(ValueError, match="approval_id and resume_from_step"):
-        await env["engine"].execute(
-            env["context"],
-            env["principal"],
-            skill.id,
-            [_call("check_service_health")],
-            [],
-            env["authorization"],
-            resume_from_step=0,
-        )
-
-
-async def test_resume_from_step_out_of_range_raises_value_error(repositories, db):
-    """resume_from_step must be within the tool_calls list."""
-    env = await _build_environment_with_approval(repositories, db)
-    skill = await _create_skill(env)
-
-    with pytest.raises(ValueError, match="resume_from_step out of range"):
-        await env["engine"].execute(
-            env["context"],
-            env["principal"],
-            skill.id,
-            [_call("check_service_health")],
-            [],
-            env["authorization"],
-            approval_id="appr-0",
-            resume_from_step=5,
-        )
+    assert [(name, payload) for name, payload, _ in env["calls"]] == [
+        ("echo_tool", {"marker": "a"}),
+        ("gated_tool", {"marker": "b"}),
+    ]
 
 
 async def test_consumed_approval_cannot_be_replayed(repositories, db):
     """Replaying a consumed approval_id fails at the ToolExecutionService level."""
     env = await _build_environment_with_approval(repositories, db)
     skill = await _create_skill(env, allowed_tools=["gated_tool"])
+    initial = await _start(env, skill, [_call("gated_tool")])
+    await _decide(env, initial.approval_id)
 
-    # Create and approve.
-    initial = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
-    )
-    approval_id = initial.approval_id
-    from arc.domain.models import ApprovalStatus
+    first = await _resume(env, initial.approval_id)
+    assert first.status is SkillExecutionStatus.SUCCEEDED
 
-    await env["approval_service"].decide_request(
-        env["context"], "approver-1", approval_id, ApprovalStatus.APPROVED
-    )
-
-    # First resume succeeds.
-    await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
-        approval_id=approval_id,
-        resume_from_step=0,
-        previous_steps=[],
-    )
-    assert len(env["calls"]) == 1
-
-    # Replay fails (approval already consumed).
-    replay = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
-        approval_id=approval_id,
-        resume_from_step=0,
-        previous_steps=[],
-    )
+    replay = await _resume(env, initial.approval_id)
     assert replay.status is SkillExecutionStatus.FAILED
     assert replay.error_kind == "tool_denied"
     assert len(env["calls"]) == 1  # Handler must not have run again.
@@ -1058,6 +801,56 @@ async def test_agent_propagates_approval_id(repositories, db):
     assert result.approval_id.startswith("appr-")
     assert len(result.steps) == 1
     assert result.steps[0].status.value == "approval_required"
+
+
+async def test_employee_reaches_allow_tools_through_the_agent_only(repositories, db):
+    """agent:execute replaces tool:execute for ALLOW tools inside an Agent run,
+    and nowhere else."""
+    from unittest.mock import MagicMock
+
+    from arc.services.agent import AgentExecutionService
+    from arc.services.llm import SkillSelectingLlm
+    from arc.services.tools import ToolDeniedError
+
+    env = await _build_environment_with_approval(repositories, db)
+    env["authorization"] = AuthorizationService({"user-1": ApplicationRole.EMPLOYEE})
+    skill = await _create_skill(env, allowed_tools=["echo_tool", "restricted_tool", "gated_tool"])
+    llm = MagicMock(spec=SkillSelectingLlm)
+    llm.skill_decision_capable = True
+    agent = AgentExecutionService(
+        skill_service=env["skill_service"],
+        skill_execution_service=env["engine"],
+        llm_provider=llm,
+    )
+
+    async def _run(tool_name):
+        decision = {
+            "skill_id": skill.id,
+            "tool_calls": [_call(tool_name)],
+            "satisfied_preconditions": [],
+        }
+        llm.propose_skill.side_effect = [decision, None]
+        return await agent.run(env["context"], env["principal"], "goal", env["authorization"])
+
+    assert (await _run("echo_tool")).status.value == "succeeded"
+    assert len(env["calls"]) == 1
+
+    # Another declared permission is still required, and a gated tool keeps
+    # its full requirement: denied, without even an approval request.
+    for tool_name in ("restricted_tool", "gated_tool"):
+        result = await _run(tool_name)
+        assert result.status.value == "failed"
+        assert result.approval_id is None
+    assert await _approvals(env) == []
+
+    # The same principal outside an Agent run is refused.
+    direct = await _start(env, skill, [_call("echo_tool")])
+    assert direct.error_kind == "tool_denied"
+    with pytest.raises(ToolDeniedError):
+        await env["tool_service"].execute_tool(
+            env["context"], env["principal"], "echo_tool", {}, env["authorization"]
+        )
+    assert len(env["calls"]) == 1
 
 
 async def test_non_string_precondition_labels_rejected(repositories, db):
@@ -1154,298 +947,187 @@ async def test_malformed_skill_inputs_raise_value_error(repositories, db):
 
 
 # ---------------------------------------------------------------------------
-# Skill-level approval verification on resume (Issue #206)
+# Skill-level approval and resume verification
 # ---------------------------------------------------------------------------
 
 
-async def _build_verified_environment(repositories, db):
-    """Environment with the REAL approval service wired into both layers."""
-    from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
-    from arc.services.approvals import HumanApprovalService
-
-    env = await _build_environment(repositories, db)
-    approval_service = HumanApprovalService(PostgreSQLApprovalRequestRepository(db))
-    env["tool_service"].approval_service = approval_service
-    env["engine"] = SkillExecutionService(
-        skill_service=env["skill_service"],
-        tool_service=env["tool_service"],
-        approval_service=approval_service,
-    )
-    env["approval_service"] = approval_service
-    return env
-
-
-async def _mint_approved(env, context, tool_name="gated_tool", **input_fields):
-    """Create and approve a real approval bound to the exact tool call."""
-    from arc.domain.models import ApprovalStatus
-    from arc.services.tools import approval_arguments_digest
-
-    tool = env["registry"].get(tool_name)
-    digest = approval_arguments_digest(tool, input_fields)
-    approval_id = await env["approval_service"].record_required_approval(
-        tenant_id=context.tenant_id,
-        requester_user_id="user-1",
-        tool_name=tool.name,
-        tool_version=tool.version,
-        risk_level="low",
-        input_summary="test",
-        arguments_digest=digest,
-    )
-    await env["approval_service"].decide_request(
-        context, "approver-1", approval_id, ApprovalStatus.APPROVED
-    )
-    return approval_id
-
-
-async def _resume(env, skill, approval_id, calls, step=0):
-    return await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        calls,
-        [],
-        env["authorization"],
-        approval_id=approval_id,
-        resume_from_step=step,
-        previous_steps=[],
-    )
-
-
-async def test_fabricated_approval_refused_with_zero_tool_calls(repositories, db):
-    """Issue #206: a fabricated approval_id must not bypass the skill gate."""
-    env = await _build_verified_environment(repositories, db)
+async def _stopped_gated_skill(env, *calls):
+    """Start an approval_required Skill and return it with its approval ID."""
     skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
+        env, approval_required=True, allowed_tools=["echo_tool", "gated_tool"]
     )
-
-    before = await env["approval_service"].list_requests(env["context"])
-    result = await _resume(env, skill, "fabricated-approval-does-not-exist", [_call("echo_tool")])
-
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
+    result = await _start(env, skill, list(calls) or [_call("echo_tool", marker="mine")])
+    assert result.status is SkillExecutionStatus.APPROVAL_REQUIRED
+    assert result.approval_id is not None
     assert env["calls"] == []
-    # Resume must never mint an approval for an invalid ID.
-    after = await env["approval_service"].list_requests(env["context"])
-    assert len(after) == len(before)
+    return skill, result.approval_id
 
 
-async def test_pending_approval_refused(repositories, db):
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
+async def test_approved_skill_runs_exactly_once(repositories, db):
+    """The Skill's own approval covers one run, even with no gated tool in it."""
+    env = await _build_environment_with_approval(repositories, db)
+    skill, approval_id = await _stopped_gated_skill(
+        env, _call("echo_tool", marker="x" * 900), _call("echo_tool", marker="last")
     )
+    (approval,) = await _approvals(env)
+    assert approval.id == approval_id
+    assert approval.tool_name == f"skill:{skill.name}"
+    assert approval.skill_id == skill.id
+    # The approver sees every call, however long the first one is.
+    assert '"last"' in approval.input_summary
 
-    from arc.services.tools import approval_arguments_digest
+    await _decide(env, approval_id)
+    resumed = await _resume(env, approval_id)
+    assert resumed.status is SkillExecutionStatus.SUCCEEDED
+    assert len(env["calls"]) == 2
 
-    tool = env["registry"].get("echo_tool")
-    approval_id = await env["approval_service"].record_required_approval(
-        tenant_id=env["context"].tenant_id,
-        requester_user_id="user-1",
-        tool_name=tool.name,
-        tool_version=tool.version,
-        risk_level="low",
-        input_summary="test",
-        arguments_digest=approval_arguments_digest(tool, {}),
-    )
-
-    result = await _resume(env, skill, approval_id, [_call("echo_tool")])
-
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
-    assert env["calls"] == []
-
-
-async def test_rejected_approval_refused(repositories, db):
-    from arc.domain.models import ApprovalStatus
-
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
-
-    from arc.services.tools import approval_arguments_digest
-
-    tool = env["registry"].get("echo_tool")
-    approval_id = await env["approval_service"].record_required_approval(
-        tenant_id=env["context"].tenant_id,
-        requester_user_id="user-1",
-        tool_name=tool.name,
-        tool_version=tool.version,
-        risk_level="low",
-        input_summary="test",
-        arguments_digest=approval_arguments_digest(tool, {}),
-    )
-    await env["approval_service"].decide_request(
-        env["context"], "approver-1", approval_id, ApprovalStatus.REJECTED
-    )
-
-    result = await _resume(env, skill, approval_id, [_call("echo_tool")])
-
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
-    assert env["calls"] == []
-
-
-async def test_expired_approval_refused(repositories, db):
-    from datetime import datetime, timedelta, timezone
-
-    from arc.domain.models import ApprovalRequest, ApprovalStatus
-
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
-
-    from arc.services.tools import approval_arguments_digest
-
-    tool = env["registry"].get("echo_tool")
-    now = datetime.now(timezone.utc)
-    expired_id = f"appr-exp-{uuid.uuid4().hex[:8]}"
-    await env["approval_service"].repository.create(
-        ApprovalRequest(
-            id=expired_id,
-            tenant_id=env["context"].tenant_id,
-            requester_user_id="user-1",
-            tool_name=tool.name,
-            tool_version=tool.version,
-            risk_level="low",
-            input_summary="test",
-            arguments_digest=approval_arguments_digest(tool, {}),
-            status=ApprovalStatus.PENDING,
-            created_at=now - timedelta(hours=25),
-            expires_at=now - timedelta(hours=1),
-        )
-    )
-    try:
-        result = await _resume(env, skill, expired_id, [_call("echo_tool")])
-
-        assert result.status is SkillExecutionStatus.FAILED
-        assert result.error_kind == "invalid_approval"
-        assert env["calls"] == []
-    finally:
-        # The row must not leak into other tests (e.g. bulk-expiry counts).
-        async with db._connection_pool.acquire() as conn:
-            await conn.execute("DELETE FROM approval_requests WHERE id = $1", expired_id)
-
-
-async def test_consumed_approval_replay_refused(repositories, db):
-    """A consumed approval cannot authorize a second resume (ALLOW tool path)."""
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
-    approval_id = await _mint_approved(env, env["context"], "echo_tool")
-
-    first = await _resume(env, skill, approval_id, [_call("echo_tool")])
-    assert first.status is SkillExecutionStatus.SUCCEEDED
-    assert len(env["calls"]) == 1
-
-    replay = await _resume(env, skill, approval_id, [_call("echo_tool")])
+    replay = await _resume(env, approval_id)
     assert replay.status is SkillExecutionStatus.FAILED
     assert replay.error_kind == "invalid_approval"
+    assert len(env["calls"]) == 2
+
+
+async def test_skill_approval_does_not_approve_a_gated_tool(repositories, db):
+    """The two gates stay separate: the tool inside asks for its own approval."""
+    env = await _build_environment_with_approval(repositories, db)
+    _, skill_approval = await _stopped_gated_skill(env, _call("gated_tool"))
+    await _decide(env, skill_approval)
+
+    second = await _resume(env, skill_approval)
+    assert second.status is SkillExecutionStatus.APPROVAL_REQUIRED
+    assert second.approval_id != skill_approval
+    assert env["calls"] == []
+
+    await _decide(env, second.approval_id)
+    assert (await _resume(env, second.approval_id)).status is SkillExecutionStatus.SUCCEEDED
     assert len(env["calls"]) == 1
 
 
-async def test_cross_tenant_approval_refused(repositories, db):
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
+async def test_requester_cannot_approve_their_own_skill_run(repositories, db):
+    from arc.services.approvals import ApprovalSelfDecisionError
 
+    env = await _build_environment_with_approval(repositories, db)
+    _, approval_id = await _stopped_gated_skill(env)
+
+    with pytest.raises(ApprovalSelfDecisionError):
+        await env["approval_service"].decide_request(
+            env["context"], "user-1", approval_id, ApprovalStatus.APPROVED
+        )
+
+
+@pytest.mark.parametrize("state", ["pending", "rejected", "expired"])
+async def test_unusable_approval_refused(repositories, db, state):
+    env = await _build_environment_with_approval(repositories, db)
+    _, approval_id = await _stopped_gated_skill(env)
+    if state == "rejected":
+        await _decide(env, approval_id, ApprovalStatus.REJECTED)
+    if state == "expired":
+        await _decide(env, approval_id)
+        async with db._connection_pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE approval_requests SET created_at = NOW() - INTERVAL '25 hours', "
+                "expires_at = NOW() - INTERVAL '1 hour' WHERE id = $1",
+                approval_id,
+            )
+
+    result = await _resume(env, approval_id)
+
+    assert result.status is SkillExecutionStatus.FAILED
+    assert result.error_kind == "invalid_approval"
+    assert env["calls"] == []
+
+
+async def test_approval_without_own_stopped_run_is_not_found(repositories, db):
+    """Fabricated, cross-tenant, another user's, another skill's: one answer."""
+    env = await _build_environment_with_approval(repositories, db)
+    _, approval_id = await _stopped_gated_skill(env)
+    await _decide(env, approval_id)
     tenant_repo, _, _ = repositories
     other = await tenant_repo.create(Tenant(id=_unique("tenant"), name="Other"))
-    other_context = _context(other.id)
-    approval_id = await _mint_approved(env, other_context, "echo_tool")
+    before = len(await _approvals(env))
 
-    result = await _resume(env, skill, approval_id, [_call("echo_tool")])
+    attempts = [
+        (env["context"], "user-1", "fabricated", None),
+        (_context(other.id), "user-1", approval_id, None),
+        (_context(env["tenant"].id, "user-2"), "user-2", approval_id, None),
+        (env["context"], "user-1", approval_id, "another-skill"),
+    ]
+    for context, user_id, candidate, skill_id in attempts:
+        with pytest.raises(ApprovalNotFoundError):
+            await env["engine"].resume(
+                context,
+                _principal(user_id),
+                candidate,
+                _authorization(user_id),
+                skill_id=skill_id,
+            )
 
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
+    assert env["calls"] == []
+    # Resume must never mint an approval for an invalid ID.
+    assert len(await _approvals(env)) == before
+
+
+@pytest.mark.parametrize(
+    "calls",
+    [
+        [{"tool_name": "gated_tool", "input": {}}],
+        [{"tool_name": "echo_tool", "input": {"marker": "other"}}],
+        [{"tool_name": "echo_tool", "input": {"marker": "mine"}}] * 2,
+    ],
+    ids=["other-tool", "other-arguments", "extra-call"],
+)
+async def test_resent_calls_must_match_the_stopped_run(repositories, db, calls):
+    env = await _build_environment_with_approval(repositories, db)
+    _, approval_id = await _stopped_gated_skill(env)
+    await _decide(env, approval_id)
+
+    refused = await _resume(env, approval_id, tool_calls=calls)
+    assert refused.status is SkillExecutionStatus.FAILED
+    assert refused.error_kind == "invalid_approval"
     assert env["calls"] == []
 
-
-async def test_wrong_tool_approval_refused(repositories, db):
-    """An approval for another tool call cannot authorize this resume."""
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env,
-        approval_required=True,
-        allowed_tools=["check_service_health", "echo_tool", "gated_tool"],
+    # The refusal did not spend the approval.
+    accepted = await _resume(
+        env, approval_id, tool_calls=[_call("echo_tool", marker="mine")], skill_inputs={}
     )
-    approval_id = await _mint_approved(env, env["context"], "gated_tool")
-
-    result = await _resume(env, skill, approval_id, [_call("echo_tool")])
-
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
-    assert env["calls"] == []
+    assert accepted.status is SkillExecutionStatus.SUCCEEDED
 
 
-async def test_wrong_step_arguments_refused(repositories, db):
-    """An approval for different arguments cannot authorize this step."""
-    env = await _build_verified_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
-    approval_id = await _mint_approved(env, env["context"], "echo_tool", marker="other")
+async def test_calls_must_be_resent_without_an_encryption_key(repositories, db):
+    env = await _build_environment_with_approval(repositories, db)
+    env["tool_service"].encryption_service = None
+    _, approval_id = await _stopped_gated_skill(env)
+    await _decide(env, approval_id)
 
-    result = await _resume(env, skill, approval_id, [_call("echo_tool", marker="mine")])
-
-    assert result.status is SkillExecutionStatus.FAILED
-    assert result.error_kind == "invalid_approval"
-    assert env["calls"] == []
-
-
-async def test_valid_approval_succeeds_and_consumes(repositories, db):
-    """End-to-end: tool-created approval authorizes the gated skill resume."""
-    from arc.domain.models import ApprovalStatus
-
-    env = await _build_verified_environment(repositories, db)
-    plain_skill = await _create_skill(env, allowed_tools=["gated_tool"])
-    gated_skill = await _create_skill(env, approval_required=True, allowed_tools=["gated_tool"])
-
-    initial = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        plain_skill.id,
-        [_call("gated_tool")],
-        [],
-        env["authorization"],
-    )
-    assert initial.status is SkillExecutionStatus.APPROVAL_REQUIRED
-    await env["approval_service"].decide_request(
-        env["context"], "approver-1", initial.approval_id, ApprovalStatus.APPROVED
-    )
-
-    resumed = await _resume(env, gated_skill, initial.approval_id, [_call("gated_tool")])
+    with pytest.raises(ValueError, match="resend"):
+        await _resume(env, approval_id)
+    resumed = await _resume(env, approval_id, tool_calls=[_call("echo_tool", marker="mine")])
     assert resumed.status is SkillExecutionStatus.SUCCEEDED
-    assert len(env["calls"]) == 1
 
-    # The tool layer consumed it: replay is refused with zero new calls.
-    replay = await _resume(env, gated_skill, initial.approval_id, [_call("gated_tool")])
-    assert replay.status is SkillExecutionStatus.FAILED
-    assert replay.error_kind == "invalid_approval"
-    assert len(env["calls"]) == 1
+
+async def test_skill_gated_after_the_stop_refuses_the_resume(repositories, db):
+    """A run stopped before the Skill required approval has not passed that gate."""
+    env = await _build_environment_with_approval(repositories, db)
+    skill = await _create_skill(env, allowed_tools=["gated_tool"])
+    initial = await _start(env, skill, [_call("gated_tool")])
+    await _decide(env, initial.approval_id)
+    skill.approval_required = True
+    await env["skill_service"].update_skill(env["context"], skill)
+
+    result = await _resume(env, initial.approval_id)
+
+    assert result.error_kind == "invalid_approval"
+    assert env["calls"] == []
 
 
 async def test_resume_without_verification_service_fails_closed(repositories, db):
     """An unwired approval service cannot silently skip resume verification."""
-    env = await _build_environment(repositories, db)
-    skill = await _create_skill(
-        env, approval_required=True, allowed_tools=["check_service_health", "echo_tool"]
-    )
+    env = await _build_environment_with_approval(repositories, db)
+    _, approval_id = await _stopped_gated_skill(env)
+    await _decide(env, approval_id)
+    env["engine"].approval_service = None
 
-    result = await env["engine"].execute(
-        env["context"],
-        env["principal"],
-        skill.id,
-        [_call("echo_tool")],
-        [],
-        env["authorization"],
-        approval_id="any-approval-id",
-        resume_from_step=0,
-        previous_steps=[],
-    )
+    result = await _resume(env, approval_id)
 
     assert result.status is SkillExecutionStatus.FAILED
     assert result.error_kind == "invalid_approval"

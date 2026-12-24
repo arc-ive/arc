@@ -128,12 +128,12 @@ class HumanApprovalService:
         Best-effort: returns the approval ID, or ``None`` when persistence
         fails. The triggering denial is fail-closed either way, so a
         telemetry-like failure here must never break the served response.
-        Idempotent per (tenant, tool, version, digest): an existing open
+        Idempotent per (tenant, requester, tool, version, digest): an existing open
         (pending, unexpired) request is reused instead of duplicated.
         """
         try:
             existing = await self.repository.find_open(
-                tenant_id, tool_name, tool_version, arguments_digest
+                tenant_id, requester_user_id, tool_name, tool_version, arguments_digest
             )
             if existing is not None:
                 return existing.id
@@ -160,7 +160,7 @@ class HumanApprovalService:
             # unique partial index enforced idempotency.  Re-read the
             # existing open row so the caller gets a valid ID.
             existing = await self.repository.find_open(
-                tenant_id, tool_name, tool_version, arguments_digest
+                tenant_id, requester_user_id, tool_name, tool_version, arguments_digest
             )
             if existing is not None:
                 return existing.id
@@ -183,17 +183,6 @@ class HumanApprovalService:
             return dataclasses.replace(request, status=effective)
         return request
 
-    async def list_requests(self, context: TenantContext, status: Optional[ApprovalStatus] = None):
-        """List requests for the trusted tenant, newest first."""
-        try:
-            requests = await self.repository.list_for_tenant(context.tenant_id)
-        except CorruptDataError as exc:
-            raise _corrupt_error("list", context.tenant_id, exc) from exc
-        derived = [self._with_effective_status(r) for r in requests]
-        if status is None:
-            return derived
-        return [r for r in derived if r.status == status]
-
     async def list_requests_paginated(
         self,
         context: TenantContext,
@@ -205,20 +194,18 @@ class HumanApprovalService:
         """List requests with LIMIT/OFFSET and total count.
 
         ``requester_user_id`` narrows the listing to that user's own
-        requests (ADR-012). It is passed straight to the repository so the
-        narrowing happens in SQL: the count and the page are both scoped,
-        and no unscoped row is ever fetched for a scoped caller.
+        requests (ADR-012). Both filters are passed straight to the
+        repository so the narrowing happens in SQL: the count and the page
+        are both scoped, and no unscoped row is ever fetched for a scoped
+        caller.
         """
         try:
-            all_items, total = await self.repository.list_for_tenant_paginated(
-                context.tenant_id, limit, offset, requester_user_id
+            items, total = await self.repository.list_for_tenant_paginated(
+                context.tenant_id, limit, offset, requester_user_id, status
             )
         except CorruptDataError as exc:
             raise _corrupt_error("list", context.tenant_id, exc) from exc
-        derived = [self._with_effective_status(r) for r in all_items]
-        if status is not None:
-            derived = [r for r in derived if r.status == status]
-        return derived, total
+        return [self._with_effective_status(r) for r in items], total
 
     async def get_request(
         self,
@@ -316,6 +303,9 @@ class HumanApprovalService:
     ) -> ApprovalRequest:
         """Atomically consume ONE approved, unexpired, exactly-matching approval.
 
+        Only the original requester may consume it: approving an action, or
+        being allowed to use the tool, does not transfer the approval.
+
         Returns the consumed request. Every failure mode raises a precise
         controlled error; concurrent consumers are serialized by the
         single conditional UPDATE — exactly one succeeds, replays fail.
@@ -333,6 +323,7 @@ class HumanApprovalService:
         performed = await self.repository.consume(
             approval_id,
             context.tenant_id,
+            context.user_id,
             tool_name,
             tool_version,
             arguments_digest,
@@ -356,7 +347,7 @@ class HumanApprovalService:
             raise ApprovalExpiredError(f"Approval {approval_id} expired")
         raise ApprovalBindingError(
             f"Approval {approval_id} does not match the requested "
-            "tool identity/version/arguments binding"
+            "requester/tool identity/version/arguments binding"
         )
 
     # ------------------------------------------------------------------

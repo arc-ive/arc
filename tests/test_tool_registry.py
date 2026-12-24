@@ -57,13 +57,6 @@ def test_platform_catalog_has_expected_approved_tools():
     }
 
 
-def test_platform_registry_names():
-    registry = build_platform_tool_registry()
-    assert registry.names() == frozenset(
-        {"check_service_health", "grant_temporary_access", "post_channel_message"}
-    )
-
-
 def test_definition_metadata_complete():
     """PRD 15: every approved tool declares purpose, schemas, permissions,
     risk level, execution policy, audit policy, and a handler."""
@@ -195,7 +188,6 @@ def test_registry_exposes_only_read_operations():
     registry = build_platform_tool_registry()
     assert callable(registry.get)
     assert callable(registry.list)
-    assert callable(registry.names)
     assert {tool.name for tool in registry.list()} == {
         "check_service_health",
         "grant_temporary_access",
@@ -205,7 +197,6 @@ def test_registry_exposes_only_read_operations():
 
 def test_empty_registry_approves_nothing():
     registry = ToolRegistry({})
-    assert registry.names() == frozenset()
     assert registry.get("check_service_health") is None
 
 

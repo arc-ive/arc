@@ -185,7 +185,7 @@ def test_window_bounds_enforced():
     with pytest.raises(ValueError):
         service._validated_window(0)
     with pytest.raises(ValueError):
-        service._validated_window(169)
+        service._validated_window(721)
     with pytest.raises(ValueError):
         service._validated_window("24")
 

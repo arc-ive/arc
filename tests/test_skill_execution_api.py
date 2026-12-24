@@ -13,9 +13,11 @@ responses.
 import uuid
 
 import pytest
+from conftest import approve
 
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.main import app
+from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.security.dependencies import get_trusted_tenant_context
 from arc.security.models import ApplicationRole
 
@@ -364,100 +366,63 @@ class TestSkillInputsApi:
 
 
 class TestSkillResumeApprovalVerification:
-    """Issue #206: resume verifies the approval instead of trusting the ID."""
+    """Resume needs only the approval ID, and the server decides the rest."""
 
-    async def _setup(self, client, repositories, make_token, authorization_override):
+    async def _stopped_run(self, client, repositories, make_token, authorization_override):
         tenant = await _seed_tenant(repositories)
         user = await _seed_user(repositories)
         await _seed_membership(repositories, user.id, tenant.id)
         authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
         token = make_token(user.id)
         skill_id = await _create_skill_via_api(client, tenant.id, token, approval_required=True)
-        return tenant, token, skill_id
+        body = _execute(client, tenant.id, token, skill_id).json()
+        assert body["status"] == "approval_required"
+        return tenant, token, skill_id, body["approval_id"]
 
-    async def _approved_approval(self, db, tenant_id, user_id, tool_name="check_service_health"):
-        from arc.api.controllers import app_context
-        from arc.domain.models import ApprovalStatus, TenantContext, UserRole
-        from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
-        from arc.services.approvals import HumanApprovalService
-        from arc.services.tools import approval_arguments_digest
-
-        # Own service instance over the test-loop pool: awaiting the
-        # app-owned service here would bind to a different event loop.
-        approval_service = HumanApprovalService(PostgreSQLApprovalRequestRepository(db))
-        tool = app_context.services.get("tool_service").registry.get(tool_name)
-        approval_id = await approval_service.record_required_approval(
-            tenant_id=tenant_id,
-            requester_user_id=user_id,
-            tool_name=tool.name,
-            tool_version=tool.version,
-            risk_level="low",
-            input_summary="test",
-            arguments_digest=approval_arguments_digest(tool, {}),
-        )
-        await approval_service.decide_request(
-            TenantContext(
-                tenant_id=tenant_id,
-                tenant_name="t",
-                user_id=user_id,
-                role=UserRole.MEMBER,
-            ),
-            "approver-1",
-            approval_id,
-            ApprovalStatus.APPROVED,
-        )
-        return approval_id
-
-    def _resume(self, client, tenant_id, token, skill_id, approval_id):
+    def _resume(self, client, tenant_id, token, skill_id, approval_id, **extra):
         return client.post(
             f"/tenants/{tenant_id}/skills/{skill_id}/resume",
             headers={"Authorization": f"Bearer {token}"},
-            json={
-                "approval_id": approval_id,
-                "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
-                "resume_from_step": 0,
-                "previous_steps": [],
-                "satisfied_preconditions": [],
-            },
+            json={"approval_id": approval_id, **extra},
         )
 
     async def test_fabricated_approval_refused(
         self, client, repositories, make_token, authorization_override
     ):
-        tenant, token, skill_id = await self._setup(
+        tenant, token, skill_id, _ = await self._stopped_run(
             client, repositories, make_token, authorization_override
         )
 
         response = self._resume(client, tenant.id, token, skill_id, "fabricated-nope")
 
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "failed"
-        assert body["error_kind"] == "invalid_approval"
+        assert response.status_code == 404
 
     async def test_cross_tenant_approval_refused(
-        self, client, repositories, db, make_token, authorization_override
+        self, client, repositories, make_token, authorization_override
     ):
-        tenant, token, skill_id = await self._setup(
+        _, _, _, foreign_approval = await self._stopped_run(
             client, repositories, make_token, authorization_override
         )
-        other = await _seed_tenant(repositories, name="Other Tenant")
-        approval_id = await self._approved_approval(db, other.id, "user-1")
+        tenant, token, skill_id, _ = await self._stopped_run(
+            client, repositories, make_token, authorization_override
+        )
 
-        response = self._resume(client, tenant.id, token, skill_id, approval_id)
+        response = self._resume(client, tenant.id, token, skill_id, foreign_approval)
 
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "failed"
-        assert body["error_kind"] == "invalid_approval"
+        assert response.status_code == 404
 
     async def test_valid_approval_succeeds_then_replay_refused(
         self, client, repositories, db, make_token, authorization_override
     ):
-        tenant, token, skill_id = await self._setup(
+        tenant, token, skill_id, approval_id = await self._stopped_run(
             client, repositories, make_token, authorization_override
         )
-        approval_id = await self._approved_approval(db, tenant.id, "user-1")
+        listed = client.get(
+            f"/tenants/{tenant.id}/approvals/{approval_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        ).json()
+        assert listed["skill_id"] == skill_id
+        await approve(db, tenant.id, approval_id)
 
         first = self._resume(client, tenant.id, token, skill_id, approval_id)
         assert first.status_code == 200
@@ -467,3 +432,35 @@ class TestSkillResumeApprovalVerification:
         assert replay.status_code == 200
         assert replay.json()["status"] == "failed"
         assert replay.json()["error_kind"] == "invalid_approval"
+
+    async def test_client_cannot_skip_steps(
+        self, client, repositories, db, make_token, authorization_override
+    ):
+        """A position and finished steps sent by the caller change nothing."""
+        tenant, token, skill_id, approval_id = await self._stopped_run(
+            client, repositories, make_token, authorization_override
+        )
+        await approve(db, tenant.id, approval_id)
+
+        response = self._resume(
+            client,
+            tenant.id,
+            token,
+            skill_id,
+            approval_id,
+            resume_from_step=1,
+            previous_steps=[
+                {
+                    "sequence": 0,
+                    "tool_name": "check_service_health",
+                    "status": "success",
+                    "tool_version": "1",
+                    "output": {"forged": True},
+                }
+            ],
+        )
+
+        (step,) = response.json()["steps"]
+        assert "forged" not in step["output"]
+        records = await PostgreSQLToolExecutionRepository(db).list_for_tenant(tenant.id)
+        assert [record.tool_name for record in records] == ["check_service_health"]

@@ -428,11 +428,15 @@ CREATE INDEX IF NOT EXISTS idx_approval_requests_created_at
     ON approval_requests(created_at);
 
 -- Race-safe idempotent creation: at most one OPEN (pending) approval per
--- logical binding (tenant, tool, version, digest). Partial index covers
--- only pending rows so decided/expired/consumed rows do not collide.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_approval_requests_open_binding
-    ON approval_requests(tenant_id, tool_name, tool_version, arguments_digest)
+-- logical binding (tenant, requester, tool, version, digest). Partial index
+-- covers only pending rows so decided/expired/consumed rows do not collide.
+-- The requester is part of the key because an approval belongs to whoever
+-- asked for it. The replaced index had no requester and was stricter, so
+-- existing rows can never violate this one.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_approval_requests_open_requester_binding
+    ON approval_requests(tenant_id, requester_user_id, tool_name, tool_version, arguments_digest)
     WHERE status = 'pending';
+DROP INDEX IF EXISTS uq_approval_requests_open_binding;
 
 -- Expiry ordering invariant (Issue #239): expires_at is strictly after
 -- created_at, mirroring the domain model. Follows the DROP IF EXISTS /
@@ -516,6 +520,11 @@ CREATE INDEX IF NOT EXISTS idx_skill_execution_records_created_at
 CREATE INDEX IF NOT EXISTS idx_skill_execution_records_agent_run_id
     ON skill_execution_records(agent_run_id)
     WHERE agent_run_id IS NOT NULL;
+
+-- A run paused on an approval keeps its resume position in metadata_json,
+-- found again by the approval that stopped it.
+CREATE INDEX IF NOT EXISTS idx_skill_execution_records_approval_id
+    ON skill_execution_records(tenant_id, (metadata_json->>'approval_id'));
 
 -- Server-side session storage for Google OIDC authentication.
 -- Session IDs are opaque, cryptographically random, and stored in an

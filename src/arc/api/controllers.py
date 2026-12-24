@@ -26,6 +26,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+import asyncpg
 from fastapi import (
     APIRouter,
     Depends,
@@ -72,7 +73,6 @@ from arc.domain.models import (
     KnowledgeSource,
     Skill,
     SkillExecutionResult,
-    SkillExecutionStepOutcome,
     Tenant,
     TenantContext,
     User,
@@ -116,6 +116,7 @@ from arc.security.dependencies import (
     TenantReadScope,
     get_authenticated_principal,
     get_authorization_service,
+    get_trusted_tenant_context,
     require_membership_administration,
     require_permission,
     require_tenant_permission,
@@ -159,7 +160,7 @@ from arc.services.embeddings import EmbeddingError
 from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import LlmError
-from arc.services.observability import ObservabilityService
+from arc.services.observability import MAX_WINDOW_HOURS, ObservabilityService
 from arc.services.pii import PiiGuardError
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
@@ -398,9 +399,10 @@ async def create_tenant(
             detail="Tenant already exists",
         )
     except DatabaseError as e:
-        # ForeignKeyViolation (user_id not in users table) surfaces here as
-        # DatabaseError. Return 400 so the caller gets an actionable message
-        # instead of a opaque 500.
+        if not isinstance(e.__cause__, asyncpg.ForeignKeyViolationError):
+            raise
+        # user_id is not in the users table. Return 400 so the caller gets an
+        # actionable message instead of an opaque 500.
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -1151,7 +1153,7 @@ async def _require_tenant_permission_from_body(
     """Body-aware tenant context + permission check for /agent/runs.
 
     Reads ``tenant_id`` from the JSON request body instead of query params,
-    then delegates to the trusted tenant context service and checks the
+    then delegates to the same trusted tenant context boundary and checks the
     ``AGENT_EXECUTE`` permission.
 
     The body is read from the request rather than declared as a ``Body``
@@ -1176,20 +1178,7 @@ async def _require_tenant_permission_from_body(
             detail="Request body must include a non-empty 'tenant_id' string",
         )
 
-    try:
-        context = await app_context.tenant_context_service.create_tenant_context(
-            tenant_id=tenant_id,
-            user_id=principal.user_id,
-        )
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid tenant context"
-        )
-    except NotFoundError:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access to the requested tenant is denied",
-        )
+    context = await get_trusted_tenant_context(request, tenant_id, principal)
 
     if not authorization.has_permission(principal, AGENT_EXECUTE):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
@@ -2594,7 +2583,7 @@ async def process_webhook_event(
 )
 async def get_tenant_usage_summary(
     tenant_id: str,
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     context: TenantContext = Depends(require_tenant_permission(OBSERVABILITY_READ)),
     observability_service: ObservabilityService = Depends(
         lambda: app_context.observability_service
@@ -2618,7 +2607,7 @@ async def get_tenant_usage_summary(
 )
 async def get_llm_usage(
     tenant_id: str,
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     context: TenantContext = Depends(require_tenant_permission(OBSERVABILITY_READ)),
     observability_service: ObservabilityService = Depends(
         lambda: app_context.observability_service
@@ -2653,7 +2642,7 @@ async def get_llm_usage(
 )
 async def get_llm_usage_records(
     tenant_id: str,
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     call_type: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -2687,7 +2676,7 @@ async def get_llm_usage_records(
 
 @api_router.get("/platform/observability/summary", responses=AUTHENTICATED_ERROR_RESPONSES)
 async def get_platform_observability_summary(
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     _: AuthenticatedPrincipal = Depends(require_permission(OBSERVABILITY_PLATFORM_READ)),
     observability_service: ObservabilityService = Depends(
         lambda: app_context.observability_service
@@ -2709,7 +2698,7 @@ async def get_platform_observability_summary(
 
 @api_router.get("/platform/observability/tenants", responses=AUTHENTICATED_ERROR_RESPONSES)
 async def get_platform_observability_by_tenant(
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     _: AuthenticatedPrincipal = Depends(require_permission(OBSERVABILITY_PLATFORM_READ)),
     observability_service: ObservabilityService = Depends(
         lambda: app_context.observability_service
@@ -2764,7 +2753,7 @@ async def get_component_health(
 )
 async def list_agent_run_traces(
     tenant_id: str,
-    hours: int = Query(default=24, ge=1, le=168),
+    hours: int = Query(default=24, ge=1, le=MAX_WINDOW_HOURS),
     limit: Optional[int] = Query(default=None),
     offset: Optional[int] = Query(default=None),
     context: TenantContext = Depends(require_tenant_permission(OBSERVABILITY_READ)),
@@ -2857,6 +2846,9 @@ def _approval_payload(approval) -> Dict[str, Any]:
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
         "decided_by_user_id": approval.decided_by_user_id,
         "consumed_at": approval.consumed_at.isoformat() if approval.consumed_at else None,
+        # Set when a Skill run stopped on this approval: once approved, resume
+        # that run instead of calling the tool.
+        "skill_id": approval.skill_id,
     }
 
 
@@ -2988,6 +2980,36 @@ async def decide_approval_request(
     return _approval_payload(approval)
 
 
+async def _resume_skill_run(
+    context: TenantContext,
+    principal: AuthenticatedPrincipal,
+    authorization: AuthorizationService,
+    execution_service: SkillExecutionService,
+    body: SkillResumeRequest,
+    skill_id: Optional[str],
+) -> Dict[str, Any]:
+    """Resume the caller's stopped Skill run, for both resume endpoints."""
+    try:
+        result = await execution_service.resume(
+            context,
+            principal,
+            body.approval_id,
+            authorization,
+            skill_id=skill_id,
+            tool_calls=body.tool_calls,
+            satisfied_conditions=body.satisfied_preconditions,
+            skill_inputs=body.skill_inputs,
+        )
+    except ApprovalNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return _skill_execution_response(result)
+
+
 @api_router.post(
     "/tenants/{tenant_id}/skills/{skill_id}/resume", responses=AUTHENTICATED_ERROR_RESPONSES
 )
@@ -3000,55 +3022,19 @@ async def resume_skill_execution(
     authorization: AuthorizationService = Depends(get_authorization_service),
     execution_service: SkillExecutionService = Depends(lambda: app_context.skill_execution_service),
 ) -> Dict[str, Any]:
-    """Resume a Skill execution after human approval.
+    """Resume the caller's own Skill run after human approval.
 
-    Accepts the ``approval_id`` returned by a previous execute/resume
-    call, along with the original ``tool_calls`` and the
-    ``resume_from_step`` index. The approval is atomically consumed by
-    ToolExecutionService before the gated tool handler runs. Steps before
-    ``resume_from_step`` are preserved from ``previous_steps`` without
-    re-execution.
+    Needs only the ``approval_id``. The server recorded the run when it
+    stopped and decides from that record which steps are done and where
+    to continue. The approval is consumed atomically before anything it
+    covers runs. 404 when the caller has no run waiting on it.
 
     Requires ``skill:execute`` and a trusted X-10 tenant context.
     """
     _require_path_tenant_matches_context(tenant_id, context)
-
-    approval_id = body.approval_id
-    tool_calls = body.tool_calls
-    resume_from_step = body.resume_from_step
-    skill_inputs = body.skill_inputs
-
-    previous_steps = [
-        SkillExecutionStepOutcome(
-            sequence=step.sequence,
-            tool_name=step.tool_name,
-            status=step.status,
-            tool_version=step.tool_version,
-            output=step.output,
-            error_kind=step.error_kind,
-        )
-        for step in body.previous_steps
-    ]
-
-    try:
-        result = await execution_service.execute(
-            context,
-            principal,
-            skill_id,
-            tool_calls,
-            body.satisfied_preconditions,
-            authorization,
-            skill_inputs=skill_inputs,
-            approval_id=approval_id,
-            resume_from_step=resume_from_step,
-            previous_steps=previous_steps,
-        )
-    except NotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found")
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-
-    return _skill_execution_response(result)
+    return await _resume_skill_run(
+        context, principal, authorization, execution_service, body, skill_id
+    )
 
 
 @api_router.post("/agent/runs/resume", responses=AUTHENTICATED_ERROR_RESPONSES)
@@ -3059,53 +3045,18 @@ async def resume_agent_execution(
     authorization: AuthorizationService = Depends(get_authorization_service),
     execution_service: SkillExecutionService = Depends(lambda: app_context.skill_execution_service),
 ) -> Dict[str, Any]:
-    """Resume an Agent execution after human approval.
+    """Resume the caller's own stopped run after human approval.
 
-    Accepts the ``approval_id`` returned by a previous agent run, along
-    with the ``skill_id``, ``tool_calls``, and ``resume_from_step`` from
-    the original decision. The approval is atomically consumed before the
-    gated tool handler runs. The LLM decision step is skipped: the
-    original decision is replayed with the approval context.
+    Same contract as the Skill resume endpoint, without needing the
+    ``skill_id``. The LLM is not consulted again: the stored run is
+    continued. Whether tool calls count as made through the Agent also
+    comes from that record, not from the use of this endpoint.
 
     Requires ``agent:execute`` and a trusted X-10 tenant context.
     """
-    approval_id = body.approval_id
-    skill_id = body.skill_id
-    tool_calls = body.tool_calls
-    resume_from_step = body.resume_from_step
-    skill_inputs = body.skill_inputs
-
-    previous_steps = [
-        SkillExecutionStepOutcome(
-            sequence=step.sequence,
-            tool_name=step.tool_name,
-            status=step.status,
-            tool_version=step.tool_version,
-            output=step.output,
-            error_kind=step.error_kind,
-        )
-        for step in body.previous_steps
-    ]
-
-    try:
-        result = await execution_service.execute(
-            context,
-            principal,
-            skill_id,
-            tool_calls,
-            body.satisfied_preconditions,
-            authorization,
-            skill_inputs=skill_inputs,
-            approval_id=approval_id,
-            resume_from_step=resume_from_step,
-            previous_steps=previous_steps,
-        )
-    except NotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found")
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-
-    return _skill_execution_response(result)
+    return await _resume_skill_run(
+        context, principal, authorization, execution_service, body, body.skill_id
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -3228,6 +3179,8 @@ async def update_tenant_capability(
     svc = app_context.capability_service
     try:
         result = await svc.set_tenant(tenant_id, capability_id, enabled)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

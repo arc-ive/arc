@@ -30,7 +30,6 @@ from arc.domain.models import (
     KnowledgeStatus,
     SkillRiskLevel,
     SkillStatus,
-    ToolExecutionStatus,
     UserRole,
 )
 
@@ -211,49 +210,17 @@ class SkillExecuteRequest(BaseModel):
     skill_inputs: Any = None
 
 
-class PreviousStepInput(BaseModel):
-    """One already-executed step replayed into a resumed execution.
+class SkillResumeRequest(BaseModel):
+    """Body of ``POST /tenants/{tenant_id}/skills/{skill_id}/resume``.
 
-    These entries were previously read by direct dictionary indexing outside
-    any try/except, so a missing key or an unknown ``status`` produced a 500.
-    The field constraints and the cross-field rules below mirror
-    ``SkillExecutionStepOutcome.__post_init__``: anything it rejects has to be
-    rejected here, or it still reaches the dataclass and still returns a 500.
+    ``approval_id`` alone is enough: the server stored the stopped run and
+    decides where it continues. The other fields only re-send the original
+    request, for a deployment without an encryption key, and are refused
+    unless they match it.
     """
 
-    # StrictInt because the dataclass rejects bool explicitly, and bool is a
-    # subclass of int.
-    sequence: StrictInt = Field(ge=0)
-    tool_name: str = Field(min_length=1)
-    status: ToolExecutionStatus
-    tool_version: Optional[str] = None
-    output: Optional[Any] = None
-    error_kind: Optional[str] = None
-
-    @model_validator(mode="after")
-    def _check_status_invariants(self):
-        if self.status is ToolExecutionStatus.SUCCESS:
-            if self.error_kind is not None:
-                raise ValueError("successful steps cannot have an error kind")
-            if self.output is None:
-                raise ValueError("successful steps must carry an output")
-            if not self.tool_version:
-                raise ValueError("successful steps must record a tool version")
-        elif self.status is ToolExecutionStatus.FAILED:
-            if not self.error_kind:
-                raise ValueError("failed steps require an error kind")
-            if self.output is not None:
-                raise ValueError("failed steps cannot carry an output")
-        return self
-
-
-class SkillResumeRequest(BaseModel):
-    """Body of ``POST /tenants/{tenant_id}/skills/{skill_id}/resume``."""
-
     approval_id: str = Field(min_length=1)
-    tool_calls: List[Any] = Field(min_length=1)
-    resume_from_step: StrictInt = Field(ge=0)
-    previous_steps: List[PreviousStepInput] = Field(default_factory=list)
+    tool_calls: Optional[List[Any]] = Field(default=None, min_length=1)
     satisfied_preconditions: Any = Field(default_factory=list)
     skill_inputs: Any = None
 
@@ -276,20 +243,14 @@ class AgentRunRequest(BaseModel):
     goal: Optional[Any] = None
 
 
-class AgentResumeRequest(BaseModel):
+class AgentResumeRequest(SkillResumeRequest):
     """Body of ``POST /agent/runs/resume``.
 
     See ``AgentRunRequest`` on why ``tenant_id``'s constraint is unreachable.
     """
 
     tenant_id: str = Field(min_length=1)
-    approval_id: str = Field(min_length=1)
-    skill_id: str = Field(min_length=1)
-    tool_calls: List[Any] = Field(min_length=1)
-    resume_from_step: StrictInt = Field(ge=0)
-    previous_steps: List[PreviousStepInput] = Field(default_factory=list)
-    satisfied_preconditions: Any = Field(default_factory=list)
-    skill_inputs: Any = None
+    skill_id: Optional[str] = Field(default=None, min_length=1)
 
 
 # ---------------------------------------------------------------------------
@@ -390,7 +351,6 @@ __all__ = [
     "SkillUpdateRequest",
     "SkillExecuteRequest",
     "SkillResumeRequest",
-    "PreviousStepInput",
     "AgentRunRequest",
     "AgentResumeRequest",
     "KnowledgeCreateRequest",

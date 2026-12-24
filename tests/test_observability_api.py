@@ -194,9 +194,16 @@ class TestTenantBoundary:
         )
         assert (
             client.get(
-                _summary_url(tenant.id) + "?hours=999", headers={"Authorization": f"Bearer {token}"}
+                _summary_url(tenant.id) + "?hours=721", headers={"Authorization": f"Bearer {token}"}
             ).status_code
             == 422
+        )
+        # The UI offers 30 days.
+        assert (
+            client.get(
+                _summary_url(tenant.id) + "?hours=720", headers={"Authorization": f"Bearer {token}"}
+            ).status_code
+            == 200
         )
 
     async def test_cross_tenant_approval_counts_never_leak(
