@@ -30,7 +30,10 @@ TEST_JWT_SECRET = "test-jwt-secret-0123456789-abcdef"
 TEST_DATABASE_URL = "postgresql://arc:arc-dev-password@localhost:5432/arc_test"
 TEST_DATABASE_NAME_SUFFIX = "_test"
 
-DATABASE_URL = os.getenv("DATABASE_URL", TEST_DATABASE_URL)
+# Exported, not only read: the application under test falls back to the
+# development database when DATABASE_URL is unset.
+DATABASE_URL = os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
+os.environ.setdefault("APP_ENV", "development")
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 

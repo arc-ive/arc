@@ -24,6 +24,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from starlette.concurrency import run_in_threadpool
+
 from arc.db.connection import ConcurrentUpdateError, DatabaseError, DuplicateKeyError, NotFoundError
 from arc.domain.models import (
     KnowledgeDocument,
@@ -123,7 +125,8 @@ class KnowledgeService:
                 raise ValueError("Knowledge document external_id cannot exceed 255 characters")
 
         # PII boundary first — on every path, including re-ingestion.
-        sanitized_text = self.pii_guard.sanitize(content).sanitized_text
+        sanitized = await run_in_threadpool(self.pii_guard.sanitize, content)
+        sanitized_text = sanitized.sanitized_text
 
         existing: Optional[KnowledgeDocument] = None
         if external_id is not None:
@@ -334,7 +337,8 @@ class KnowledgeService:
         if content is not None:
             if not content:
                 raise ValueError("Knowledge document content cannot be empty")
-            sanitized_text = self.pii_guard.sanitize(content).sanitized_text
+            sanitized = await run_in_threadpool(self.pii_guard.sanitize, content)
+            sanitized_text = sanitized.sanitized_text
         else:
             sanitized_text = existing.content
 

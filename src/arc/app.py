@@ -55,6 +55,35 @@ from arc.services.webhook_pipeline import WebhookPipelineService
 
 logger = logging.getLogger(__name__)
 
+# Published in .env.example, so anyone can sign tokens with it.
+_EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
+
+
+def is_development() -> bool:
+    """Only an explicit APP_ENV=development counts; unset means production."""
+    return os.getenv("APP_ENV") == "development"
+
+
+def require_production_config() -> None:
+    """Refuse to start outside development on example secrets or fake providers.
+
+    The fakes invent answers, search results and connector records, and nothing
+    downstream can tell them from real ones.
+    """
+    if is_development():
+        return
+    problems = []
+    if get_llm_settings().provider == "deterministic":
+        problems.append("LLM_PROVIDER is the fake model (use openrouter)")
+    if get_embedding_settings().provider == "deterministic":
+        problems.append("EMBEDDING_PROVIDER is the fake embedder (use openai)")
+    if get_connector_settings().provider_mode == "simulated":
+        problems.append("CONNECTOR_PROVIDER_MODE is simulated (use live)")
+    if os.getenv("JWT_SECRET") == _EXAMPLE_JWT_SECRET:
+        problems.append("JWT_SECRET is the published example value")
+    if problems:
+        raise RuntimeError("Refusing to start outside APP_ENV=development: " + "; ".join(problems))
+
 
 def build_credential_service(repositories) -> ConnectorCredentialService | None:
     """Build the connector credential service or degrade loudly without a key.
@@ -92,7 +121,8 @@ class Application:
         if self._is_initialized:
             return
 
-        print("Initializing Arc application...")
+        logger.info("Initializing Arc application")
+        require_production_config()
 
         # Get database URL from environment or use default
         database_url = os.getenv(
@@ -316,9 +346,7 @@ class Application:
             sync_repo=self.repositories["connector_sync"],
             registry=provider_registry,
             credential_store=ConnectorCredentialStore(),
-            knowledge_service=KnowledgeService(
-                self.repositories["knowledge"], indexer=retrieval_service
-            ),
+            knowledge_service=self.services["knowledge_service"],
             connector_credential_service=credential_service,
             capability_service=self.services["capability_service"],
         )
@@ -354,10 +382,9 @@ class Application:
             pii_guard=pii_guard,
         )
 
-        # Seed reference data (production-like multi-tenant environment).
-        # Idempotent: uses WHERE NOT EXISTS so re-runs after fresh DB,
-        # existing data, or partial state are all safe.
-        await self._seed_reference_data()
+        # Demo companies and users belong in development only. Idempotent.
+        if is_development():
+            await self._seed_reference_data()
 
         # Register services in app context
         from arc.api.controllers import app_context
@@ -365,7 +392,7 @@ class Application:
         app_context.register_services(self.services)
 
         self._is_initialized = True
-        print("Application initialized successfully!")
+        logger.info("Application initialized")
 
     async def _seed_reference_data(self) -> None:
         """Idempotent reference data provisioning.

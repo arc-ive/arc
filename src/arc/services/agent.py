@@ -69,6 +69,7 @@ from arc.services.llm import (
     SkillSelectingLlm,
     _current_llm_failed_usage,
     _current_llm_usage,
+    call_llm,
 )
 from arc.services.llm_pricing import build_llm_usage_record
 from arc.services.observability import ObservabilityService
@@ -202,7 +203,7 @@ class AgentExecutionService:
         completed: List[AgentStepOutcome] = []
         for sequence in range(MAX_AGENT_STEPS):
             try:
-                raw_decision = self.llm_provider.propose_skill(goal, snapshot)
+                raw_decision = await call_llm(self.llm_provider.propose_skill, goal, snapshot)
             except (LlmError, LlmConfigurationError) as exc:
                 # Provider outage: record any billable usage for the failed
                 # call (#267), then follow the controlled-failure path with

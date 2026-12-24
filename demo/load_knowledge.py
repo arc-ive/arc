@@ -57,8 +57,7 @@ def main() -> int:
     parser.add_argument(
         "--formats",
         action="store_true",
-        help="Load the PDF and Word renderings instead of the Markdown, "
-        "to exercise extraction.",
+        help="Load the PDF and Word renderings instead of the Markdown, to exercise extraction.",
     )
     args = parser.parse_args()
 
@@ -144,9 +143,7 @@ def main() -> int:
             if not path.exists():
                 print(f"  missing  {filename} — run demo/build_formats.py", file=sys.stderr)
                 continue
-            status, body = post_file(
-                f"/tenants/{args.tenant}/knowledge/upload", path, source
-            )
+            status, body = post_file(f"/tenants/{args.tenant}/knowledge/upload", path, source)
             if status in (200, 201):
                 loaded += 1
                 import json as _json

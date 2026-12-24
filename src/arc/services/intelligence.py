@@ -69,6 +69,7 @@ from arc.services.llm import (
     ToolProposingLlm,
     _current_llm_failed_usage,
     _current_llm_usage,
+    call_llm,
 )
 from arc.services.llm_pricing import build_llm_usage_record
 from arc.services.retrieval import RetrievalService
@@ -274,7 +275,8 @@ class UnifiedIntelligenceService:
         tool_executions: List[dict] = []
         if self._tool_calling_enabled(principal, authorization):
             try:
-                raw_proposal = self.llm_provider.propose_tool(
+                raw_proposal = await call_llm(
+                    self.llm_provider.propose_tool,
                     query,
                     [item.content for item in approved.items],
                     self._proposable_catalog(),
@@ -299,7 +301,7 @@ class UnifiedIntelligenceService:
 
         prompt = self._build_prompt(approved, query, observation, self._context_budget)
         try:
-            answer = self.llm_provider.complete(prompt)
+            answer = await call_llm(self.llm_provider.complete, prompt)
         except Exception:
             await self._record_usage(
                 context, None, LLM_CALL_TYPE_COMPLETE, approved.request_id, succeeded=False

@@ -22,11 +22,12 @@ import os
 import random
 import re
 import time
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,20 @@ class LlmProvider(Protocol):
     def complete(self, prompt: str) -> str:
         """Return the completion for ``prompt``."""
         ...
+
+
+async def call_llm(method: Callable[..., Any], *args: Any) -> Any:
+    """Run a blocking provider method off the event loop.
+
+    A worker thread gets a copy of the context, so the usage reports the
+    provider sets there are copied back for the caller to record.
+    """
+    context = copy_context()
+    try:
+        return await run_in_threadpool(context.run, method, *args)
+    finally:
+        _current_llm_usage.set(context.get(_current_llm_usage))
+        _current_llm_failed_usage.set(context.get(_current_llm_failed_usage))
 
 
 @runtime_checkable

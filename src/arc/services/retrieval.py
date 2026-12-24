@@ -22,6 +22,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from starlette.concurrency import run_in_threadpool
+
 from arc.domain.models import (
     ApprovedContext,
     ApprovedContextItem,
@@ -224,7 +226,9 @@ class RetrievalService:
             for sequence, text in enumerate(texts)
         ]
 
-        embeddings = self.embedding_provider.embed_many([chunk.content for chunk in chunks])
+        embeddings = await run_in_threadpool(
+            self.embedding_provider.embed_many, [chunk.content for chunk in chunks]
+        )
         for embedding in embeddings:
             if len(embedding) != EMBEDDING_DIMENSIONS:
                 raise EmbeddingError(
@@ -263,7 +267,7 @@ class RetrievalService:
         if limit < 1:
             raise ValueError("Search limit must be a positive integer")
 
-        query_embedding = self.embedding_provider.embed(query)
+        query_embedding = await run_in_threadpool(self.embedding_provider.embed, query)
         if len(query_embedding) != EMBEDDING_DIMENSIONS:
             raise EmbeddingError(
                 f"Embedding provider returned {len(query_embedding)} dimensions; "

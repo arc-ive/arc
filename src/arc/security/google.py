@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 from arc.db.connection import ArcDatabase
 from arc.domain.models import User
@@ -145,7 +146,7 @@ class GoogleOIDCService:
 
             # Get Google's public keys
             jwks_client = PyJWKClient(GOOGLE_JWKS_URI)
-            signing_key = jwks_client.get_signing_key_from_jwt(id_token)
+            signing_key = await run_in_threadpool(jwks_client.get_signing_key_from_jwt, id_token)
 
             # Decode and verify
             payload = pyjwt.decode(
