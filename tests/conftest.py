@@ -4,11 +4,13 @@ import base64
 import os
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 
+from arc.app import Application
 from arc.db.connection import ArcDatabase, iter_schema_statements
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.main import app
@@ -176,6 +178,13 @@ def wrong_secret_token():
         return service.create_access_token(subject)
 
     return _make
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _skip_demo_seeding():
+    """Demo companies are most of the cost of an app start; tests that need them seed explicitly."""
+    with patch.object(Application, "_seed_reference_data", AsyncMock()):
+        yield
 
 
 @pytest.fixture
