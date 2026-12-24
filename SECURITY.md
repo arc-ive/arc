@@ -1,35 +1,42 @@
-# Security
+# Security policy
+
+## Supported versions
+
+ARC has no release yet. Security fixes are made on `main`.
 
 ## Reporting a vulnerability
 
-Use [private vulnerability reporting](https://github.com/arc-ive/arc/security/advisories/new). Do not open a public issue.
+Please **do not** open a public issue for a security problem. Report it privately through GitHub:
+**Security → Report a vulnerability** on this repository (<https://github.com/arc-ive/arc/security/advisories/new>).
 
-## Rules for changing this code
+Include what you found, how to reproduce it, and its impact. You can expect an acknowledgement within a few days and an
+assessment, with a fix plan where needed, after that. Please give us reasonable time to fix the issue before disclosing it
+publicly; we will credit you in the advisory unless you prefer otherwise.
 
-**Tenants**
-- Every query on tenant data filters by the tenant id from `TenantContext`. Never take a tenant id from a request body or from model output.
-- A new tenant table or endpoint gets a cross-tenant test in `tests/test_tenant_isolation_matrix.py`.
+## Scope
 
-**Permissions**
-- Deny by default. Every endpoint declares a permission, or is listed in the tests as public.
-- Hiding a button is not a check. The API decides.
+In scope:
 
-**AI**
-- Documents, messages, webhook payloads and model output are untrusted input. None of them can grant permission, approve or name a tenant.
-- Models receive `ApprovedContext` only. Actions go through `ToolExecutionService` only.
+- The API under `src/arc/`: tenant isolation, sign-in and sessions, permissions, approvals, the agent and its tools,
+  connectors, webhooks and PII masking.
+- The web app under `frontend/`.
+- The CI workflows and the Docker image.
 
-**Secrets and personal data**
-- No secret in code, tests, logs, URLs or API responses. Connector credentials are stored with AES-256-GCM.
-- Company content passes the PII guard before it is stored, embedded or sent to a model. If the guard fails, the operation fails.
-- Logs carry ids, status, duration and error category; never bodies, prompts, answers or tokens.
+Out of scope: development mode (`APP_ENV=development`), which signs people in without a password by design and must never be
+exposed, and findings that need an attacker who already controls the server or the repository.
 
-**Network**
-- Outbound calls go to fixed provider hosts with redirects off. A user never supplies a host.
+## Design notes
+
+- The server derives the tenant from the membership table, never from what a caller or a model says.
+- Permissions deny by default. Model output is never permission.
+- A risky action needs a second person's approval, bound to the exact arguments and usable once.
+- Connector credentials are encrypted with AES-256-GCM and never returned by the API.
 - Inbound webhooks are verified with HMAC-SHA256 and a timestamp window before anything is parsed.
+- Company content is masked for personal data before it is stored, embedded or used as context for a model.
+- Outside development, ARC refuses to start on fake providers or the example JWT secret.
 
-**Development mode**
-- `APP_ENV=development` allows sign-in without credentials and creates demo companies. Any other value, or none, turns both off and refuses example secrets and fake providers.
+**Known limits:** isolation is enforced by the application and not yet by Postgres row-level security, and a person's own
+question reaches the model provider unmasked. Both are planned work.
 
-## What watches the repository
-
-Secret scanning with push protection, Dependabot, and a scheduled dependency and image scan in `.github/workflows/security.yml`.
+Secret scanning with push protection, Dependabot, and a scheduled dependency and image scan watch the repository. The rules
+for changing security-relevant code are in [`CONTRIBUTING.md`](CONTRIBUTING.md#rules-that-keep-tenants-safe).
