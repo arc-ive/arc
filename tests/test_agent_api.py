@@ -9,6 +9,7 @@ boundary or bypass Skill execution.
 import uuid
 
 import pytest
+from conftest import approve
 
 from arc.api.controllers import app_context
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
@@ -376,109 +377,76 @@ class TestAgentProviderFailure:
 
 
 class TestAgentResumeApprovalVerification:
-    """Issue #206: agent resume gets the same approval verification."""
+    """The agent endpoint resumes the same stored run, knowing only the approval ID."""
 
-    async def _setup(
-        self, client, repositories, make_token, authorization_override, **skill_overrides
-    ):
+    async def _stopped_run(self, client, repositories, make_token, authorization_override):
         tenant = await _seed_tenant(repositories)
         user = await _seed_user(repositories)
         await _seed_membership(repositories, user.id, tenant.id)
         authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
         token = make_token(user.id)
-        skill_id = await _create_skill_via_api(client, tenant.id, token, **skill_overrides)
-        return tenant, token, skill_id
-
-    async def _approved_approval(self, db, tenant_id, user_id, tool_name="check_service_health"):
-        from arc.domain.models import ApprovalStatus, TenantContext, UserRole
-        from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
-        from arc.services.approvals import HumanApprovalService
-        from arc.services.tools import approval_arguments_digest
-
-        # Own service instance over the test-loop pool: awaiting the
-        # app-owned service here would bind to a different event loop.
-        approval_service = HumanApprovalService(PostgreSQLApprovalRequestRepository(db))
-        tool = app_context.services.get("tool_service").registry.get(tool_name)
-        approval_id = await approval_service.record_required_approval(
-            tenant_id=tenant_id,
-            requester_user_id=user_id,
-            tool_name=tool.name,
-            tool_version=tool.version,
-            risk_level="low",
-            input_summary="test",
-            arguments_digest=approval_arguments_digest(tool, {}),
+        skill_id = await _create_skill_via_api(client, tenant.id, token, approval_required=True)
+        previous = _install_agent_service(
+            DeterministicLlmProvider(
+                skill_decision_script=lambda goal, catalog: {
+                    "skill_id": skill_id,
+                    "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
+                    "satisfied_preconditions": [],
+                }
+            )
         )
-        await approval_service.decide_request(
-            TenantContext(
-                tenant_id=tenant_id,
-                tenant_name="t",
-                user_id=user_id,
-                role=UserRole.MEMBER,
-            ),
-            "approver-1",
-            approval_id,
-            ApprovalStatus.APPROVED,
-        )
-        return approval_id
+        try:
+            body = _run(client, tenant.id, token).json()
+        finally:
+            app_context.services.register("agent_service", previous)
+        assert body["status"] == "approval_required"
+        return tenant, token, body["approval_id"]
 
-    def _resume(self, client, tenant_id, token, skill_id, approval_id):
+    def _resume(self, client, tenant_id, token, approval_id):
         return client.post(
             "/agent/runs/resume",
             headers={"Authorization": f"Bearer {token}"},
-            json={
-                "tenant_id": tenant_id,
-                "approval_id": approval_id,
-                "skill_id": skill_id,
-                "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
-                "resume_from_step": 0,
-                "previous_steps": [],
-                "satisfied_preconditions": [],
-            },
+            json={"tenant_id": tenant_id, "approval_id": approval_id},
         )
 
-    async def test_fabricated_approval_refused(
+    async def test_unknown_approval_refused(
         self, client, repositories, make_token, authorization_override
     ):
-        tenant, token, skill_id = await self._setup(
-            client, repositories, make_token, authorization_override, approval_required=True
+        _, _, foreign_approval = await self._stopped_run(
+            client, repositories, make_token, authorization_override
+        )
+        tenant, token, _ = await self._stopped_run(
+            client, repositories, make_token, authorization_override
         )
 
-        response = self._resume(client, tenant.id, token, skill_id, "fabricated-nope")
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "failed"
-        assert body["error_kind"] == "invalid_approval"
-
-    async def test_cross_tenant_approval_refused(
-        self, client, repositories, db, make_token, authorization_override
-    ):
-        tenant, token, skill_id = await self._setup(
-            client, repositories, make_token, authorization_override, approval_required=True
-        )
-        other = await _seed_tenant(repositories, name="Other Tenant")
-        approval_id = await self._approved_approval(db, other.id, "user-1")
-
-        response = self._resume(client, tenant.id, token, skill_id, approval_id)
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "failed"
-        assert body["error_kind"] == "invalid_approval"
+        for approval_id in ("fabricated-nope", foreign_approval):
+            assert self._resume(client, tenant.id, token, approval_id).status_code == 404
 
     async def test_valid_approval_succeeds_then_replay_refused(
         self, client, repositories, db, make_token, authorization_override
     ):
-        tenant, token, skill_id = await self._setup(
-            client, repositories, make_token, authorization_override, approval_required=True
+        tenant, token, approval_id = await self._stopped_run(
+            client, repositories, make_token, authorization_override
         )
-        approval_id = await self._approved_approval(db, tenant.id, "user-1")
+        await approve(db, tenant.id, approval_id)
 
-        first = self._resume(client, tenant.id, token, skill_id, approval_id)
+        first = self._resume(client, tenant.id, token, approval_id)
         assert first.status_code == 200
         assert first.json()["status"] == "succeeded"
 
-        replay = self._resume(client, tenant.id, token, skill_id, approval_id)
+        replay = self._resume(client, tenant.id, token, approval_id)
         assert replay.status_code == 200
         assert replay.json()["status"] == "failed"
         assert replay.json()["error_kind"] == "invalid_approval"
+
+    async def test_suspended_tenant_is_403(
+        self, client, repositories, db, make_token, authorization_override
+    ):
+        tenant, token, approval_id = await self._stopped_run(
+            client, repositories, make_token, authorization_override
+        )
+        async with db._connection_pool.acquire() as conn:
+            await conn.execute("UPDATE tenants SET status = 'suspended' WHERE id = $1", tenant.id)
+
+        assert _run(client, tenant.id, token).status_code == 403
+        assert self._resume(client, tenant.id, token, approval_id).status_code == 403

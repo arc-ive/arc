@@ -32,7 +32,7 @@ from arc.services.llm import build_llm_provider, get_llm_settings
 logger = logging.getLogger("arc.observability")
 
 MIN_WINDOW_HOURS = 1
-MAX_WINDOW_HOURS = 168
+MAX_WINDOW_HOURS = 720
 DEFAULT_WINDOW_HOURS = 24
 
 

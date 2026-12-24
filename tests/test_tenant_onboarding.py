@@ -9,6 +9,8 @@ created atomically.
 import uuid
 from datetime import datetime, timezone
 
+import pytest
+
 from arc.db.connection import ArcDatabase, DatabaseError
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.security.models import ApplicationRole
@@ -318,3 +320,23 @@ async def test_tenant_creation_returns_400_when_user_not_in_users_table(
     body = response.json()
     assert "detail" in body
     assert "does not exist in the users table" in body["detail"]
+
+
+async def test_other_database_errors_are_not_reported_as_a_missing_user(
+    client, make_token, authorization_override, monkeypatch
+):
+    from arc.db.connection import DatabaseError
+    from arc.services.domain import TenantService
+
+    async def _fail(*args, **kwargs):
+        raise DatabaseError("connection lost")
+
+    monkeypatch.setattr(TenantService, "create_tenant_with_owner", _fail)
+    authorization_override({"admin": ApplicationRole.PLATFORM_ADMINISTRATOR})
+
+    with pytest.raises(DatabaseError):
+        client.post(
+            "/tenants",
+            json={"id": _unique("tenant"), "name": "T"},
+            headers={"Authorization": f"Bearer {make_token('admin')}"},
+        )

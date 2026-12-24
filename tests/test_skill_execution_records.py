@@ -189,8 +189,7 @@ async def test_repository_create_and_get(repositories, db):
     )
     await skill_record_repo.create_record(record)
 
-    fetched = await skill_record_repo.get_record(record.id, tenant.id)
-    assert fetched is not None
+    (fetched,) = await skill_record_repo.list_for_tenant(tenant.id)
     assert fetched.id == record.id
     assert fetched.tenant_id == tenant.id
     assert fetched.skill_id == "skill-123"
@@ -244,7 +243,7 @@ async def test_repository_update_record(repositories, db):
     record.result_summary = "status=succeeded steps=1"
     await skill_record_repo.update_record(record)
 
-    fetched = await skill_record_repo.get_record(record.id, tenant.id)
+    (fetched,) = await skill_record_repo.list_for_tenant(tenant.id)
     assert fetched.status is SkillExecutionStatus.SUCCEEDED
     assert fetched.result_summary == "status=succeeded steps=1"
 

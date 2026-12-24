@@ -76,7 +76,12 @@ from arc.domain.models import (
     ToolExecutionStatus,
     ToolRiskLevel,
 )
-from arc.security.authorization import CONNECTOR_ACT, TOOL_EXECUTE, AuthorizationService
+from arc.security.authorization import (
+    AGENT_EXECUTE,
+    CONNECTOR_ACT,
+    TOOL_EXECUTE,
+    AuthorizationService,
+)
 from arc.security.models import AuthenticatedPrincipal, Permission
 
 # Import approval errors so execute_tool callers can catch them.
@@ -309,10 +314,6 @@ class ToolRegistry:
     def list(self) -> List[ToolDefinition]:
         """Return the approved tool definitions in catalog order."""
         return list(self._tools.values())
-
-    def names(self) -> FrozenSet[str]:
-        """Return the set of approved tool names."""
-        return frozenset(self._tools.keys())
 
 
 # ---------------------------------------------------------------------------
@@ -746,6 +747,7 @@ class ToolExecutionService:
         authorization: AuthorizationService,
         approval_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        via_agent: bool = False,
     ) -> ToolExecutionResult:
         """Execute an approved tool following the TRD 14.1 flow.
 
@@ -762,6 +764,11 @@ class ToolExecutionService:
         BEFORE the handler runs. On consumption failure no handler
         invocation occurs. Supplying ``approval_id`` for a non-approval
         policy (e.g. ``ALLOW``) has no effect -- it is silently ignored.
+
+        ``via_agent`` marks a call made inside an Agent run. It relaxes
+        authorization (see ``_authorized``), so it must only ever be set
+        by ``SkillExecutionService`` from its own run record, never from
+        request data.
         """
         if context is None or not context.is_valid:
             # Fail closed with no record: there is no trusted tenant to
@@ -788,7 +795,7 @@ class ToolExecutionService:
             )
             raise ToolNotFoundError(tool_name)
 
-        if not self._authorized(tool, principal, authorization):
+        if not self._authorized(tool, principal, authorization, via_agent):
             if not tool.required_permissions or not all(
                 isinstance(p, Permission) for p in tool.required_permissions
             ):
@@ -887,8 +894,8 @@ class ToolExecutionService:
                     )
                     raise ToolDeniedError(tool_name)
 
-                # Atomically consume the approval. This re-validates
-                # tenant, tool, version, and digest binding. Any failure
+                # Atomically consume the approval. This re-validates tenant,
+                # requester, tool, version, and digest binding. Any failure
                 # (not found, wrong binding, expired, already consumed,
                 # not yet approved) must prevent handler invocation.
                 try:
@@ -1066,23 +1073,27 @@ class ToolExecutionService:
         tool: ToolDefinition,
         principal: AuthenticatedPrincipal,
         authorization: AuthorizationService,
+        via_agent: bool,
     ) -> bool:
         """Fail-closed per-tool authorization check.
 
         Grants execution only when the caller holds ``tool:execute`` AND
         every permission declared by the tool. Missing, empty, or
         invalid permission metadata denies the attempt.
+
+        Inside an Agent run ``agent:execute`` stands in for
+        ``tool:execute``, for ``ALLOW`` tools only. Every other declared
+        permission is still required, and a gated or denied tool (so
+        every high-risk one) keeps the full requirement.
         """
         if not tool.required_permissions:
             return False
         if not all(isinstance(p, Permission) for p in tool.required_permissions):
             return False
-        if not authorization.has_permission(principal, TOOL_EXECUTE):
-            return False
-        return all(
-            authorization.has_permission(principal, permission)
-            for permission in tool.required_permissions
-        )
+        required = {TOOL_EXECUTE, *tool.required_permissions}
+        if via_agent and tool.execution_policy.mode is ToolExecutionPolicyMode.ALLOW:
+            required = (required - {TOOL_EXECUTE}) | {AGENT_EXECUTE}
+        return all(authorization.has_permission(principal, permission) for permission in required)
 
     async def _record_success(
         self,

@@ -239,6 +239,26 @@ async def _clean_capability_tables():
     await db.disconnect()
 
 
+async def approve(db, tenant_id: str, approval_id: str) -> None:
+    """Approve a request as a second person.
+
+    Uses its own service: awaiting the app-owned one would bind to a
+    different event loop.
+    """
+    from arc.domain.models import ApprovalStatus, TenantContext, UserRole
+    from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
+    from arc.services.approvals import HumanApprovalService
+
+    await HumanApprovalService(PostgreSQLApprovalRequestRepository(db)).decide_request(
+        TenantContext(
+            tenant_id=tenant_id, tenant_name="t", user_id="approver-1", role=UserRole.MEMBER
+        ),
+        "approver-1",
+        approval_id,
+        ApprovalStatus.APPROVED,
+    )
+
+
 def unique_id(prefix: str) -> str:
     """Return a unique identifier for test data."""
     return f"x11-{prefix}-{uuid.uuid4().hex[:10]}"

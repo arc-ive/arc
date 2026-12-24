@@ -9,9 +9,9 @@ from the exact allowed source state:
 
 - pending -> approved/rejected   (decide; terminal afterwards)
 - pending -> expired             (only when past ``expires_at``; lazy)
-- approved -> consumed           (single-use; exact tool/version/digest
-                                  binding must match and the row must be
-                                  unexpired at mutation time)
+- approved -> consumed           (single-use; requester and exact tool/
+                                  version/digest binding must match and the
+                                  row must be unexpired at mutation time)
 
 Because each statement re-derives its own precondition inside one atomic
 UPDATE, concurrent calls can never double-transition a row: exactly one
@@ -20,7 +20,7 @@ lazy-expiry derivation lives in the domain (``effective_status``) and the
 service layer. Raw tool arguments are never stored anywhere.
 """
 
-from typing import List, Optional
+from typing import Optional
 
 import asyncpg
 
@@ -34,7 +34,11 @@ from arc.domain.models import ApprovalRequest, ApprovalStatus
 _COLUMNS = """
     id, tenant_id, requester_user_id, tool_name, tool_version,
     risk_level, input_summary, arguments_digest, status,
-    created_at, expires_at, decided_at, decided_by_user_id, consumed_at
+    created_at, expires_at, decided_at, decided_by_user_id, consumed_at,
+    (SELECT r.skill_id FROM skill_execution_records r
+     WHERE r.tenant_id = approval_requests.tenant_id
+       AND r.metadata_json->>'approval_id' = approval_requests.id
+     ORDER BY r.created_at DESC LIMIT 1) AS skill_id
 """
 
 
@@ -62,6 +66,7 @@ class PostgreSQLApprovalRequestRepository:
                 decided_at=row["decided_at"],
                 decided_by_user_id=row["decided_by_user_id"],
                 consumed_at=row["consumed_at"],
+                skill_id=row["skill_id"],
             )
         except ValueError as exc:
             # Defense-in-depth for legacy/corrupt rows that predate the
@@ -75,6 +80,22 @@ class PostgreSQLApprovalRequestRepository:
     async def create(self, request: ApprovalRequest) -> ApprovalRequest:
         try:
             async with self.db.transaction() as conn:
+                # The unique index still covers a lapsed row the sweep has not reached.
+                await conn.execute(
+                    """
+                    UPDATE approval_requests
+                    SET status = 'expired', decided_at = CURRENT_TIMESTAMP
+                    WHERE tenant_id = $1 AND requester_user_id = $2
+                      AND tool_name = $3 AND tool_version = $4
+                      AND arguments_digest = $5 AND status = 'pending'
+                      AND expires_at <= CURRENT_TIMESTAMP
+                    """,
+                    request.tenant_id,
+                    request.requester_user_id,
+                    request.tool_name,
+                    request.tool_version,
+                    request.arguments_digest,
+                )
                 await conn.execute(
                     """
                     INSERT INTO approval_requests
@@ -101,11 +122,13 @@ class PostgreSQLApprovalRequestRepository:
                 )
         except (DuplicateKeyError, asyncpg.UniqueViolationError):
             # Concurrent creation raced: the unique partial index on
-            # (tenant, tool, version, digest) WHERE status='pending' fired.
+            # (tenant, requester, tool, version, digest) WHERE
+            # status='pending' fired.
             # Return the existing open row — caller treats this as
             # idempotent (same logical approval already exists).
             existing = await self.find_open(
                 request.tenant_id,
+                request.requester_user_id,
                 request.tool_name,
                 request.tool_version,
                 request.arguments_digest,
@@ -157,81 +180,72 @@ class PostgreSQLApprovalRequestRepository:
             raise NotFoundError("Approval request not found")
         return self._from_row(row)
 
-    async def list_for_tenant(self, tenant_id: str, limit: int = 100) -> List[ApprovalRequest]:
-        async with self.db._connection_pool.acquire() as conn:
-            rows = await conn.fetch(
-                f"""
-                SELECT {_COLUMNS}
-                FROM approval_requests
-                WHERE tenant_id = $1
-                ORDER BY created_at DESC, id ASC
-                LIMIT $2
-                """,
-                tenant_id,
-                limit,
-            )
-        return [self._from_row(row) for row in rows]
-
     async def list_for_tenant_paginated(
         self,
         tenant_id: str,
         limit: int,
         offset: int,
         requester_user_id: Optional[str] = None,
+        status: Optional[ApprovalStatus] = None,
     ) -> tuple:
         """List approval requests with LIMIT/OFFSET and total count.
 
         ``requester_user_id`` narrows the result to rows that user
         created (ADR-012: a requester may always read their own
-        requests). The predicate is applied to the COUNT as well as the
-        SELECT, so a self-scoped caller's ``total`` counts only their own
-        rows and never reveals how much approval traffic the tenant has.
-        Narrowing here rather than in the caller is deliberate: there is
-        no code path that fetches unscoped rows for a scoped caller.
+        requests), and ``status`` to rows in that EFFECTIVE status: a
+        pending row past its TTL counts as expired. Both predicates apply
+        to the COUNT as well as the SELECT, so a page is never short, a
+        self-scoped caller's ``total`` counts only their own rows, and no
+        code path fetches unscoped rows for a scoped caller.
         """
-        requester_predicate = "AND requester_user_id = $2" if requester_user_id else ""
-        count_args = [tenant_id] + ([requester_user_id] if requester_user_id else [])
-        page_args = count_args + [limit, offset]
-        limit_placeholder = len(count_args) + 1
-        offset_placeholder = len(count_args) + 2
+        predicate = """
+            tenant_id = $1
+            AND ($2::text IS NULL OR requester_user_id = $2)
+            AND ($3::text IS NULL OR $3 = CASE
+                WHEN status = 'pending' AND expires_at <= CURRENT_TIMESTAMP THEN 'expired'
+                ELSE status END)
+        """
+        args = [tenant_id, requester_user_id, status.value if status else None]
         async with self.db._connection_pool.acquire() as conn:
-            count_row = await conn.fetchrow(
-                f"""
-                SELECT COUNT(*) AS cnt
-                FROM approval_requests
-                WHERE tenant_id = $1 {requester_predicate}
-                """,
-                *count_args,
+            total = await conn.fetchval(
+                f"SELECT COUNT(*) FROM approval_requests WHERE {predicate}", *args
             )
-            total = count_row["cnt"]
             rows = await conn.fetch(
                 f"""
                 SELECT {_COLUMNS}
                 FROM approval_requests
-                WHERE tenant_id = $1 {requester_predicate}
+                WHERE {predicate}
                 ORDER BY created_at DESC, id ASC
-                LIMIT ${limit_placeholder} OFFSET ${offset_placeholder}
+                LIMIT $4 OFFSET $5
                 """,
-                *page_args,
+                *args,
+                limit,
+                offset,
             )
-        items = [self._from_row(row) for row in rows]
-        return items, total
+        return [self._from_row(row) for row in rows], total
 
     async def find_open(
-        self, tenant_id: str, tool_name: str, tool_version: str, arguments_digest: str
+        self,
+        tenant_id: str,
+        requester_user_id: str,
+        tool_name: str,
+        tool_version: str,
+        arguments_digest: str,
     ) -> Optional[ApprovalRequest]:
         async with self.db._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
                 f"""
                 SELECT {_COLUMNS}
                 FROM approval_requests
-                WHERE tenant_id = $1 AND tool_name = $2 AND tool_version = $3
-                  AND arguments_digest = $4 AND status = 'pending'
+                WHERE tenant_id = $1 AND requester_user_id = $2
+                  AND tool_name = $3 AND tool_version = $4
+                  AND arguments_digest = $5 AND status = 'pending'
                   AND expires_at > NOW()
                 ORDER BY created_at DESC
                 LIMIT 1
                 """,
                 tenant_id,
+                requester_user_id,
                 tool_name,
                 tool_version,
                 arguments_digest,
@@ -302,6 +316,7 @@ class PostgreSQLApprovalRequestRepository:
         self,
         approval_id: str,
         tenant_id: str,
+        requester_user_id: str,
         tool_name: str,
         tool_version: str,
         arguments_digest: str,
@@ -313,13 +328,15 @@ class PostgreSQLApprovalRequestRepository:
                 SET status = 'consumed', consumed_at = CURRENT_TIMESTAMP
                 WHERE id = $1 AND tenant_id = $2
                   AND status = 'approved'
-                  AND tool_name = $3 AND tool_version = $4
-                  AND arguments_digest = $5
+                  AND requester_user_id = $3
+                  AND tool_name = $4 AND tool_version = $5
+                  AND arguments_digest = $6
                   AND expires_at > CURRENT_TIMESTAMP
                   AND consumed_at IS NULL
                 """,
                 approval_id,
                 tenant_id,
+                requester_user_id,
                 tool_name,
                 tool_version,
                 arguments_digest,

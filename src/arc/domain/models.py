@@ -1244,6 +1244,8 @@ class ApprovalRequest:
     # Never serialized into an API response. See the class docstring.
     encrypted_input: Optional[bytes] = None
     input_key_version: Optional[int] = None
+    # Read-side only: the Skill whose paused run this approval resumes, if any.
+    skill_id: Optional[str] = None
 
     def __post_init__(self):
         import re

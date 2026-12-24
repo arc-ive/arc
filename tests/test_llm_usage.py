@@ -847,7 +847,7 @@ class TestObservabilityServiceLlmUsage:
         with pytest.raises(ValueError, match="Window hours must be between"):
             ObservabilityService._validated_window(0)
         with pytest.raises(ValueError, match="Window hours must be between"):
-            ObservabilityService._validated_window(169)
+            ObservabilityService._validated_window(721)
 
 
 # ─── LLM Payload Formatting ─────────────────────────────────────────

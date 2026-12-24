@@ -81,15 +81,16 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   remains enforced by the tool layer (``tool:execute`` plus each tool's
   declared required permissions), never by this permission alone.
 - ``agent:execute`` exists for the bounded Agent orchestration layer
-  (ADR-006): PLATFORM_ADMINISTRATOR, COMPANY_ADMINISTRATOR, and
-  OPERATIONS_USER may run the Agent; EMPLOYEE has none. The Agent can do
-  nothing beyond what Skill execution already permits: it must pass
+  (ADR-006): PLATFORM_ADMINISTRATOR, COMPANY_ADMINISTRATOR,
+  OPERATIONS_USER, and EMPLOYEE may run the Agent. The Agent must pass
   through ``SkillExecutionService``, so this permission never grants
-  direct tool access and never bypasses ``Skill.allowed_tools`` or
-  per-tool RBAC.
+  direct tool access and never bypasses ``Skill.allowed_tools``. Inside
+  an Agent run it stands in for ``tool:execute`` on ``ALLOW`` tools only
+  (``ToolExecutionService._authorized``): that is how an employee acts
+  through the Agent. Gated tools still need ``tool:execute``.
 - ``EMPLOYEE`` holds ``knowledge:read`` for Ask Arc (Unified Intelligence)
-  and Company Brain read access per PRD §7.4; all other permissions are
-  denied. Self-scoped operations (for example listing the authenticated
+  and Company Brain read access per PRD §7.4, plus ``agent:execute``; all
+  other permissions are denied. Self-scoped operations (for example listing the authenticated
   user's own tenants) are always available through authenticated endpoints.
 - Default behavior is DENY: an unknown user, an unknown role, or an
   unassigned permission is always denied.

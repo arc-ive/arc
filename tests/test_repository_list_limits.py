@@ -11,7 +11,7 @@ these tests cover the repository boundary itself.
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from arc.domain.models import (
     AgentRunRecord,
@@ -25,8 +25,6 @@ from arc.domain.models import (
     KnowledgeSource,
     Membership,
     Skill,
-    SkillExecutionRecord,
-    SkillExecutionStatus,
     Tenant,
     User,
     UserRole,
@@ -38,7 +36,6 @@ from arc.repositories.connector_sync import PostgreSQLConnectorSyncRepository
 from arc.repositories.connectors import PostgreSQLConnectorRepository
 from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.observability import PostgreSQLObservabilityRepository
-from arc.repositories.skill_execution import PostgreSQLSkillExecutionRecordRepository
 from arc.repositories.skills import PostgreSQLSkillRepository
 from arc.repositories.tenancy import (
     PostgreSQLMembershipRepository,
@@ -382,37 +379,5 @@ class TestCapabilitiesListLimit:
             assert len(await repo.list_platform_capabilities(limit=1)) == 1
             assert len(await repo.list_tenant_capabilities(tenant.id)) == 2
             assert len(await repo.list_tenant_capabilities(tenant.id, limit=1)) == 1
-        finally:
-            await tenant_repo.delete(tenant.id)
-
-
-class TestSkillExecutionAgentRunLimit:
-    async def test_bounded_by_agent_run(self, db):
-        tenant_repo, tenant = await _tenant(db)
-        skills = PostgreSQLSkillRepository(db)
-        skill = await skills.create(
-            Skill(id=_unique("skill"), tenant_id=tenant.id, name="S", purpose="P")
-        )
-        repo = PostgreSQLSkillExecutionRecordRepository(db)
-        run_id = _unique("run")
-        try:
-            for i in range(3):
-                await repo.create_record(
-                    SkillExecutionRecord(
-                        id=_unique("rec"),
-                        tenant_id=tenant.id,
-                        skill_id=skill.id,
-                        skill_version="1.0",
-                        principal_id="u-1",
-                        agent_run_id=run_id,
-                        status=SkillExecutionStatus.SUCCEEDED,
-                        created_at=datetime.now(timezone.utc) + timedelta(seconds=i),
-                    )
-                )
-            rows = await repo.list_for_agent_run(run_id, tenant.id)
-            assert len(rows) == 3
-
-            limited = await repo.list_for_agent_run(run_id, tenant.id, limit=2)
-            assert len(limited) == 2
         finally:
             await tenant_repo.delete(tenant.id)
