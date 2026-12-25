@@ -114,7 +114,7 @@ class PostgreSQLSkillExecutionRecordRepository:
                        result_summary, created_at
                 FROM skill_execution_records
                 WHERE tenant_id = $1 AND principal_id = $2
-                  AND metadata_json->>'approval_id' = $3
+                  AND approval_id = $3
                   AND ($4::text IS NULL OR skill_id = $4)
                   AND status = 'approval_required'
                 ORDER BY created_at DESC

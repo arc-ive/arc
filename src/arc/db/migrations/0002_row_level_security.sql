@@ -90,3 +90,17 @@ ALTER TABLE platform_capabilities ENABLE ROW LEVEL SECURITY;
 CREATE POLICY platform_only ON platform_capabilities
     USING (current_setting('app.platform', true) = 'on');
 CREATE POLICY readable ON platform_capabilities FOR SELECT USING (true);
+
+-- Postgres does not use the full-text index under a policy, because the @@ operator is not marked
+-- leakproof, and then reads every chunk of the tenant. This runs as the owner, so it can use the
+-- index. It returns ids only: read the rows through the table, where the policy still applies.
+CREATE FUNCTION arc_matching_chunks(tenant text, query tsquery) RETURNS SETOF varchar
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT id FROM knowledge_chunks WHERE tenant_id = tenant AND search_vector @@ query
+$$;
+
+-- The same for the run that an approval stopped: a plain column can use its index, ->> cannot.
+ALTER TABLE skill_execution_records
+    ADD COLUMN approval_id TEXT GENERATED ALWAYS AS (metadata_json->>'approval_id') STORED;
+DROP INDEX idx_skill_execution_records_approval_id;
+CREATE INDEX idx_skill_execution_records_approval ON skill_execution_records(tenant_id, approval_id);

@@ -187,8 +187,8 @@ class PostgreSQLKnowledgeChunkRepository:
         Uses PostgreSQL full-text search: ``plainto_tsquery`` converts the
         user query to a tsquery (implicit AND between terms), and
         ``ts_rank`` scores matches against the pre-computed
-        ``search_vector``. The GIN index on ``search_vector`` accelerates
-        the ``@@`` match.
+        ``search_vector``. ``arc_matching_chunks`` finds the matches, because
+        row-level security keeps this query from using the GIN index itself.
 
         The SQL boundary is the security boundary: chunks are filtered by
         ``tenant_id`` and joined to their owning document within the same
@@ -218,7 +218,7 @@ class PostgreSQLKnowledgeChunkRepository:
                 JOIN knowledge_documents d
                   ON d.id = c.document_id AND d.tenant_id = c.tenant_id
                 WHERE c.tenant_id = $1
-                  AND c.search_vector @@ plainto_tsquery('english', $2)
+                  AND c.id IN (SELECT arc_matching_chunks($1, plainto_tsquery('english', $2)))
                   AND d.status = 'active'
                   AND d.source = $4
                 ORDER BY rank DESC
@@ -242,7 +242,7 @@ class PostgreSQLKnowledgeChunkRepository:
                 JOIN knowledge_documents d
                   ON d.id = c.document_id AND d.tenant_id = c.tenant_id
                 WHERE c.tenant_id = $1
-                  AND c.search_vector @@ plainto_tsquery('english', $2)
+                  AND c.id IN (SELECT arc_matching_chunks($1, plainto_tsquery('english', $2)))
                   AND d.status = 'active'
                 ORDER BY rank DESC
                 LIMIT $3
