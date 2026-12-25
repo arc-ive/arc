@@ -69,8 +69,6 @@ export function TenantOverviewPage() {
     queryKey: queryKeys.approvalsList(tenantId, 'pending'),
     queryFn: (page) => listApprovals(tenantId, { status: 'pending', ...page }),
     enabled: Boolean(tenantId) && can(PERMISSIONS.APPROVAL_READ),
-    // The server's `total` ignores the status filter, so count the rows.
-    loadAll: true,
   })
   // Reading run history needs observability:read, not agent:execute.
   const runs = usePagedList({
@@ -80,7 +78,8 @@ export function TenantOverviewPage() {
   })
 
   const documents = knowledge.data ?? []
-  const pending = (approvals.data ?? []).filter((a) => a.status === 'pending')
+  const pendingCount = approvals.total ?? 0
+  const [nextPending] = approvals.data ?? []
   const stopped = (runs.data ?? []).filter((r) => r.error_kind)
 
   const recentDocuments = [...documents]
@@ -88,12 +87,12 @@ export function TenantOverviewPage() {
     .slice(0, 4)
 
   const attention = [
-    pending.length > 0 && {
+    pendingCount > 0 && {
       key: 'approvals',
-      count: pending.length,
-      label: pending.length === 1 ? 'decision waiting' : 'decisions waiting',
-      detail: pending[0].tool_name
-        ? `${humanise(pending[0].tool_name)}${pending.length > 1 ? ` and ${pending.length - 1} more` : ''}`
+      count: pendingCount,
+      label: pendingCount === 1 ? 'decision waiting' : 'decisions waiting',
+      detail: nextPending?.tool_name
+        ? `${humanise(nextPending.tool_name)}${pendingCount > 1 ? ` and ${pendingCount - 1} more` : ''}`
         : null,
       to: `${tenantPrefix}/approvals`,
       tone: 'warning',
@@ -137,15 +136,9 @@ export function TenantOverviewPage() {
         {can(PERMISSIONS.APPROVAL_READ) && (
           <Figure
             label="Awaiting decision"
-            value={
-              approvals.isError
-                ? '—'
-                : approvals.isPending || approvals.hasNextPage
-                  ? null
-                  : pending.length
-            }
+            value={approvals.isPending ? null : (approvals.total ?? '—')}
             to={`${tenantPrefix}/approvals`}
-            emphasis={pending.length > 0}
+            emphasis={pendingCount > 0}
           />
         )}
         {can(PERMISSIONS.OBSERVABILITY_READ) && (
@@ -198,8 +191,7 @@ export function TenantOverviewPage() {
               </ul>
             </section>
           ) : (
-            !approvals.isPending &&
-            !approvals.hasNextPage && (
+            !approvals.isPending && (
               <p className="type-prose measure text-fg-subtle">
                 Nothing is waiting on a person right now.
               </p>

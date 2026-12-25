@@ -12,10 +12,18 @@ vi.mock('../../api/endpoints/tools.js', () => ({
   executeTool: (...args) => mockExecuteTool(...args),
 }))
 
+// Only the resume calls reach the client, so their URL and body are asserted.
+const mockPost = vi.fn()
+vi.mock('../../api/client.js', () => ({
+  default: { post: (...args) => mockPost(...args) },
+}))
+
 vi.mock('../../api/endpoints/approvals.js', () => ({
   listApprovals: async (...args) => {
-    const items = await mockListApprovals(...args)
-    return { items, total: items.length, page: 1, page_size: 100 }
+    const result = await mockListApprovals(...args)
+    // An array is a whole list; an object is a page with its own total.
+    if (!Array.isArray(result)) return result
+    return { items: result, total: result.length, page: 1, page_size: 100 }
   },
   decideApproval: (...args) => mockDecideApproval(...args),
 }))
@@ -214,6 +222,76 @@ describe('spending an approved request', () => {
     )
   })
 
+  const SKILL_APPROVAL = {
+    ...APPROVED,
+    tool_name: 'skill:refund-flow',
+    skill_id: 'skill-1',
+    input_summary: 'grant_temporary_access justification=INC-1',
+  }
+
+  it('resumes the Skill run for a skill approval', async () => {
+    mockListApprovals.mockResolvedValue([SKILL_APPROVAL])
+    mockPost.mockResolvedValue({ data: { status: 'succeeded' } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    expect(await screen.findByText('Skill: refund flow')).toBeInTheDocument()
+    expect(screen.getByText(SKILL_APPROVAL.input_summary)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /run it now/i }))
+
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith('/tenants/t-123/skills/skill-1/resume', {
+        approval_id: 'appr-run-1',
+      }),
+    )
+    expect(mockExecuteTool).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('resumes through the agent route for someone without skill:execute', async () => {
+    mockCan.mockImplementation((p) => p === 'agent:execute')
+    mockListApprovals.mockResolvedValue([{ ...APPROVED, skill_id: 'skill-1' }])
+    mockPost.mockResolvedValue({ data: { status: 'succeeded' } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith('/agent/runs/resume', {
+        tenant_id: 't-123',
+        approval_id: 'appr-run-1',
+      }),
+    )
+    expect(mockExecuteTool).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ status: 'failed', error_kind: 'invalid_approval' }, 'Invalid approval.'],
+    [{ status: 'approval_required' }, 'needs its own approval'],
+  ])('says so when a resume answers 200 without finishing (%o)', async (data, message) => {
+    mockListApprovals.mockResolvedValue([SKILL_APPROVAL])
+    mockPost.mockResolvedValue({ data })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('shows the server message when the calls must be sent again', async () => {
+    const detail = 'Stored tool calls could not be recovered; resend them'
+    mockListApprovals.mockResolvedValue([SKILL_APPROVAL])
+    mockPost.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { detail } } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+  })
+
   it('does not offer it to someone who did not request it', async () => {
     mockListApprovals.mockResolvedValue([
       { ...APPROVED, requester_user_id: 'another-person' },
@@ -357,6 +435,27 @@ describe('the self-scoped reader (ADR-012)', () => {
     expect(
       await screen.findByText(/you have not asked for an approval yet/i),
     ).toBeInTheDocument()
+  })
+})
+
+describe('the pending headline', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseAuth.mockReturnValue({ principal: { sub: 'admin-user' } })
+    mockCan.mockReturnValue(true)
+  })
+
+  it('counts from the server total without reading further pages', async () => {
+    mockListApprovals.mockResolvedValue({
+      items: [{ ...MOCK_APPROVALS[0], status: 'pending' }],
+      total: 150,
+      page: 1,
+      page_size: 100,
+    })
+    renderWithProviders()
+
+    expect(await screen.findByText('150 waiting on a decision.')).toBeInTheDocument()
+    expect(mockListApprovals).not.toHaveBeenCalledWith('t-123', { status: 'pending', offset: 100 })
   })
 })
 

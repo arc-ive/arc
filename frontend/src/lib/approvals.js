@@ -21,7 +21,8 @@
 export function toolLabel(toolName) {
   const raw = String(toolName ?? '').trim()
   if (!raw) return 'Unnamed action'
-  const words = raw.replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim()
+  // Skill approvals are named `skill:<name>`.
+  const words = raw.replace(/[-_.]+/g, ' ').replace(/:/g, ': ').replace(/\s+/g, ' ').trim()
   if (!words) return 'Unnamed action'
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

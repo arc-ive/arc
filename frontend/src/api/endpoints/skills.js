@@ -34,6 +34,14 @@ export async function deleteSkill(tenantId, skillId) {
   )
 }
 
+export async function resumeSkill(tenantId, skillId, approvalId) {
+  const response = await client.post(
+    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}/resume`,
+    { approval_id: approvalId },
+  )
+  return response.data
+}
+
 export async function executeSkill(tenantId, skillId, body) {
   const response = await client.post(
     `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}/execute`,

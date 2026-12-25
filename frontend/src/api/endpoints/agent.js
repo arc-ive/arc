@@ -17,6 +17,14 @@ export async function runAgent(tenantId, { goal }) {
   return response.data
 }
 
+export async function resumeAgentRun(tenantId, approvalId) {
+  const response = await client.post(`/agent/runs/resume`, {
+    tenant_id: tenantId,
+    approval_id: approvalId,
+  })
+  return response.data
+}
+
 export function listAgentRuns(tenantId, page) {
   return getPage(`/tenants/${encodeURIComponent(tenantId)}/observability/agent-runs`, page)
 }
