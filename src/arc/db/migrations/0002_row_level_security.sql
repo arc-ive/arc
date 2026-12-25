@@ -93,10 +93,13 @@ CREATE POLICY readable ON platform_capabilities FOR SELECT USING (true);
 
 -- Postgres does not use the full-text index under a policy, because the @@ operator is not marked
 -- leakproof, and then reads every chunk of the tenant. This runs as the owner, so it can use the
--- index. It returns ids only: read the rows through the table, where the policy still applies.
+-- index. It repeats the policy's check for arc_app and returns ids only.
 CREATE FUNCTION arc_matching_chunks(tenant text, query tsquery) RETURNS SETOF varchar
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT id FROM knowledge_chunks WHERE tenant_id = tenant AND search_vector @@ query
+        AND (tenant = current_setting('app.tenant_id', true)
+             OR current_setting('app.platform', true) = 'on'
+             OR current_setting('role') <> 'arc_app')
 $$;
 REVOKE EXECUTE ON FUNCTION arc_matching_chunks FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION arc_matching_chunks TO arc_app;

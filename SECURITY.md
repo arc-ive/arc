@@ -33,10 +33,12 @@ exposed, and findings that need an attacker who already controls the server or t
 - A risky action needs a second person's approval, bound to the exact arguments and usable once.
 - Connector credentials are encrypted with AES-256-GCM and never returned by the API.
 - Inbound webhooks are verified with HMAC-SHA256 and a timestamp window before anything is parsed.
-- Company content is masked for personal data before it is stored, embedded or used as context for a model.
+- Company content is masked for personal data before it is stored or embedded, and questions and agent goals before a model
+  sees them.
 - Outside development, ARC refuses to start on fake providers or the example JWT secret.
 
-**Known limits:** a person's own question reaches the model provider unmasked. Masking it is planned work.
+**Known limits:** masking finds names with a language model and can miss some. Row-level security catches a forgotten tenant
+filter, not SQL injection.
 
 Secret scanning with push protection, Dependabot, and a scheduled dependency and image scan watch the repository. The rules
 for changing security-relevant code are in [`CONTRIBUTING.md`](CONTRIBUTING.md#rules-that-keep-tenants-safe).

@@ -202,6 +202,24 @@ async def test_tables_without_a_tenant_id(db, restricted, tenants):
                 await conn.execute("TRUNCATE skills")
 
 
+async def test_the_owner_function_for_search_checks_the_scope_too(db, restricted, tenants):
+    a, b = tenants
+    async with db._connection_pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO knowledge_chunks"
+            " (id, document_id, tenant_id, content, sequence, embedding, search_vector)"
+            " SELECT 'c-' || t, 'd-' || t, t, 'Annual leave', 0,"
+            " array_fill(0.1, ARRAY[1024])::vector, to_tsvector('english', 'Annual leave')"
+            " FROM unnest($1::text[]) AS t",
+            tenants,
+        )
+    matching = "SELECT arc_matching_chunks($1, plainto_tsquery('english', 'leave'))"
+    assert await _fetch(restricted, matching, a) == []
+    with tenant_scope(a):
+        assert await _fetch(restricted, matching, a) == [f"c-{a}"]
+        assert await _fetch(restricted, matching, b) == []
+
+
 async def test_scope_does_not_reach_the_next_user_of_a_connection(restricted, tenants):
     """RESET ALL on release clears the scope and leaves the role."""
     everything = "SELECT tenant_id FROM connector_configs"
