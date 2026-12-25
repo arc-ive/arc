@@ -50,7 +50,7 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
 | **The model proposes, code authorizes** | Model output is never permission. Every action passes one gate that checks permission, policy, approval and input before anything runs, and writes an audit record. |
 | **Approvals that cannot be reused** | An approval is bound to a digest of the exact arguments, needs a second person and works once. |
 | **Answers with sources** | Vector and full-text search are fused, and an answer cites the documents it used. When nothing relevant is found, the model is not called. |
-| **PII masked before storage** | Names, emails, phone numbers, card numbers, credentials and more are masked before text is stored, embedded or put in a prompt as context. If masking fails, the operation fails. |
+| **PII masked before storage** | Names, emails, phone numbers, card numbers, credentials and more are masked before text is stored, embedded or put in a prompt, and in questions before a model sees them. If masking fails, the operation fails. |
 | **Reliable webhooks** | HMAC signatures with a replay window, idempotency, retries with exponential backoff, and a dead-letter state. |
 | **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example JWT secret. |
 | **Runs offline** | The whole stack starts on a laptop with local stand-ins for the AI providers: no key and no network. |
@@ -85,8 +85,10 @@ answer and the document it must cite.
 
 | Setting | Value |
 |---|---|
-| `LLM_PROVIDER`, `LLM_MODEL`, `OPENROUTER_API_KEY` | `openrouter`, a model name, your key |
-| `EMBEDDING_PROVIDER`, `OPENAI_API_KEY` | `openai`, your key; load the documents again afterwards |
+| `LLM_PROVIDER`, `EMBEDDING_PROVIDER` | `workers_ai` for both: Cloudflare's free allowance |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN` | your account id and a Workers AI token |
+| or `LLM_PROVIDER`, `LLM_MODEL`, `OPENROUTER_API_KEY` | `openrouter`, a model name, your key |
+| and `EMBEDDING_PROVIDER`, `OPENAI_API_KEY` | `openai`, your key |
 | `CONNECTOR_PROVIDER_MODE`, `CONNECTOR_ENCRYPTION_KEY` | `live`, 32 random bytes in base64 |
 
 [`.env.example`](.env.example) documents every setting.
@@ -120,7 +122,7 @@ ARC is planned as one product of thirteen modules. The status describes the code
 | 5 | Customer health dashboard | Early | Usage summary, component health | Adoption, SLA targets, alerts |
 | 6 | Webhook engine | Partial | Signatures, idempotency, retries, dead letters | Payload reaches the skill, outbound webhooks |
 | 7 | One-click deployment | Early | Container image | Hosting, provisioning, migrations, backups, rollback |
-| 8 | PII redaction | Partial | Masking before storage | Masking of questions, compliance log, export and erasure |
+| 8 | PII redaction | Partial | Masking before storage and of questions | Compliance log, export and erasure |
 | 9 | Incident response | Early | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | Early | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Planned | | Self-serve setup, checklist, time to first value |

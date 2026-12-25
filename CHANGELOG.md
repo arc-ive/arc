@@ -8,10 +8,22 @@ ARC moves from a team project to a single maintainer.
 
 - ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
   companies are created only in development.
+- Questions in Ask Arc and agent goals are masked before a model or the embedder sees them.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
 - Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
   database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
   `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
+
+### Added
+
+- Cloudflare Workers AI for answers and embeddings (`workers_ai`), within its free daily allowance.
+- A used-up AI allowance gives a clear message and `429` instead of a failure without a reason.
+
+### Breaking
+
+- Embeddings have 1024 dimensions. Stored chunks are dropped and rebuilt from the documents in the background.
+  Going back to the previous release needs a database backup: it cannot write to the new column.
+- `OMNIROUTE_BASE_URL` is now `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. `EMBEDDING_DIMENSION` is gone.
 
 ### Changed: roles
 
@@ -21,6 +33,7 @@ ARC moves from a team project to a single maintainer.
 
 ### Fixed
 
+- A Skill title is no longer masked as if it were a person's name.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.
 - A dead-lettered webhook event no longer stops the application from starting.
 - Approvals: the status filter and count cover every request, an expired request no longer blocks a new one, two people can

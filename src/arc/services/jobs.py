@@ -27,11 +27,15 @@ RETRY_MAX_SECONDS = 3600.0
 
 
 class JobError(Exception):
-    """A failed attempt, named by a category and never by a message with content."""
+    """A failed attempt, named by a category and never by a message with content.
 
-    def __init__(self, error_kind: str):
+    ``retry_at`` replaces the usual back-off when the handler knows when to come back.
+    """
+
+    def __init__(self, error_kind: str, retry_at: Optional[datetime] = None):
         super().__init__(error_kind)
         self.error_kind = error_kind
+        self.retry_at = retry_at
 
 
 class DoNotRetry(JobError):
@@ -141,7 +145,9 @@ class JobService:
             retry = not isinstance(exc, DoNotRetry) and job.attempts < job.max_attempts
             if retry and job.repeat_seconds is None:
                 delay = min(RETRY_BASE_SECONDS * 2 ** (job.attempts - 1), RETRY_MAX_SECONDS)
-                retry_at = self._clock() + timedelta(seconds=delay * (1 + self._jitter() / 4))
+                retry_at = getattr(exc, "retry_at", None) or (
+                    self._clock() + timedelta(seconds=delay * (1 + self._jitter() / 4))
+                )
             # Type only: an exception message may quote content.
             logger.warning(
                 "job_failed id=%s kind=%s attempt=%d error_kind=%s error=%s",

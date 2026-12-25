@@ -229,6 +229,11 @@ def _build_arc_ssn_recognizer():
     return _ArcSsnRecognizer()
 
 
+# A title is where the name model guesses worst ("E2E Smoke Skill" read as a person), so
+# there a name counts only if the model still sees it inside a sentence.
+_LABEL_FRAME = ("We follow the ", " process.")
+
+
 class PiiGuardError(Exception):
     """Raised when PII analysis or anonymization fails.
 
@@ -332,6 +337,27 @@ class PiiGuardService:
         self._analyzer_engine = analyzer_engine
         self._anonymizer_engine = anonymizer_engine
 
+    def sanitize_label(self, label: str) -> PiiResult:
+        """Sanitize a short name such as a Skill title.
+
+        Pattern detections (e-mail, phone, ids, credentials) are the same as in
+        ``sanitize``. Only for a title (no lower-case word) is the name model held
+        to a second look; a label written as a sentence is treated like any text.
+        """
+        result = self.sanitize(label)
+        if any(word[0].islower() for word in label.split()) or not any(
+            detection.entity_type == "PERSON" for detection in result.detections
+        ):
+            return result
+        found = self._analyze(label)
+        kept = self._confirmed_in_a_sentence(label, found)
+        if len(kept) == len(found):
+            return result
+        return PiiResult(
+            sanitized_text=self._anonymize(label, kept) if kept else label,
+            detections=[PiiDetection(r.entity_type, r.start, r.end, r.score) for r in kept],
+        )
+
     def sanitize(self, text: str) -> PiiResult:
         """Sanitize input text and return the result.
 
@@ -373,6 +399,20 @@ class PiiGuardService:
             for result in analyzer_results
         ]
         return PiiResult(sanitized_text=anonymized_text, detections=detections)
+
+    def _confirmed_in_a_sentence(self, label: str, results: Any) -> Any:
+        prefix, suffix = _LABEL_FRAME
+        confirmed = [
+            (found.start - len(prefix), found.end - len(prefix))
+            for found in self._analyze(prefix + label + suffix)
+            if found.entity_type == "PERSON"
+        ]
+        return [
+            result
+            for result in results
+            if result.entity_type != "PERSON"
+            or any(start < result.end and result.start < end for start, end in confirmed)
+        ]
 
     def _analyze(self, text: str) -> Any:
         entities = self._entity_filter()
