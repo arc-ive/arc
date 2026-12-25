@@ -54,6 +54,8 @@ import uuid
 from dataclasses import dataclass
 from typing import List, Optional
 
+from starlette.concurrency import run_in_threadpool
+
 from arc.domain.models import (
     LLM_CALL_TYPE_COMPLETE,
     LLM_CALL_TYPE_PROPOSE_TOOL,
@@ -71,6 +73,7 @@ from arc.services.llm import (
     call_llm,
 )
 from arc.services.llm_pricing import build_llm_usage_record
+from arc.services.pii import PiiGuardService
 from arc.services.retrieval import RetrievalService
 from arc.services.tools import (
     ToolDeniedError,
@@ -204,7 +207,9 @@ class UnifiedIntelligenceService:
         tool_service: Optional[ToolExecutionService] = None,
         observability_service=None,
         context_budget: Optional[int] = None,
+        pii_guard: Optional[PiiGuardService] = None,
     ):
+        self.pii_guard = pii_guard if pii_guard is not None else PiiGuardService()
         self.retrieval = retrieval
         self.llm_provider = llm_provider if llm_provider is not None else DeterministicLlmProvider()
         self.tool_service = tool_service
@@ -254,8 +259,11 @@ class UnifiedIntelligenceService:
         if limit < 1:
             raise ValueError("Search limit must be a positive integer")
 
+        # Only the masked question reaches a model; the caller gets their own words back.
+        masked = (await run_in_threadpool(self.pii_guard.sanitize, query)).sanitized_text
+
         approved = await self.retrieval.approved_search(
-            context, query, limit=limit, source_type=source_type
+            context, masked, limit=limit, source_type=source_type
         )
 
         if not approved.items:
@@ -276,7 +284,7 @@ class UnifiedIntelligenceService:
             try:
                 raw_proposal = await call_llm(
                     self.llm_provider.propose_tool,
-                    query,
+                    masked,
                     [item.content for item in approved.items],
                     self._proposable_catalog(),
                 )
@@ -298,7 +306,7 @@ class UnifiedIntelligenceService:
                 if executed is not None:
                     tool_executions.append(executed)
 
-        prompt = self._build_prompt(approved, query, observation, self._context_budget)
+        prompt = self._build_prompt(approved, masked, observation, self._context_budget)
         try:
             answer = await call_llm(self.llm_provider.complete, prompt)
         except Exception:

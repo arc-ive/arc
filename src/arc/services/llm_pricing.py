@@ -132,6 +132,9 @@ def build_llm_usage_record(
     """
     cost_usd: Optional[Decimal] = None
     pricing = lookup_pricing(usage.provider, usage.model)
+    # shortcut: the free allowance is assumed; set LLM_PRICING_JSON on a paid Workers plan.
+    if pricing is None and usage.provider == "workers_ai":
+        cost_usd = Decimal(0)
     if pricing is not None and usage.input_tokens is not None and usage.output_tokens is not None:
         try:
             cost_usd = calculate_cost(usage.input_tokens, usage.output_tokens, pricing)

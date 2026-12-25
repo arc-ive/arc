@@ -285,7 +285,7 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
 
     def vector(weights):
         values = [*weights, *(random.uniform(-0.3, 0.3) for _ in range(32))]
-        return "[" + ",".join(map(str, values + [0.0] * (1536 - len(values)))) + "]"
+        return "[" + ",".join(map(str, values + [0.0] * (1024 - len(values)))) + "]"
 
     async with db._connection_pool.acquire() as conn:
         for owner, weights, count in ((crowd.id, (1, 0), 300), (tenant.id, (0.2, 1), 3)):
@@ -313,7 +313,7 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
     fresh = ArcDatabase(db.database_url)
     try:
         await fresh.connect()
-        query = [1.0] + [0.0] * 1535
+        query = [1.0] + [0.0] * 1023
         matches = await PostgreSQLKnowledgeChunkRepository(fresh).search(tenant.id, query, 3)
         assert len(matches) == 3
     finally:

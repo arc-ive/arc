@@ -18,10 +18,12 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 
 ```text
 upload or sync -> extract text -> mask PII -> chunk -> embed -> store (one transaction)
-question -> vector + full-text search, fused -> relevance floor -> ApprovedContext -> model -> cited answer
+question -> mask PII -> vector + full-text search, fused -> relevance floor -> ApprovedContext -> model -> cited answer
 ```
 
 `ApprovedContext` is the only thing a model sees: masked content and citation references, no tenant ids, scores or permissions. With nothing relevant the model is not called.
+
+A question and an agent goal are masked by the same guard as documents before a model or the embedder sees them; the person gets their own words back. Answers and embeddings come from one of: a local fake (development), Cloudflare Workers AI, or OpenRouter with OpenAI embeddings. Vectors have 1024 numbers. A job that runs at start and every hour indexes any document that has no chunks from the current embedding model. A used-up AI allowance answers `429` with the reset time, and an agent run ends with `agent_ai_limit_reached`.
 
 ## From intent to action
 

@@ -14,7 +14,7 @@ from arc.domain.models import Membership, Tenant, User
 from arc.main import app
 from arc.repositories.jobs import PostgreSQLJobRepository
 from arc.security.models import ApplicationRole
-from arc.services.jobs import DoNotRetry, JobService
+from arc.services.jobs import DoNotRetry, JobError, JobService
 from tests.conftest import run_jobs
 
 # Captured at import: the suite switches the background worker off.
@@ -129,6 +129,21 @@ async def test_do_not_retry_and_unknown_kind_fail_at_once(
     await service.execute(await service.claim())
     job = await _status(service, queued)
     assert (job.status, job.attempts, job.error_kind) == ("failed", 1, error_kind)
+
+
+async def test_a_handler_can_say_when_to_come_back(db, clean_jobs, tenants):
+    clock = _Clock()
+    midnight = clock() + timedelta(hours=9)
+
+    async def handler(job):
+        raise JobError("ai_limit_reached", retry_at=midnight)
+
+    service = _service(db, clock, handler)
+    queued = await service.enqueue("test", tenant_id=tenants[0])
+    await service.execute(await service.claim())
+
+    job = await _status(service, queued)
+    assert (job.status, job.run_at) == ("queued", midnight)
 
 
 async def test_a_key_is_queued_once_while_waiting(db, clean_jobs, tenants):
@@ -439,5 +454,6 @@ def test_the_app_schedules_the_sweeps_once_and_they_run(clean_jobs, client):
     assert rows == [
         {"kind": "approvals.expire", **done},
         {"kind": "jobs.prune", **done},
+        {"kind": "knowledge.reindex", **done},
         {"kind": "webhooks.retry", **done},
     ]

@@ -24,6 +24,7 @@ import re
 import time
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
 import httpx
@@ -281,10 +282,68 @@ _current_llm_failed_usage: ContextVar[Optional[LlmUsageReport]] = ContextVar(
 
 
 _OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+_WORKERS_AI_DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
 _OPENROUTER_DEFAULT_TIMEOUT = httpx.Timeout(60.0)
 _DEFAULT_MAX_RETRIES = 3
 _DEFAULT_BASE_DELAY = 0.5
 _DEFAULT_MAX_DELAY = 4.0
+
+
+class AiQuotaError(Exception):
+    """The provider's allowance or rate limit is used up.
+
+    Deliberately neither an ``LlmError`` nor an ``EmbeddingError``: the message is safe to
+    show, and the generic handlers for those would hide it behind a 500.
+    """
+
+    def __init__(self, resets_at: Optional[datetime] = None, daily: bool = False):
+        self.resets_at = resets_at
+        self.daily = daily
+        if daily and resets_at is not None:
+            message = (
+                "The daily limit for AI answers is used up. It resets at "
+                f"{resets_at:%H:%M} UTC on {resets_at.day} {resets_at:%B}."
+            )
+        else:
+            message = "The AI service rate limit is reached. Try again in a few minutes."
+        super().__init__(message)
+
+
+def quota_error(response: httpx.Response) -> Optional[AiQuotaError]:
+    """Read a 429 reply. ``None`` means the model is only busy, so it is not a limit."""
+    text = response.text
+    # Workers AI code 3040.
+    if "Capacity temporarily exceeded" in text:
+        return None
+    # Workers AI: code 3036 (also seen as 4006). OpenRouter: "free-models-per-day".
+    daily = "daily free allocation" in text or "per-day" in text
+    resets_at = None
+    try:
+        retry_after = response.headers.get("retry-after")
+        reset_ms = response.headers.get("x-ratelimit-reset")
+        if reset_ms is None:
+            match = re.search(r'"X-RateLimit-Reset"\s*:\s*"?(\d+)', text)
+            reset_ms = match.group(1) if match else None
+        if retry_after is not None:
+            resets_at = datetime.now(timezone.utc) + timedelta(seconds=float(retry_after))
+        elif reset_ms is not None:
+            resets_at = datetime.fromtimestamp(int(reset_ms) / 1000, timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        resets_at = None
+    if daily and resets_at is None:
+        midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        resets_at = midnight + timedelta(days=1)
+    return AiQuotaError(resets_at, daily=daily)
+
+
+def workers_ai_base_url(account_id: Optional[str], api_token: Optional[str]) -> str:
+    """The OpenAI-compatible Workers AI endpoint. Raises ``ValueError`` on bad settings."""
+    # The id goes into the URL path, so only its real shape is accepted.
+    if not account_id or not re.fullmatch(r"[0-9a-f]{32}", account_id):
+        raise ValueError("CLOUDFLARE_ACCOUNT_ID must be the 32 character account id")
+    if not api_token or not api_token.strip():
+        raise ValueError("CLOUDFLARE_AI_TOKEN is required for workers_ai")
+    return f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
 
 
 class OpenRouterProvider:
@@ -312,6 +371,8 @@ class OpenRouterProvider:
     execution as a valid decision.
     """
 
+    _provider = "openrouter"
+
     def __init__(
         self,
         api_key: str,
@@ -322,6 +383,7 @@ class OpenRouterProvider:
         max_retries: int = _DEFAULT_MAX_RETRIES,
         base_delay: float = _DEFAULT_BASE_DELAY,
         max_delay: float = _DEFAULT_MAX_DELAY,
+        provider_name: str = "openrouter",
     ) -> None:
         if not api_key or not api_key.strip():
             raise LlmConfigurationError("OPENROUTER_API_KEY must not be empty")
@@ -329,6 +391,7 @@ class OpenRouterProvider:
             raise LlmConfigurationError("LLM_MODEL must not be empty when using OpenRouter")
         if max_retries < 0:
             raise LlmConfigurationError("max_retries must be non-negative")
+        self._provider = provider_name
         self._api_key = api_key
         self._model = model
         self._base_url = base_url.rstrip("/")
@@ -368,14 +431,14 @@ class OpenRouterProvider:
         started = time.monotonic()
         response = client.post(url, json=body, headers=headers)
         elapsed_ms = int((time.monotonic() - started) * 1000)
-        _raise_for_status(response)
+        _raise_for_status(response, self._provider)
         data = response.json()
 
         # Capture usage data from the response (V2-ADR-006)
         # BEFORE checking choices — the provider may bill for empty responses.
         usage = data.get("usage") or {}
         report = LlmUsageReport(
-            provider="openrouter",
+            provider=self._provider,
             model=self._model,
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
@@ -388,7 +451,9 @@ class OpenRouterProvider:
 
         choices = data.get("choices", [])
         if not choices:
-            raise LlmRetryableError(f"OpenRouter returned no choices for model {self._model!r}")
+            raise LlmRetryableError(
+                f"{self._provider} returned no choices for model {self._model!r}"
+            )
         return choices[0]["message"]["content"]
 
     def _post(self, messages: list[dict[str, str]], **kwargs: Any) -> str:
@@ -448,6 +513,8 @@ class OpenRouterProvider:
                 except LlmConfigurationError:
                     raise
                 except LlmRetryableError as exc:
+                    if isinstance(exc, _RateLimited) and not exc.worth_retrying(self._max_delay):
+                        raise exc.quota
                     last_error = exc
                     last_error_kind = "retryable_error"
                     self._capture_failed_usage()
@@ -459,7 +526,7 @@ class OpenRouterProvider:
                         logger.info(
                             "LLM retry scheduled",
                             extra={
-                                "provider": "openrouter",
+                                "provider": self._provider,
                                 "attempt": attempt + 1,
                                 "max_attempts": max_attempts,
                                 "error_kind": last_error_kind,
@@ -482,7 +549,7 @@ class OpenRouterProvider:
                         logger.info(
                             "LLM retry scheduled",
                             extra={
-                                "provider": "openrouter",
+                                "provider": self._provider,
                                 "attempt": attempt + 1,
                                 "max_attempts": max_attempts,
                                 "error_kind": last_error_kind,
@@ -503,7 +570,7 @@ class OpenRouterProvider:
                         logger.info(
                             "LLM retry scheduled",
                             extra={
-                                "provider": "openrouter",
+                                "provider": self._provider,
                                 "attempt": attempt + 1,
                                 "max_attempts": max_attempts,
                                 "error_kind": last_error_kind,
@@ -515,13 +582,19 @@ class OpenRouterProvider:
             logger.warning(
                 "LLM retries exhausted",
                 extra={
-                    "provider": "openrouter",
+                    "provider": self._provider,
                     "attempts": max_attempts,
                     "max_attempts": max_attempts,
                     "error_kind": last_error_kind,
                 },
             )
+            if isinstance(last_error, _RateLimited):
+                raise last_error.quota
             raise last_error  # type: ignore[misc]
+        except AiQuotaError:
+            # No tokens were billed, but the refused call still shows in usage.
+            _current_llm_usage.set(LlmUsageReport(provider=self._provider, model=self._model))
+            raise
         finally:
             if owned_client:
                 client.close()
@@ -548,7 +621,11 @@ class OpenRouterProvider:
         """Return the completion for ``prompt``."""
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
-        return self._post([{"role": "user", "content": prompt}])
+        answer = self._post([{"role": "user", "content": prompt}])
+        # A reasoning model that runs out of tokens replies with no content.
+        if not answer or not answer.strip():
+            raise LlmError(f"{self._provider} returned an empty answer")
+        return answer
 
     # -- ToolProposingLlm ---------------------------------------------------
 
@@ -596,7 +673,21 @@ class OpenRouterProvider:
         return parsed
 
 
-def _raise_for_status(response: httpx.Response) -> None:
+class _RateLimited(LlmRetryableError):
+    """A 429 that may or may not clear while this request waits."""
+
+    def __init__(self, message: str, quota: AiQuotaError):
+        super().__init__(message)
+        self.quota = quota
+
+    def worth_retrying(self, max_delay: float) -> bool:
+        if self.quota.daily:
+            return False
+        reset = self.quota.resets_at
+        return reset is None or (reset - datetime.now(timezone.utc)).total_seconds() <= max_delay
+
+
+def _raise_for_status(response: httpx.Response, provider: str = "openrouter") -> None:
     """Translate HTTP errors into domain exceptions.
 
     Retryable transient failures (429, 5xx) raise ``LlmRetryableError``.
@@ -606,15 +697,18 @@ def _raise_for_status(response: httpx.Response) -> None:
     if response.status_code == 200:
         return
     if response.status_code in (401, 403):
+        key = "CLOUDFLARE_AI_TOKEN" if provider == "workers_ai" else "OPENROUTER_API_KEY"
         raise LlmConfigurationError(
-            f"OpenRouter authentication failed (HTTP {response.status_code}): "
-            "check OPENROUTER_API_KEY"
+            f"{provider} authentication failed (HTTP {response.status_code}): check {key}"
         )
     if response.status_code == 429:
-        raise LlmRetryableError("OpenRouter rate limit exceeded (HTTP 429)")
+        quota = quota_error(response)
+        if quota is None:
+            raise LlmRetryableError(f"{provider} is busy (HTTP 429)")
+        raise _RateLimited(f"{provider} rate limit exceeded (HTTP 429)", quota)
     if response.status_code >= 500:
-        raise LlmRetryableError(f"OpenRouter server error (HTTP {response.status_code})")
-    raise LlmError(f"OpenRouter error (HTTP {response.status_code})")
+        raise LlmRetryableError(f"{provider} server error (HTTP {response.status_code})")
+    raise LlmError(f"{provider} error (HTTP {response.status_code})")
 
 
 def _parse_json_response(raw: str) -> Optional[Mapping[str, Any]]:
@@ -750,8 +844,8 @@ class LlmSettings:
     """LLM configuration derived from the environment.
 
     ``provider`` selects the LLM implementation. Supported values:
-    ``deterministic`` (development/tests) and ``openrouter``
-    (production, V2-ADR-006). Unknown values fail closed at
+    ``deterministic`` (development/tests), ``workers_ai`` (Cloudflare) and
+    ``openrouter`` (V2-ADR-006). Unknown values fail closed at
     configuration time.
     """
 
@@ -759,6 +853,7 @@ class LlmSettings:
     model: Optional[str] = None
     api_key: Optional[str] = field(default=None, repr=False)
     base_url: str = _OPENROUTER_DEFAULT_BASE_URL
+    account_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         if not self.provider or not self.provider.strip():
@@ -770,6 +865,17 @@ class LlmSettings:
                 )
             if not self.model or not self.model.strip():
                 raise LlmConfigurationError("LLM_MODEL is required when LLM_PROVIDER=openrouter")
+            if not self.base_url.startswith(("http://", "https://")):
+                raise LlmConfigurationError("LLM_BASE_URL must be an http or https URL")
+        if self.provider == "workers_ai":
+            try:
+                workers_ai_base_url(self.account_id, self.api_key)
+            except ValueError as exc:
+                raise LlmConfigurationError(str(exc)) from exc
+            if not self.model or not self.model.startswith("@"):
+                raise LlmConfigurationError(
+                    f"LLM_MODEL must be a Workers AI model id such as {_WORKERS_AI_DEFAULT_MODEL}"
+                )
 
 
 def get_llm_settings() -> LlmSettings:
@@ -778,11 +884,14 @@ def get_llm_settings() -> LlmSettings:
     Defaults to the deterministic provider so the application runs
     without configuration while keeping the configuration explicit.
     """
+    provider = os.getenv("LLM_PROVIDER", "deterministic")
+    workers = provider == "workers_ai"
     return LlmSettings(
-        provider=os.getenv("LLM_PROVIDER", "deterministic"),
-        model=os.getenv("LLM_MODEL") or None,
-        api_key=os.getenv("OPENROUTER_API_KEY") or None,
-        base_url=os.getenv("OMNIROUTE_BASE_URL") or _OPENROUTER_DEFAULT_BASE_URL,
+        provider=provider,
+        model=os.getenv("LLM_MODEL") or (_WORKERS_AI_DEFAULT_MODEL if workers else None),
+        api_key=os.getenv("CLOUDFLARE_AI_TOKEN" if workers else "OPENROUTER_API_KEY") or None,
+        base_url=os.getenv("LLM_BASE_URL") or _OPENROUTER_DEFAULT_BASE_URL,
+        account_id=os.getenv("CLOUDFLARE_ACCOUNT_ID") or None,
     )
 
 
@@ -802,7 +911,14 @@ def build_llm_provider(settings: LlmSettings) -> LlmProvider:
             model=settings.model,  # type: ignore[arg-type]
             base_url=settings.base_url,
         )
+    if settings.provider == "workers_ai":
+        return OpenRouterProvider(
+            api_key=settings.api_key,  # type: ignore[arg-type]
+            model=settings.model,  # type: ignore[arg-type]
+            base_url=workers_ai_base_url(settings.account_id, settings.api_key),
+            provider_name="workers_ai",
+        )
     raise LlmConfigurationError(
         f"Unsupported LLM_PROVIDER: {settings.provider!r} "
-        "(supported providers: deterministic, openrouter)"
+        "(supported providers: deterministic, openrouter, workers_ai)"
     )

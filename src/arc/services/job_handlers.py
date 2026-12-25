@@ -17,6 +17,7 @@ from arc.services.document_extraction import (
 from arc.services.domain import TenantSuspendedError
 from arc.services.embeddings import EmbeddingError
 from arc.services.jobs import DoNotRetry, JobError
+from arc.services.llm import AiQuotaError
 from arc.services.ocr import get_ocr_settings
 from arc.services.pii import PiiGuardError
 
@@ -25,6 +26,7 @@ UPLOAD_JOB = "knowledge.upload"
 APPROVAL_SWEEP_JOB = "approvals.expire"
 WEBHOOK_SWEEP_JOB = "webhooks.retry"
 PRUNE_JOB = "jobs.prune"
+REINDEX_JOB = "knowledge.reindex"
 
 # Queued files live in the database, so one company cannot queue without end.
 MAX_WAITING_UPLOADS = 25
@@ -40,6 +42,7 @@ _PERMANENT_SYNC_ERRORS = {
 }
 
 ERROR_MESSAGES = {
+    "ai_limit_reached": "The AI usage limit is used up. This continues when it resets.",
     "auth_failed": "The provider rejected the credential.",
     "capability_disabled": "Connector sync is turned off for this company.",
     "connector_not_found": "The connector no longer exists.",
@@ -131,6 +134,8 @@ def upload_handler(tenant_contexts, jobs, knowledge_service, get_ocr):
             raise JobError("pii_guard_failed")
         except EmbeddingError:
             raise JobError("embedding_failed")
+        except AiQuotaError as exc:
+            raise JobError("ai_limit_reached", retry_at=exc.resets_at)
         return {
             "document_id": document.id,
             "detected_format": extracted.detected_format.value,
