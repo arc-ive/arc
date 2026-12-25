@@ -176,6 +176,7 @@ scripts/              Measurement scripts
 | Topic | Where |
 |---|---|
 | Product: problem, users, modules, rules | [`docs/PRODUCT.md`](docs/PRODUCT.md) |
+| What gets built next | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | Architecture, AI boundaries and known limits | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | Asking questions, skills, agent tools, approvals | [`ASK_ARC.md`](docs/capabilities/ASK_ARC.md), [`SKILLS.md`](docs/capabilities/SKILLS.md), [`AGENT_TOOLS.md`](docs/capabilities/AGENT_TOOLS.md), [`APPROVALS.md`](docs/capabilities/APPROVALS.md) |
 | Measurements | [`PII_SPACY_MODEL.md`](docs/evaluation/PII_SPACY_MODEL.md), [`RELEVANCE_FLOOR.md`](docs/evaluation/RELEVANCE_FLOOR.md) |

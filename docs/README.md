@@ -3,6 +3,7 @@
 | Document | What it answers |
 |---|---|
 | [`PRODUCT.md`](PRODUCT.md) | What ARC is for, who uses it, the 13 modules and their status |
+| [`ROADMAP.md`](ROADMAP.md) | What gets built next, and in what order |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How a request, an answer and an action travel through the system, and the known limits |
 | [`capabilities/ASK_ARC.md`](capabilities/ASK_ARC.md) | How questions are answered from company knowledge |
 | [`capabilities/SKILLS.md`](capabilities/SKILLS.md) | What a skill is and how it runs |
