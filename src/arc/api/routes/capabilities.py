@@ -9,6 +9,7 @@ from fastapi import (
 
 from arc.api.context import app_context
 from arc.db.connection import NotFoundError
+from arc.db.scope import enter_platform_scope
 from arc.security.authorization import (
     CAPABILITY_MANAGE,
     AuthorizationService,
@@ -161,3 +162,4 @@ def _require_platform_admin(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Platform administrator role required",
         )
+    enter_platform_scope()

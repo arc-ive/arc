@@ -37,7 +37,7 @@ _COLUMNS = """
     created_at, expires_at, decided_at, decided_by_user_id, consumed_at,
     (SELECT r.skill_id FROM skill_execution_records r
      WHERE r.tenant_id = approval_requests.tenant_id
-       AND r.metadata_json->>'approval_id' = approval_requests.id
+       AND r.approval_id = approval_requests.id
      ORDER BY r.created_at DESC LIMIT 1) AS skill_id
 """
 

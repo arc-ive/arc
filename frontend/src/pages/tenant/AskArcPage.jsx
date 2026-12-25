@@ -78,7 +78,7 @@ export function AskArcPage({ questions = [] }) {
   const [answer, setAnswer] = useState(null)
   const [error, setError] = useState(null)
   const [source, setSource] = useState('')
-  const sources = answer ? parseCitations(answer.citations, tenantId) : []
+  const sources = answer ? parseCitations(answer.citations, tenantId, answer.titles) : []
 
   // What Arc can actually search, for the empty state's rail.
   const knowledge = usePagedList({

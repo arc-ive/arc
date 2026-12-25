@@ -324,6 +324,11 @@ class UnifiedIntelligenceService:
             query=query,
             answer=answer,
             citations=citations,
+            titles={
+                item.document_id: item.provenance
+                for item in approved.items
+                if item.citation_reference in citations
+            },
             retrieval_method=approved.retrieval_method,
             context_used=True,
             tool_executions=tool_executions,

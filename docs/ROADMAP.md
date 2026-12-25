@@ -5,9 +5,9 @@ What gets built next, in order. [PRODUCT.md](PRODUCT.md) says what works today; 
 | # | Milestone | Modules | Done when | Status |
 |---|---|---|---|---|
 | 0 | Clean codebase | – | One maintainer, one CI gate, no dead code | Done |
-| 1 | Foundation | 1, 2, 8 | Postgres itself blocks cross-tenant reads, roles live in the database, slow work runs in a queue, free AI models work | Next |
-| 2 | Public site and self-hosting | 7 | A public URL shows the real web app with recorded sample data; one command sets up ARC on any machine with Docker; a bad release rolls back and a backup has been restored once | Planned |
-| 3 | Company Brain | 12 | A refund policy becomes a reviewed skill that an agent runs correctly, exceptions and approval included | Planned |
+| 1 | Foundation | 1, 2, 8 | Postgres itself blocks cross-tenant reads, roles live in the database, slow work runs in a queue, free AI models work | Done |
+| 2 | Public site and self-hosting | 7 | A public URL shows the real web app with recorded sample data; one command sets up ARC on any machine with Docker; a bad release rolls back and a backup has been restored once | In progress |
+| 3 | Company Brain | 12 | A refund policy becomes a reviewed skill that an agent runs correctly, exceptions and approval included | In progress |
 | 4 | Connectors and webhooks | 3, 6 | Salesforce, HubSpot, Slack and Google Workspace sync on a schedule and recover from errors | Planned |
 | 5 | Enterprise trust | 2, 4, 8 | Sign-in through a real identity provider, users provisioned by SCIM, document permissions enforced in search | Planned |
 | 6 | Commercial operations | 5, 9, 10, 11 | A new company signs up, is guided to a first answer, is metered, and is billed in Stripe test mode | Planned |

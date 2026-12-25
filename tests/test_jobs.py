@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from arc.api.context import app_context
+from arc.db.scope import platform_scope
 from arc.domain.models import Membership, Tenant, User
 from arc.main import app
 from arc.repositories.jobs import PostgreSQLJobRepository
@@ -233,7 +234,8 @@ def test_the_app_shuts_down_cleanly_with_a_job_running(monkeypatch):
         jobs.register("slow", slow)
 
         async def queue():
-            await jobs.enqueue("slow", tenant_id=None)
+            with platform_scope():
+                await jobs.enqueue("slow", tenant_id=None)
 
         client.portal.call(queue)
         deadline = time.monotonic() + 10
@@ -443,11 +445,13 @@ def test_the_app_schedules_the_sweeps_once_and_they_run(clean_jobs, client):
     run_jobs(client)
 
     async def scheduled():
-        async with app_context.job_service.repository.db._connection_pool.acquire() as conn:
-            return await conn.fetch(
-                "SELECT kind, status, error_kind, run_at > now() AS later "
-                "FROM jobs WHERE tenant_id IS NULL ORDER BY kind"
-            )
+        pool = app_context.job_service.repository.db._connection_pool
+        with platform_scope():
+            async with pool.acquire() as conn:
+                return await conn.fetch(
+                    "SELECT kind, status, error_kind, run_at > now() AS later "
+                    "FROM jobs WHERE tenant_id IS NULL ORDER BY kind"
+                )
 
     rows = [dict(row) for row in client.portal.call(scheduled)]
     done = {"status": "queued", "error_kind": None, "later": True}

@@ -740,7 +740,7 @@ class IntelligenceAnswer:
     invented). ``citations`` are the citation references of the approved
     context items that were supplied to the LLM, so every answer is
     attributable. ``context_used`` records whether approved context was
-    supplied to the LLM.
+    supplied to the LLM. ``titles`` names each cited document, by its id.
     """
 
     request_id: str
@@ -749,6 +749,7 @@ class IntelligenceAnswer:
     query: str
     answer: Optional[str]
     citations: List[str] = field(default_factory=list)
+    titles: Dict[str, str] = field(default_factory=dict)
     retrieval_method: RetrievalMethod = RetrievalMethod.DENSE_SEMANTIC
     context_used: bool = False
     tool_executions: List[Dict[str, str]] = field(default_factory=list)

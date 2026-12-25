@@ -293,6 +293,7 @@ class TestUnifiedIntelligenceService:
 
         assert answer.citations == ["doc-1#c0"]
         assert "doc-2#c1" not in answer.citations
+        assert answer.titles == {"doc-1": items[0].provenance}
 
     async def test_no_citations_when_llm_omits_references(self):
         """When the LLM output contains no citation patterns, citations are empty."""

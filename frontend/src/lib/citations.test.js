@@ -19,6 +19,11 @@ describe('parseCitation', () => {
     expect(c.label).toBe('Employee handbook')
   })
 
+  it('shows the title of an uploaded document, not its generated id', () => {
+    const id = '0b9f6c1e-5d0f-4c55-9a55-0e1c2f6f7a11'
+    expect(parseCitation(`${id}#c0`, TENANT, { [id]: 'Refund policy' }).label).toBe('Refund policy')
+  })
+
   it('strips the tenant prefix from the label', () => {
     // Repeating the workspace name inside every source, on a page that
     // already names the workspace in the sidebar, is noise.
