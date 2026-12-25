@@ -9,6 +9,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, Optional
 
+from arc.db.scope import no_scope, platform_scope, tenant_scope
 from arc.domain.models import Job
 from arc.repositories.jobs import JobUpload, PostgreSQLJobRepository
 from arc.security.models import Permission
@@ -43,7 +44,8 @@ class DoNotRetry(JobError):
 
 async def run_handler(tenant_id: Optional[str], handler: Handler, job: Job) -> Optional[dict]:
     """The one place a handler is called; ``tenant_id`` is None for platform jobs."""
-    return await handler(job)
+    with platform_scope() if tenant_id is None else tenant_scope(tenant_id):
+        return await handler(job)
 
 
 def _utcnow() -> datetime:
@@ -127,7 +129,8 @@ class JobService:
         return job
 
     async def claim(self) -> Optional[Job]:
-        return await self.repository.claim(self._clock(), LEASE_SECONDS)
+        with platform_scope():  # the queue serves every company
+            return await self.repository.claim(self._clock(), LEASE_SECONDS)
 
     async def execute(self, job: Job) -> None:
         """Run a claimed job and record how it ended."""
@@ -156,21 +159,26 @@ class JobService:
             )
         finally:
             heartbeat.cancel()
-        await self.repository.finish(
-            job, self._clock(), error_kind=error_kind, result=result, retry_at=retry_at
-        )
+        with platform_scope():
+            await self.repository.finish(
+                job, self._clock(), error_kind=error_kind, result=result, retry_at=retry_at
+            )
 
     async def _renew(self, job: Job) -> None:
         while True:
             await asyncio.sleep(LEASE_SECONDS / 3)
             try:
-                await self.repository.renew(job, self._clock() + timedelta(seconds=LEASE_SECONDS))
+                with platform_scope():
+                    await self.repository.renew(
+                        job, self._clock() + timedelta(seconds=LEASE_SECONDS)
+                    )
             except Exception as exc:
                 logger.warning("job_renew_failed id=%s error=%s", job.id, type(exc).__name__)
 
     def start(self) -> None:
         self._stopping = False
-        self._loop_task = asyncio.create_task(self._loop(), name="job-worker")
+        with no_scope():  # the tasks of the worker start with the scope held here
+            self._loop_task = asyncio.create_task(self._loop(), name="job-worker")
 
     async def _loop(self) -> None:
         while not self._stopping:
@@ -211,7 +219,8 @@ class JobService:
         unfinished = [(task, self._running[task]) for task in pending if task in self._running]
         for task, job in unfinished:
             # Released first: a handler inside a worker thread cannot be interrupted.
-            await self.repository.release(job, self._clock())
+            with platform_scope():
+                await self.repository.release(job, self._clock())
             task.cancel()
         if unfinished:
             await asyncio.wait([task for task, _ in unfinished], timeout=self._shutdown_grace)

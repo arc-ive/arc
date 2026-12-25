@@ -30,6 +30,7 @@ from fastapi.responses import RedirectResponse
 
 from arc.api.schemas import AUTHENTICATION_ONLY_ERROR_RESPONSES
 from arc.db.connection import ArcDatabase
+from arc.db.scope import platform_scope
 from arc.domain.models import User
 from arc.security.google import GoogleAuthError, GoogleOIDCService
 from arc.security.session import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, SessionService
@@ -261,7 +262,8 @@ async def google_callback(
         identity = await google_service.verify_id_token(id_token, nonce)
 
         # Map Google identity to Arc user (does NOT auto-provision)
-        user = await google_service.find_or_link_user(identity)
+        with platform_scope():
+            user = await google_service.find_or_link_user(identity)
         if user is None:
             # Unknown identity or disabled user — redirect with error
             logger.warning(
@@ -374,8 +376,9 @@ async def get_workspaces(
         )
 
     db = _get_db(request)
-    memberships = await db.get_memberships_for_user(user.id)
-    tenants = await db.get_tenants_for_user(user.id)
+    with platform_scope():  # their own memberships, in every company
+        memberships = await db.get_memberships_for_user(user.id)
+        tenants = await db.get_tenants_for_user(user.id)
 
     # Build tenant lookup
     tenant_map = {t.id: t for t in tenants}

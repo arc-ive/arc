@@ -25,6 +25,7 @@ from typing import Dict, List, Optional
 
 from starlette.concurrency import run_in_threadpool
 
+from arc.db.scope import tenant_scope
 from arc.domain.models import (
     ApprovedContext,
     ApprovedContextItem,
@@ -270,11 +271,12 @@ class RetrievalService:
                 role=UserRole.OWNER,
             )
             try:
-                prepared = await self.prepare_index(context, document)
-                if prepared is not None:
-                    await self.chunk_repo.index_document(
-                        document, prepared.chunks, prepared.embeddings, self.embedding_model
-                    )
+                with tenant_scope(document.tenant_id):
+                    prepared = await self.prepare_index(context, document)
+                    if prepared is not None:
+                        await self.chunk_repo.index_document(
+                            document, prepared.chunks, prepared.embeddings, self.embedding_model
+                        )
             except AiQuotaError:
                 logger.error("reindex_stopped_ai_limit documents_left=%d", len(documents) - done)
                 return

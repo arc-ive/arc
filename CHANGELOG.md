@@ -10,6 +10,9 @@ ARC moves from a team project to a single maintainer.
   companies are created only in development.
 - Questions in Ask Arc and agent goals are masked before a model or the embedder sees them.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
+- Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
+  database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
+  `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
 
 ### Added
 

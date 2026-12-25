@@ -35,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Set
 
 from arc.db.connection import NotFoundError
+from arc.db.scope import tenant_scope
 from arc.domain.models import (
     SkillExecutionStatus,
     TenantContext,
@@ -484,8 +485,11 @@ async def sweep_webhooks(
 ) -> None:
     """One retry and recovery pass over every configured company."""
     for tenant_id in _get_configured_tenant_ids():
-        await _process_retryable_for_tenant(pipeline_service, tenant_id, stuck_threshold_seconds)
-        await _sweep_stuck_for_tenant(pipeline_service, tenant_id, stuck_threshold_seconds)
+        with tenant_scope(tenant_id):
+            await _process_retryable_for_tenant(
+                pipeline_service, tenant_id, stuck_threshold_seconds
+            )
+            await _sweep_stuck_for_tenant(pipeline_service, tenant_id, stuck_threshold_seconds)
 
 
 async def _process_retryable_for_tenant(
