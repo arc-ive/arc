@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/arc-ive/arc/security/advisories/new
+    url: https://github.com/crystalknife/arc/security/advisories/new
     about: Report security issues privately, never in a public issue.
   - name: Documentation
-    url: https://github.com/arc-ive/arc/blob/main/docs/README.md
+    url: https://github.com/crystalknife/arc/blob/main/docs/README.md
     about: The documentation index.
