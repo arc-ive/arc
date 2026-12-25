@@ -56,7 +56,7 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
 | **Answers with sources** | Vector and full-text search are fused, and an answer cites the documents it used. When nothing relevant is found, the model is not called. |
 | **PII masked before storage** | Names, emails, phone numbers, card numbers, credentials and more are masked before text is stored, embedded or put in a prompt, and in questions before a model sees them. If masking fails, the operation fails. |
 | **Reliable webhooks** | HMAC signatures with a replay window, idempotency, retries with exponential backoff, and a dead-letter state. |
-| **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example JWT secret. |
+| **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example secrets. |
 | **Runs offline** | The whole stack starts on a laptop with local stand-ins for the AI providers: no key and no network. |
 
 ## Quickstart
