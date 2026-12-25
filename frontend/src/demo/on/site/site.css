@@ -278,7 +278,7 @@ h1 { font-size: min(5.3vw, 11.4svh, 6.6rem); line-height: 1.07; }
 
 h2 { font-size: min(9.6vw, clamp(2.6rem, 6vw, 6.6rem)); line-height: 1.02; }
 .lead { display: grid; grid-template-columns: 2.1fr 1fr; gap: 1.5rem 4vw; align-items: end; padding: 7rem var(--edge) 3.5rem; }
-.lead h2 { text-wrap: wrap; }
+.lead h2 span { display: block; }
 .lead p { max-width: 30em; font-size: clamp(1.05rem, 1.3vw, 1.35rem); }
 .safety { background: var(--site-paper); }
 
