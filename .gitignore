@@ -27,6 +27,7 @@ htmlcov/
 node_modules/
 .next/
 dist/
+dist-demo/
 build/
 coverage/
 

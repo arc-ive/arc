@@ -15,6 +15,7 @@ inside strict tenant, permission and approval boundaries.**
 [![PostgreSQL](https://img.shields.io/badge/postgresql-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
 
+[Demo](#public-demo) ·
 [Quickstart](#quickstart) ·
 [The 13 modules](#the-13-modules) ·
 [How it works](#how-it-works) ·
@@ -58,6 +59,14 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
 | **Reliable webhooks** | HMAC signatures with a replay window, idempotency, retries with exponential backoff, and a dead-letter state. |
 | **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example secrets. |
 | **Runs offline** | The whole stack starts on a laptop with local stand-ins for the AI providers: no key and no network. |
+
+## Public demo
+
+[Look around ARC in your browser][demo] without installing anything. It is the real web app answering from a recording of a
+running ARC with fictional companies: choose who to be, open pages and documents, change nothing. How it is built and
+re-recorded: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#public-demo).
+
+[demo]: https://arc-company-brain.pages.dev
 
 ## Quickstart
 
@@ -206,7 +215,7 @@ ARC began as a four-person project. Since December 2026 it has one maintainer, w
 its direction around the thirteen modules. The foundation works: tenants isolated by the database itself, roles,
 knowledge, cited answers, skills drafted from documents and run by an agent, approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
 
-- a hosted version, with migrations, backups and rollback;
+- one-command installation with backups and rollback, for people who run it themselves;
 - enterprise sign-in and permissions per document;
 - connectors for the systems companies use most, and measured results with real models.
 

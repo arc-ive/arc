@@ -17,6 +17,9 @@ ARC moves from a team project to a single maintainer.
 
 ### Added
 
+- A public demo build of the web app: recorded from a running ARC, read-only, hosted as static files.
+- A front page for the public site: a scroll-driven refund procedure, safety rules to try, and the module status read from
+  the README.
 - Skills are typed data that ARC runs itself: inputs, checks, decisions, approvals, tool calls, outputs and final conditions.
   Before, a caller had to send the tool calls and vouch for the preconditions.
 - Five demo skills with their source documents in a development start, and an evaluation of what they decide.

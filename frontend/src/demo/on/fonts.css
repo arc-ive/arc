@@ -1,0 +1,33 @@
+/* The real app loads Geist from Google Fonts; the public site serves its fonts itself so no request leaves it. */
+@font-face {
+  font-family: 'Geist';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Special Gothic Expanded One';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/special-gothic-expanded-one/files/special-gothic-expanded-one-latin-400-normal.woff2') format('woff2');
+}
+
+/* The site's palette, shared by the front page and the choice of person. Paper and ink are the app's.
+   The rest starts from a palette on maxibestof.one: royal blue, marker yellow, pink and green. */
+:root {
+  --site-blue: #1f3be0;     /* the main field: the app's ink blue, louder   */
+  --site-paper: #faf9f6;    /* text on blue and ink, and every sheet        */
+  --site-ink: #14161a;      /* text on paper and on the markers             */
+  --site-quiet: #565d67;    /* second-level text, on paper only             */
+  --site-check: #f7dc2e;    /* the four markers. Each means one kind of     */
+  --site-decide: #ff9d4d;   /* step, wherever it appears, and nothing else. */
+  --site-approval: #ff8cc6;
+  --site-tool: #63dd93;
+  --site-display: 'Special Gothic Expanded One', 'Arial Black', 'Geist', sans-serif;
+}

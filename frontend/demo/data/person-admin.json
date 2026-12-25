@@ -1,0 +1,2780 @@
+{
+ "responses": {
+  "/auth/me": {
+   "status": 200,
+   "data": {
+    "user_id": "ref-acme-technologies-company-admin",
+    "email": "company-admin@acme-technologies.example.com",
+    "display_name": "Company Admin",
+    "avatar_url": null,
+    "role": null,
+    "permissions": [],
+    "memberships": [
+     {
+      "tenant_id": "ref-acme-technologies",
+      "role": "owner",
+      "application_role": "company_administrator",
+      "permissions": [
+       "agent:execute",
+       "approval:decide",
+       "approval:read",
+       "connector:act",
+       "connector:create",
+       "connector:manage_credentials",
+       "connector:read",
+       "connector:sync",
+       "knowledge:create",
+       "knowledge:delete",
+       "knowledge:read",
+       "knowledge:update",
+       "membership:manage",
+       "observability:read",
+       "skill:create",
+       "skill:delete",
+       "skill:execute",
+       "skill:publish",
+       "skill:read",
+       "skill:update",
+       "tenant:read",
+       "tenant:update",
+       "tool:execute",
+       "tool:read",
+       "webhook:process",
+       "webhook:read"
+      ],
+      "created_at": "2026-12-25T08:39:05.184935+00:00",
+      "updated_at": "2026-12-25T08:39:05.184935+00:00"
+     }
+    ]
+   }
+  },
+  "/tenants/ref-acme-technologies": {
+   "status": 200,
+   "data": {
+    "id": "ref-acme-technologies",
+    "name": "Acme Technologies",
+    "status": "active",
+    "industry": "Technology",
+    "address": null,
+    "phone": null,
+    "website": "https://acme-tech.example.com",
+    "logo_url": null,
+    "created_at": "2026-12-25T08:39:05.164796+00:00",
+    "updated_at": "2026-12-25T08:39:05.164796+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=approved": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=pending": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "appr-c9802b1d2ab04597",
+      "tool_name": "skill:Pricing exception",
+      "tool_version": "1",
+      "risk_level": "high",
+      "status": "pending",
+      "requester_user_id": "ref-acme-technologies-ops-user",
+      "input_summary": "Give Northwind Clinic a discount of 15% on 60 seats?",
+      "created_at": "2026-12-25T08:41:26.828113+00:00",
+      "expires_at": "2026-12-26T08:41:26.828113+00:00",
+      "decided_at": null,
+      "decided_by_user_id": null,
+      "consumed_at": null,
+      "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+      "run_id": "6b8c41ed-48b9-4f02-a23b-536ba95ca191",
+      "agent_run_id": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=rejected": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "appr-c9802b1d2ab04597",
+      "tool_name": "skill:Pricing exception",
+      "tool_version": "1",
+      "risk_level": "high",
+      "status": "pending",
+      "requester_user_id": "ref-acme-technologies-ops-user",
+      "input_summary": "Give Northwind Clinic a discount of 15% on 60 seats?",
+      "created_at": "2026-12-25T08:41:26.828113+00:00",
+      "expires_at": "2026-12-26T08:41:26.828113+00:00",
+      "decided_at": null,
+      "decided_by_user_id": null,
+      "consumed_at": null,
+      "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+      "run_id": "6b8c41ed-48b9-4f02-a23b-536ba95ca191",
+      "agent_run_id": null
+     },
+     {
+      "id": "appr-3a36b8338f884c58",
+      "tool_name": "skill:Hardware refund",
+      "tool_version": "1",
+      "risk_level": "high",
+      "status": "consumed",
+      "requester_user_id": "ref-acme-technologies-ops-user",
+      "input_summary": "Refund £950 for order HW-2041 (wrong_item, delivery fee: yes)?",
+      "created_at": "2026-12-25T08:41:26.407147+00:00",
+      "expires_at": "2026-12-26T08:41:26.407147+00:00",
+      "decided_at": "2026-12-25T08:41:26.511860+00:00",
+      "decided_by_user_id": "ref-acme-technologies-company-admin",
+      "consumed_at": "2026-12-25T08:41:26.581124+00:00",
+      "skill_id": null,
+      "run_id": null,
+      "agent_run_id": null
+     }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/connectors?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies-slack",
+      "tenant_id": "ref-acme-technologies",
+      "provider": "slack",
+      "name": "Slack Workspace",
+      "target": "general",
+      "status": "active",
+      "created_at": "2026-12-25T08:39:05.315580+00:00",
+      "updated_at": "2026-12-25T08:39:05.315580+00:00",
+      "sync": {
+       "running": false,
+       "last_success_at": null,
+       "last_error": null
+      }
+     },
+     {
+      "id": "ref-acme-technologies-github",
+      "tenant_id": "ref-acme-technologies",
+      "provider": "github",
+      "name": "GitHub Repository",
+      "target": "acme-technologies-org/main-repo",
+      "status": "active",
+      "created_at": "2026-12-25T08:39:05.308178+00:00",
+      "updated_at": "2026-12-25T08:39:05.308178+00:00",
+      "sync": {
+       "running": false,
+       "last_success_at": null,
+       "last_error": null
+      }
+     }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/019ff20c-613b-4e7b-8412-b72b33e32067": {
+   "status": 200,
+   "data": {
+    "id": "019ff20c-613b-4e7b-8412-b72b33e32067",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Service Catalogue",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Service Catalogue and Pricing\n\n*Synthetic demo document. Prices effective 1 April 2026, ex VAT.*\n\n## Managed Workplace\n\n| Tier | Per seat / month | Includes |\n|---|---|---|\n| Essential | £28 | Endpoint management, patching, helpdesk 08:00–18:00 |\n| Standard | £42 | Adds identity management, software deployment, asset reporting |\n| Complete | £61 | Adds 24/7 helpdesk, on-site support, named service manager |\n\nMinimum commitment is **25 seats** and **12 months**.\n\n## Managed Infrastructure\n\nPriced per environment, from **£1,850 per month** for a single-region\ncloud estate. Backup is included with a **30-day** retention default;\nextended retention to 7 years is **£240 per month** per environment.\n\n## Security Operations\n\n| Package | Per month | Response target |\n|---|---|---|\n| Monitor | £2,400 | Acknowledge in 30 minutes |\n| Respond | £4,100 | Acknowledge in 15 minutes, containment in 1 hour |\n| Assure | £6,750 | Adds quarterly testing and compliance reporting |\n\nAll Security Operations packages are **24/7**.\n\n## Service credits\n\nIf Acme misses a contractual response target, the client receives a\nservice credit of **5% of that month's fee per missed target**, capped\nat **25%** in any month.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:35.340670+00:00",
+    "updated_at": "2026-12-25T08:39:35.340673+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/04c0be5a-2292-4201-bdcc-1dd9f9a1be12": {
+   "status": 200,
+   "data": {
+    "id": "04c0be5a-2292-4201-bdcc-1dd9f9a1be12",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Benefits",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Benefits\n\n*Synthetic demo document. Effective 1 April 2026.*\n\n## Pension\n\nAcme matches employee pension contributions up to **8% of salary**.\nEmployees are enrolled automatically after **3 months** of service and\nmay opt out at any time.\n\n## Health\n\nPrivate medical cover through **Brightside Health** is available to all\nemployees after probation, with the option to add partners and children\nat the employee's cost. Cover includes **24 sessions of talking therapy\nper year** at no charge.\n\nEye tests are paid annually, with a **£120** contribution toward glasses\nwhere required for screen work.\n\n## Learning\n\nEach employee has a **£1,500 annual learning budget** and **5 paid days**\nfor study or conferences. Certification exam fees are paid in full and do\nnot count against the budget.\n\n## Working pattern\n\nAcme is **hybrid**: a minimum of **8 days per month** in an office, with\nthe rest remote. Teams choose their own anchor days.\n\nFully remote arrangements exist for a small number of roles and require\nHead of Department approval.\n\n## Other\n\n- Cycle-to-work scheme\n- **4 paid volunteering days** per year\n- Enhanced company sick pay (see the Leave Policy)\n- Interest-free travel season-ticket loan\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:31.038948+00:00",
+    "updated_at": "2026-12-25T08:39:31.038952+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/057aa1f1-7378-4392-b6ac-8f58657b9d89": {
+   "status": 200,
+   "data": {
+    "id": "057aa1f1-7378-4392-b6ac-8f58657b9d89",
+    "tenant_id": "ref-acme-technologies",
+    "source": "procedure",
+    "provenance": "Acme Technologies Joining Acme",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Joining Acme\n\n*Synthetic demo document. For new starters.*\n\n## Before your first day\n\nPeople Operations emails your start pack at least **one week** before\nyou start. Your laptop is shipped to arrive **two working days** before\nyour start date.\n\n## Day one\n\n- 09:30 — Welcome with People Operations\n- 10:30 — Laptop setup, MFA enrolment, password manager\n- 12:00 — Lunch with your team\n- 14:00 — Security and data-handling induction (mandatory)\n- 16:00 — First meeting with your line manager\n\nThe security induction is **mandatory for every employee** and must be\ncompleted **within your first 5 working days**. Production access is not\ngranted until it is done.\n\n## Your first month\n\nYou are assigned a **buddy** — someone outside your reporting line, to\nask the questions you would rather not ask your manager.\n\nProbation is **3 months** for all roles, with a formal review at the\nmidpoint and at the end.\n\n## Equipment\n\nStandard issue is a 14-inch laptop, an external monitor, a keyboard and\na mouse. A **£300 home-working allowance** is available in your first\nmonth for a desk and chair.\n\n## Who to ask\n\n| Need | Where |\n|---|---|\n| Laptop, access, software | Service Desk — `#servicedesk` |\n| Pay, leave, benefits | People Operations — people@acme.example |\n| Security question or concern | security@acme.example |\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:28.810694+00:00",
+    "updated_at": "2026-12-25T08:39:28.810697+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/0f03e5ee-a971-45d3-bc51-3ab8b04be5b0": {
+   "status": 200,
+   "data": {
+    "id": "0f03e5ee-a971-45d3-bc51-3ab8b04be5b0",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies IT and Security Policy v5.0",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — IT and Security Policy\n\n*Synthetic demo document. Version 5.0, effective 1 February 2026.*\n\n## Passwords and authentication\n\nPasswords must be at least **14 characters**. Acme does not enforce\nperiodic rotation; passwords are changed only on suspicion of\ncompromise, in line with NCSC guidance.\n\n**Multi-factor authentication is mandatory** for all staff on email,\nthe VPN, the cloud consoles and the client management platform.\nHardware security keys are issued to everyone in Security Operations\nand to all staff with production access.\n\nPassword reuse across Acme and personal accounts is prohibited. The\ncompany password manager is **1Vault**, licensed for every employee\nincluding personal-family use.\n\n## Devices\n\nCompany laptops are **fully disk encrypted** and enrolled in endpoint\nmanagement before issue. Personal devices may access email and chat but\n**never** client data or production systems.\n\nA lost or stolen device must be reported to the Service Desk\n**immediately, and in any case within 2 hours** of discovery.\n\n## Data classification\n\n| Class | Meaning | Handling |\n|---|---|---|\n| Public | Published material | No restriction |\n| Internal | Default for company information | Acme staff only |\n| Confidential | Client data, contracts, personal data | Named-access only, encrypted at rest |\n| Restricted | Credentials, security findings, legal matters | Security team approval per access |\n\nClient data is **Confidential by default**.\n\n## Incident reporting\n\nSuspected security incidents go to **security@acme.example** or the\n`#security-incidents` channel. Acme's target is to **acknowledge within\n30 minutes** and to have an incident lead assigned **within 1 hour**.\n\nStaff who report an incident in good faith are never penalised, including\nwhen the incident was caused by their own mistake.\n\n## Access reviews\n\nAccess to Confidential and Restricted systems is reviewed **quarterly**\nby the system owner. Leavers are deprovisioned on their **final working\nday**, before 17:00.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:26.588817+00:00",
+    "updated_at": "2026-12-25T08:39:26.588822+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/24fb9e55-6494-43e3-b5c8-d151178de132": {
+   "status": 200,
+   "data": {
+    "id": "24fb9e55-6494-43e3-b5c8-d151178de132",
+    "tenant_id": "ref-acme-technologies",
+    "source": "procedure",
+    "provenance": "Acme Technologies IT Service Guide",
+    "version": 1,
+    "status": "active",
+    "content": "IT Service Guide for Acme Technologies. This document provides procedures for requesting hardware, software access, VPN setup, and troubleshooting common technical issues. Contact the IT help desk for escalation.",
+    "external_id": "it-service-guide",
+    "created_at": "2026-12-25T08:39:11.258214+00:00",
+    "updated_at": "2026-12-25T08:39:11.258218+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/35a7c15f-2e54-4753-849d-f91ac8da43fc": {
+   "status": 200,
+   "data": {
+    "id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Client Escalation Procedure v3.0",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies: Client Escalation Procedure\n\n*Synthetic demo document. Version 3.0, effective 1 February 2026.*\n\n## Where an issue goes\n\nThe Service Desk has 2 working days to solve an issue before it is escalated.\n\nAn issue that stops the client from working is escalated at once.\n\nEscalated issues go to Client Delivery.\n\nSecurity issues skip Client Delivery and go directly to Security Operations.\n\n## What the task contains\n\nThe task names the client and describes the problem in one or two sentences.\n",
+    "external_id": "demo-customer-escalation",
+    "created_at": "2026-12-25T08:39:12.518082+00:00",
+    "updated_at": "2026-12-25T08:39:12.518088+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/49325484-d1aa-4f70-ba69-f8e6c0d4ad48": {
+   "status": 200,
+   "data": {
+    "id": "49325484-d1aa-4f70-ba69-f8e6c0d4ad48",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Company Overview",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Company Overview\n\n*Synthetic demo document.*\n\nAcme Technologies is an IT services company founded in **2015** and\nheadquartered in **Bristol, United Kingdom**, with a second office in\n**Porto, Portugal**.\n\nAs of the 2026 financial year Acme employs **248 people** and serves\n**64 active client organisations**, predominantly in logistics,\nhealthcare administration and professional services.\n\n## What Acme does\n\nAcme runs managed IT for organisations too large for an office manager\nto handle IT and too small to staff a full internal function. Three\nservice lines:\n\n- **Managed Workplace** — endpoint management, identity, helpdesk.\n- **Managed Infrastructure** — cloud estate, networking, backup.\n- **Security Operations** — monitoring, incident response, compliance.\n\n## Financial year\n\nAcme's financial year runs **1 April to 31 March**.\n\n## Leadership\n\n| Role | Name |\n|---|---|\n| Chief Executive | <PERSON> |\n| Chief Technology Officer | <PERSON> |\n| Head of People | <PERSON> |\n| Head of Security | <PERSON> |\n\n## Support hours\n\nStandard support runs **08:00–18:00 UK time, Monday to Friday**.\nClients on the Security Operations retainer receive **24/7** cover.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:21.792150+00:00",
+    "updated_at": "2026-12-25T08:39:21.792152+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/4fbcb119-eee4-45c7-89ef-c75eacdd8fe5": {
+   "status": 200,
+   "data": {
+    "id": "4fbcb119-eee4-45c7-89ef-c75eacdd8fe5",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Employee Handbook v2.1",
+    "version": 1,
+    "status": "active",
+    "content": "This document outlines the employee handbook for Acme Technologies. It covers workplace policies, code of conduct, benefits, and operational guidelines. All employees are expected to review and acknowledge this handbook during onboarding.",
+    "external_id": "employee-handbook",
+    "created_at": "2026-12-25T08:39:11.195623+00:00",
+    "updated_at": "2026-12-25T08:39:11.195629+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/8e718fb9-2d94-4a77-b9c5-87137eb7ad7b": {
+   "status": 200,
+   "data": {
+    "id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Hardware Refund Policy v2.0",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies: Hardware Refund Policy\n\n*Synthetic demo document. Version 2.0, effective 1 April 2026.*\n\nAcme sells laptops, screens and accessories to its clients. This policy says when a client gets\nthe money back.\n\n## Time limits\n\nA client can return an item within 30 days of the delivery date.\n\nAn item that arrived damaged can be returned within 90 days of the delivery date.\n\n## What is paid back\n\nThe delivery fee is paid back only when the item arrived damaged or was the wrong item.\n\n## Who decides\n\nA refund of more than £200 needs the approval of a second person.\n\nFinance pays every refund. Open a task for the Finance team with the order number and the amount.\n",
+    "external_id": "demo-refund-policy",
+    "created_at": "2026-12-25T08:39:11.594094+00:00",
+    "updated_at": "2026-12-25T08:39:11.594100+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/99e458e8-60b1-4b62-a16c-4d03f4550ace": {
+   "status": 200,
+   "data": {
+    "id": "99e458e8-60b1-4b62-a16c-4d03f4550ace",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Departments",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Departments\n\n*Synthetic demo document.*\n\n| Department | Head | Headcount | Remit |\n|---|---|---|---|\n| Managed Workplace | <PERSON> | 74 | Endpoint, identity, helpdesk |\n| Managed Infrastructure | <PERSON> | 58 | Cloud, network, backup |\n| Security Operations | <PERSON> | 31 | Monitoring, incident response |\n| Client Delivery | Grace Adeyemi | 42 | Onboarding, service management |\n| Engineering | <PERSON> | 22 | Internal tooling and automation |\n| People and Finance | <PERSON> | 14 | People ops, payroll, finance |\n| Sales | <PERSON> | 7 | New business, renewals |\n\nTotal headcount: **248**.\n\n## Escalation\n\nThe Service Desk sits in Managed Workplace and is the entry point for\n**all** client issues. Escalation runs Service Desk → service line →\nClient Delivery. Security issues bypass this and go directly to Security\nOperations.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:33.163589+00:00",
+    "updated_at": "2026-12-25T08:39:33.163592+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/bd10c807-06e8-490f-9af1-0e7c2531c09c": {
+   "status": 200,
+   "data": {
+    "id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Discount Policy v1.4",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies: Discount Policy\n\n*Synthetic demo document. Version 1.4, effective 1 April 2026. List prices are in the Service Catalogue.*\n\n## Limits\n\nA discount of up to 10% needs no approval.\n\nA discount of more than 10% needs the approval of a second person.\n\nNobody can give a discount of more than 25%.\n\n## Small contracts\n\nA contract with fewer than 25 seats pays the list price.\n\nRegistered charities can get a discount on a contract of any size.\n\n## After the decision\n\nSales writes the agreed discount into the contract. Open a task for the Sales team.\n",
+    "external_id": "demo-pricing-policy",
+    "created_at": "2026-12-25T08:39:12.199561+00:00",
+    "updated_at": "2026-12-25T08:39:12.199565+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f": {
+   "status": 200,
+   "data": {
+    "id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Engineering Incident Procedure v2.2",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies: Engineering Incident Procedure\n\n*Synthetic demo document. Version 2.2, effective 1 March 2026.*\n\n## First steps\n\nCheck the health of the internal services first and keep the result with the incident.\n\nA major incident gets an incident lead within 1 hour.\n\nA minor incident is handled on the next working day.\n\n## Temporary access\n\nTemporary production access is given only during a major incident.\n\nTemporary production access needs the approval of a second person.\n",
+    "external_id": "demo-engineering-incident",
+    "created_at": "2026-12-25T08:39:13.386983+00:00",
+    "updated_at": "2026-12-25T08:39:13.386989+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/cdfc83ee-3622-45ac-97d0-1dd252870b71": {
+   "status": 200,
+   "data": {
+    "id": "cdfc83ee-3622-45ac-97d0-1dd252870b71",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Leave Policy v3.1",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Leave Policy\n\n*Synthetic demo document. Version 3.1, effective 1 April 2026.*\n\n## Annual leave\n\nEvery permanent employee receives **26 days** of paid annual leave per\nyear, in addition to UK public holidays. Leave accrues monthly and the\nleave year matches the financial year (1 April to 31 March).\n\nA maximum of **5 days** may be carried into the next leave year. Carried\ndays must be used by **30 June** or they are lost.\n\n## Requesting leave\n\nLeave is requested through the People portal. Requests of **5 days or\nfewer** need your line manager's approval. Requests **longer than 10\nconsecutive days** additionally need Head of Department approval.\n\nNotice expected:\n\n| Length of absence | Notice |\n|---|---|\n| 1–2 days | 3 working days |\n| 3–10 days | 2 weeks |\n| More than 10 days | 6 weeks |\n\n## Sick leave\n\nReport sickness to your line manager before **09:30** on the first day.\nSelf-certification covers the first **7 calendar days**. Beyond that a\nfit note from a GP is required.\n\nAcme pays **full salary for up to 12 weeks** of certified sickness\nabsence in any rolling 12-month period.\n\n## Parental leave\n\nBirthing parents receive **26 weeks at full pay**, followed by up to 26\nweeks at statutory pay. Non-birthing parents receive **8 weeks at full\npay**. Both are available from the first day of employment — there is no\nqualifying period.\n\n## Unpaid leave\n\nUnpaid leave of up to **3 months** may be requested after two years of\nservice, at the discretion of the Head of People.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T08:39:23.995379+00:00",
+    "updated_at": "2026-12-25T08:39:23.995383+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/f3947de6-bafd-49d9-93cf-22fb6cd9f437": {
+   "status": 200,
+   "data": {
+    "id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies New Starter Checklist v1.1",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies: New Starter Checklist for Managers\n\n*Synthetic demo document. Version 1.1. What new starters read is in \"Joining Acme\".*\n\n## For every new starter\n\nThe Service Desk prepares a laptop with multi-factor authentication before day one.\n\nPeople Operations sends the start pack.\n\nEmployees get a home-working allowance of £300. Contractors do not get it.\n\n## Production access\n\nProduction access is given only after the security induction is completed.\n\nProduction access for a new starter needs the approval of a second person.\n",
+    "external_id": "demo-starter-checklist",
+    "created_at": "2026-12-25T08:39:12.808215+00:00",
+    "updated_at": "2026-12-25T08:39:12.808220+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "019ff20c-613b-4e7b-8412-b72b33e32067",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Service Catalogue",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Service Catalogue and Pricing\n\n*Synthetic demo document. Prices effective 1 April 2026, ex VAT.*\n\n## Managed Workplace\n\n| Tier | Per seat / month | Includes |\n|---|---|---|\n| Essential | £28 | Endpoint management, patching, helpdesk 08:00–18:00 |\n| Standard | £42 | Adds identity management, software deployment, asset reporting |\n| Complete | £61 | Adds 24/7 helpdesk, on-site support, named service manager |\n\nMinimum commitment is **25 seats** and **12 months**.\n\n## Managed Infrastructure\n\nPriced per environment, from **£1,850 per month** for a single-region\ncloud estate. Backup is included with a **30-day** retention default;\nextended retention to 7 years is **£240 per month** per environment.\n\n## Security Operations\n\n| Package | Per month | Response target |\n|---|---|---|\n| Monitor | £2,400 | Acknowledge in 30 minutes |\n| Respond | £4,100 | Acknowledge in 15 minutes, containment in 1 hour |\n| Assure | £6,750 | Adds quarterly testing and compliance reporting |\n\nAll Security Operations packages are **24/7**.\n\n## Service credits\n\nIf Acme misses a contractual response target, the client receives a\nservice credit of **5% of that month's fee per missed target**, capped\nat **25%** in any month.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:35.340670+00:00",
+      "updated_at": "2026-12-25T08:39:35.340673+00:00"
+     },
+     {
+      "id": "99e458e8-60b1-4b62-a16c-4d03f4550ace",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Departments",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Departments\n\n*Synthetic demo document.*\n\n| Department | Head | Headcount | Remit |\n|---|---|---|---|\n| Managed Workplace | <PERSON> | 74 | Endpoint, identity, helpdesk |\n| Managed Infrastructure | <PERSON> | 58 | Cloud, network, backup |\n| Security Operations | <PERSON> | 31 | Monitoring, incident response |\n| Client Delivery | Grace Adeyemi | 42 | Onboarding, service management |\n| Engineering | <PERSON> | 22 | Internal tooling and automation |\n| People and Finance | <PERSON> | 14 | People ops, payroll, finance |\n| Sales | <PERSON> | 7 | New business, renewals |\n\nTotal headcount: **248**.\n\n## Escalation\n\nThe Service Desk sits in Managed Workplace and is the entry point for\n**all** client issues. Escalation runs Service Desk → service line →\nClient Delivery. Security issues bypass this and go directly to Security\nOperations.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:33.163589+00:00",
+      "updated_at": "2026-12-25T08:39:33.163592+00:00"
+     },
+     {
+      "id": "04c0be5a-2292-4201-bdcc-1dd9f9a1be12",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Benefits",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Benefits\n\n*Synthetic demo document. Effective 1 April 2026.*\n\n## Pension\n\nAcme matches employee pension contributions up to **8% of salary**.\nEmployees are enrolled automatically after **3 months** of service and\nmay opt out at any time.\n\n## Health\n\nPrivate medical cover through **Brightside Health** is available to all\nemployees after probation, with the option to add partners and children\nat the employee's cost. Cover includes **24 sessions of talking therapy\nper year** at no charge.\n\nEye tests are paid annually, with a **£120** contribution toward glasses\nwhere required for screen work.\n\n## Learning\n\nEach employee has a **£1,500 annual learning budget** and **5 paid days**\nfor study or conferences. Certification exam fees are paid in full and do\nnot count against the budget.\n\n## Working pattern\n\nAcme is **hybrid**: a minimum of **8 days per month** in an office, with\nthe rest remote. Teams choose their own anchor days.\n\nFully remote arrangements exist for a small number of roles and require\nHead of Department approval.\n\n## Other\n\n- Cycle-to-work scheme\n- **4 paid volunteering days** per year\n- Enhanced company sick pay (see the Leave Policy)\n- Interest-free travel season-ticket loan\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:31.038948+00:00",
+      "updated_at": "2026-12-25T08:39:31.038952+00:00"
+     },
+     {
+      "id": "057aa1f1-7378-4392-b6ac-8f58657b9d89",
+      "tenant_id": "ref-acme-technologies",
+      "source": "procedure",
+      "provenance": "Acme Technologies Joining Acme",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Joining Acme\n\n*Synthetic demo document. For new starters.*\n\n## Before your first day\n\nPeople Operations emails your start pack at least **one week** before\nyou start. Your laptop is shipped to arrive **two working days** before\nyour start date.\n\n## Day one\n\n- 09:30 — Welcome with People Operations\n- 10:30 — Laptop setup, MFA enrolment, password manager\n- 12:00 — Lunch with your team\n- 14:00 — Security and data-handling induction (mandatory)\n- 16:00 — First meeting with your line manager\n\nThe security induction is **mandatory for every employee** and must be\ncompleted **within your first 5 working days**. Production access is not\ngranted until it is done.\n\n## Your first month\n\nYou are assigned a **buddy** — someone outside your reporting line, to\nask the questions you would rather not ask your manager.\n\nProbation is **3 months** for all roles, with a formal review at the\nmidpoint and at the end.\n\n## Equipment\n\nStandard issue is a 14-inch laptop, an external monitor, a keyboard and\na mouse. A **£300 home-working allowance** is available in your first\nmonth for a desk and chair.\n\n## Who to ask\n\n| Need | Where |\n|---|---|\n| Laptop, access, software | Service Desk — `#servicedesk` |\n| Pay, leave, benefits | People Operations — people@acme.example |\n| Security question or concern | security@acme.example |\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:28.810694+00:00",
+      "updated_at": "2026-12-25T08:39:28.810697+00:00"
+     },
+     {
+      "id": "0f03e5ee-a971-45d3-bc51-3ab8b04be5b0",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies IT and Security Policy v5.0",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — IT and Security Policy\n\n*Synthetic demo document. Version 5.0, effective 1 February 2026.*\n\n## Passwords and authentication\n\nPasswords must be at least **14 characters**. Acme does not enforce\nperiodic rotation; passwords are changed only on suspicion of\ncompromise, in line with NCSC guidance.\n\n**Multi-factor authentication is mandatory** for all staff on email,\nthe VPN, the cloud consoles and the client management platform.\nHardware security keys are issued to everyone in Security Operations\nand to all staff with production access.\n\nPassword reuse across Acme and personal accounts is prohibited. The\ncompany password manager is **1Vault**, licensed for every employee\nincluding personal-family use.\n\n## Devices\n\nCompany laptops are **fully disk encrypted** and enrolled in endpoint\nmanagement before issue. Personal devices may access email and chat but\n**never** client data or production systems.\n\nA lost or stolen device must be reported to the Service Desk\n**immediately, and in any case within 2 hours** of discovery.\n\n## Data classification\n\n| Class | Meaning | Handling |\n|---|---|---|\n| Public | Published material | No restriction |\n| Internal | Default for company information | Acme staff only |\n| Confidential | Client data, contracts, personal data | Named-access only, encrypted at rest |\n| Restricted | Credentials, security findings, legal matters | Security team approval per access |\n\nClient data is **Confidential by default**.\n\n## Incident reporting\n\nSuspected security incidents go to **security@acme.example** or the\n`#security-incidents` channel. Acme's target is to **acknowledge within\n30 minutes** and to have an incident lead assigned **within 1 hour**.\n\nStaff who report an incident in good faith are never penalised, including\nwhen the incident was caused by their own mistake.\n\n## Access reviews\n\nAccess to Confidential and Restricted systems is reviewed **quarterly**\nby the system owner. Leavers are deprovisioned on their **final working\nday**, before 17:00.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:26.588817+00:00",
+      "updated_at": "2026-12-25T08:39:26.588822+00:00"
+     },
+     {
+      "id": "cdfc83ee-3622-45ac-97d0-1dd252870b71",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Leave Policy v3.1",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Leave Policy\n\n*Synthetic demo document. Version 3.1, effective 1 April 2026.*\n\n## Annual leave\n\nEvery permanent employee receives **26 days** of paid annual leave per\nyear, in addition to UK public holidays. Leave accrues monthly and the\nleave year matches the financial year (1 April to 31 March).\n\nA maximum of **5 days** may be carried into the next leave year. Carried\ndays must be used by **30 June** or they are lost.\n\n## Requesting leave\n\nLeave is requested through the People portal. Requests of **5 days or\nfewer** need your line manager's approval. Requests **longer than 10\nconsecutive days** additionally need Head of Department approval.\n\nNotice expected:\n\n| Length of absence | Notice |\n|---|---|\n| 1–2 days | 3 working days |\n| 3–10 days | 2 weeks |\n| More than 10 days | 6 weeks |\n\n## Sick leave\n\nReport sickness to your line manager before **09:30** on the first day.\nSelf-certification covers the first **7 calendar days**. Beyond that a\nfit note from a GP is required.\n\nAcme pays **full salary for up to 12 weeks** of certified sickness\nabsence in any rolling 12-month period.\n\n## Parental leave\n\nBirthing parents receive **26 weeks at full pay**, followed by up to 26\nweeks at statutory pay. Non-birthing parents receive **8 weeks at full\npay**. Both are available from the first day of employment — there is no\nqualifying period.\n\n## Unpaid leave\n\nUnpaid leave of up to **3 months** may be requested after two years of\nservice, at the discretion of the Head of People.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:23.995379+00:00",
+      "updated_at": "2026-12-25T08:39:23.995383+00:00"
+     },
+     {
+      "id": "49325484-d1aa-4f70-ba69-f8e6c0d4ad48",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Company Overview",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Company Overview\n\n*Synthetic demo document.*\n\nAcme Technologies is an IT services company founded in **2015** and\nheadquartered in **Bristol, United Kingdom**, with a second office in\n**Porto, Portugal**.\n\nAs of the 2026 financial year Acme employs **248 people** and serves\n**64 active client organisations**, predominantly in logistics,\nhealthcare administration and professional services.\n\n## What Acme does\n\nAcme runs managed IT for organisations too large for an office manager\nto handle IT and too small to staff a full internal function. Three\nservice lines:\n\n- **Managed Workplace** — endpoint management, identity, helpdesk.\n- **Managed Infrastructure** — cloud estate, networking, backup.\n- **Security Operations** — monitoring, incident response, compliance.\n\n## Financial year\n\nAcme's financial year runs **1 April to 31 March**.\n\n## Leadership\n\n| Role | Name |\n|---|---|\n| Chief Executive | <PERSON> |\n| Chief Technology Officer | <PERSON> |\n| Head of People | <PERSON> |\n| Head of Security | <PERSON> |\n\n## Support hours\n\nStandard support runs **08:00–18:00 UK time, Monday to Friday**.\nClients on the Security Operations retainer receive **24/7** cover.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T08:39:21.792150+00:00",
+      "updated_at": "2026-12-25T08:39:21.792152+00:00"
+     },
+     {
+      "id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Engineering Incident Procedure v2.2",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies: Engineering Incident Procedure\n\n*Synthetic demo document. Version 2.2, effective 1 March 2026.*\n\n## First steps\n\nCheck the health of the internal services first and keep the result with the incident.\n\nA major incident gets an incident lead within 1 hour.\n\nA minor incident is handled on the next working day.\n\n## Temporary access\n\nTemporary production access is given only during a major incident.\n\nTemporary production access needs the approval of a second person.\n",
+      "external_id": "demo-engineering-incident",
+      "created_at": "2026-12-25T08:39:13.386983+00:00",
+      "updated_at": "2026-12-25T08:39:13.386989+00:00"
+     },
+     {
+      "id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies New Starter Checklist v1.1",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies: New Starter Checklist for Managers\n\n*Synthetic demo document. Version 1.1. What new starters read is in \"Joining Acme\".*\n\n## For every new starter\n\nThe Service Desk prepares a laptop with multi-factor authentication before day one.\n\nPeople Operations sends the start pack.\n\nEmployees get a home-working allowance of £300. Contractors do not get it.\n\n## Production access\n\nProduction access is given only after the security induction is completed.\n\nProduction access for a new starter needs the approval of a second person.\n",
+      "external_id": "demo-starter-checklist",
+      "created_at": "2026-12-25T08:39:12.808215+00:00",
+      "updated_at": "2026-12-25T08:39:12.808220+00:00"
+     },
+     {
+      "id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Client Escalation Procedure v3.0",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies: Client Escalation Procedure\n\n*Synthetic demo document. Version 3.0, effective 1 February 2026.*\n\n## Where an issue goes\n\nThe Service Desk has 2 working days to solve an issue before it is escalated.\n\nAn issue that stops the client from working is escalated at once.\n\nEscalated issues go to Client Delivery.\n\nSecurity issues skip Client Delivery and go directly to Security Operations.\n\n## What the task contains\n\nThe task names the client and describes the problem in one or two sentences.\n",
+      "external_id": "demo-customer-escalation",
+      "created_at": "2026-12-25T08:39:12.518082+00:00",
+      "updated_at": "2026-12-25T08:39:12.518088+00:00"
+     },
+     {
+      "id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Discount Policy v1.4",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies: Discount Policy\n\n*Synthetic demo document. Version 1.4, effective 1 April 2026. List prices are in the Service Catalogue.*\n\n## Limits\n\nA discount of up to 10% needs no approval.\n\nA discount of more than 10% needs the approval of a second person.\n\nNobody can give a discount of more than 25%.\n\n## Small contracts\n\nA contract with fewer than 25 seats pays the list price.\n\nRegistered charities can get a discount on a contract of any size.\n\n## After the decision\n\nSales writes the agreed discount into the contract. Open a task for the Sales team.\n",
+      "external_id": "demo-pricing-policy",
+      "created_at": "2026-12-25T08:39:12.199561+00:00",
+      "updated_at": "2026-12-25T08:39:12.199565+00:00"
+     },
+     {
+      "id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Hardware Refund Policy v2.0",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies: Hardware Refund Policy\n\n*Synthetic demo document. Version 2.0, effective 1 April 2026.*\n\nAcme sells laptops, screens and accessories to its clients. This policy says when a client gets\nthe money back.\n\n## Time limits\n\nA client can return an item within 30 days of the delivery date.\n\nAn item that arrived damaged can be returned within 90 days of the delivery date.\n\n## What is paid back\n\nThe delivery fee is paid back only when the item arrived damaged or was the wrong item.\n\n## Who decides\n\nA refund of more than £200 needs the approval of a second person.\n\nFinance pays every refund. Open a task for the Finance team with the order number and the amount.\n",
+      "external_id": "demo-refund-policy",
+      "created_at": "2026-12-25T08:39:11.594094+00:00",
+      "updated_at": "2026-12-25T08:39:11.594100+00:00"
+     },
+     {
+      "id": "24fb9e55-6494-43e3-b5c8-d151178de132",
+      "tenant_id": "ref-acme-technologies",
+      "source": "procedure",
+      "provenance": "Acme Technologies IT Service Guide",
+      "version": 1,
+      "status": "active",
+      "content": "IT Service Guide for Acme Technologies. This document provides procedures for requesting hardware, software access, VPN setup, and troubleshooting common technical issues. Contact the IT help desk for escalation.",
+      "external_id": "it-service-guide",
+      "created_at": "2026-12-25T08:39:11.258214+00:00",
+      "updated_at": "2026-12-25T08:39:11.258218+00:00"
+     },
+     {
+      "id": "4fbcb119-eee4-45c7-89ef-c75eacdd8fe5",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Employee Handbook v2.1",
+      "version": 1,
+      "status": "active",
+      "content": "This document outlines the employee handbook for Acme Technologies. It covers workplace policies, code of conduct, benefits, and operational guidelines. All employees are expected to review and acknowledge this handbook during onboarding.",
+      "external_id": "employee-handbook",
+      "created_at": "2026-12-25T08:39:11.195623+00:00",
+      "updated_at": "2026-12-25T08:39:11.195629+00:00"
+     }
+    ],
+    "total": 14,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/agent-runs?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=168": {
+   "status": 200,
+   "data": {
+    "window_hours": 168,
+    "http": {
+     "total_requests": 511,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 47.95,
+     "p95_duration_ms": 185
+    },
+    "tools": {
+     "total_executions": 1,
+     "successful": 1,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 3,
+     "succeeded": 1,
+     "failed": 0,
+     "approval_required": 1,
+     "denied": 0,
+     "refused": 1
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 2,
+     "pending": 1,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 1
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=24": {
+   "status": 200,
+   "data": {
+    "window_hours": 24,
+    "http": {
+     "total_requests": 508,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 48.16,
+     "p95_duration_ms": 185.6
+    },
+    "tools": {
+     "total_executions": 1,
+     "successful": 1,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 3,
+     "succeeded": 1,
+     "failed": 0,
+     "approval_required": 1,
+     "denied": 0,
+     "refused": 1
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 2,
+     "pending": 1,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 1
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=720": {
+   "status": 200,
+   "data": {
+    "window_hours": 720,
+    "http": {
+     "total_requests": 513,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 47.81,
+     "p95_duration_ms": 184.6
+    },
+    "tools": {
+     "total_executions": 1,
+     "successful": 1,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 3,
+     "succeeded": 1,
+     "failed": 0,
+     "approval_required": 1,
+     "denied": 0,
+     "refused": 1
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 2,
+     "pending": 1,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 1
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-conflicts?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs/6b8c41ed-48b9-4f02-a23b-536ba95ca191": {
+   "status": 200,
+   "data": {
+    "id": "6b8c41ed-48b9-4f02-a23b-536ba95ca191",
+    "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+    "skill_name": "Pricing exception",
+    "version": 1,
+    "status": "approval_required",
+    "reason": "Give Northwind Clinic a discount of 15% on 60 seats?",
+    "error_kind": null,
+    "inputs": {
+     "seats": 60,
+     "client": "Northwind Clinic",
+     "discount": 15
+    },
+    "outputs": {},
+    "approval_id": "appr-c9802b1d2ab04597",
+    "started_by": "ref-acme-technologies-ops-user",
+    "agent_run_id": null,
+    "started_at": "2026-12-25T08:41:26.800801+00:00",
+    "finished_at": null,
+    "steps": [
+     {
+      "id": "is_charity",
+      "kind": "decide",
+      "title": "Is the client a registered charity?",
+      "status": "done",
+      "detail": "no",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Registered charities can get a discount on a contract of any size.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "size",
+      "kind": "check",
+      "title": "At least 25 seats",
+      "status": "done",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A contract with fewer than 25 seats pays the list price.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "highest",
+      "kind": "check",
+      "title": "Not more than 25%",
+      "status": "done",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Nobody can give a discount of more than 25%.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "second_person",
+      "kind": "approval",
+      "title": "A second person approves more than 10%",
+      "status": "waiting",
+      "detail": "Give Northwind Clinic a discount of 15% on 60 seats?",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A discount of up to 10% needs no approval.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       },
+       {
+        "quote": "A discount of more than 10% needs the approval of a second person.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "task",
+      "kind": "tool",
+      "title": "Tell Sales",
+      "status": "pending",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Open a task for the Sales team.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs/dfb79d84-6740-40d0-9fb9-8f86b93265d6": {
+   "status": 200,
+   "data": {
+    "id": "dfb79d84-6740-40d0-9fb9-8f86b93265d6",
+    "skill_id": "e84c13af-0794-4417-9c16-71b2e96640df",
+    "skill_name": "Hardware refund",
+    "version": 1,
+    "status": "succeeded",
+    "reason": null,
+    "error_kind": null,
+    "inputs": {
+     "order": "HW-2041",
+     "amount": 950,
+     "reason": "wrong_item",
+     "delivered_on": "2026-12-22"
+    },
+    "outputs": {
+     "task": "TASK-8130",
+     "delivery_fee": "yes"
+    },
+    "approval_id": null,
+    "started_by": "ref-acme-technologies-ops-user",
+    "agent_run_id": null,
+    "started_at": "2026-12-25T08:41:26.299626+00:00",
+    "finished_at": "2026-12-25T08:41:26.702269+00:00",
+    "steps": [
+     {
+      "id": "in_time",
+      "kind": "check",
+      "title": "Returned within 30 days",
+      "status": "done",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A client can return an item within 30 days of the delivery date.",
+        "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b"
+       }
+      ]
+     },
+     {
+      "id": "damaged_in_time",
+      "kind": "check",
+      "title": "Damaged item returned within 90 days",
+      "status": "skipped",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "An item that arrived damaged can be returned within 90 days of the delivery date.",
+        "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b"
+       }
+      ]
+     },
+     {
+      "id": "delivery_fee",
+      "kind": "decide",
+      "title": "Pay back the delivery fee?",
+      "status": "done",
+      "detail": "yes",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "The delivery fee is paid back only when the item arrived damaged or was the wrong item.",
+        "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b"
+       }
+      ]
+     },
+     {
+      "id": "second_person",
+      "kind": "approval",
+      "title": "A second person approves more than £200",
+      "status": "done",
+      "detail": "Refund £950 for order HW-2041 (wrong_item, delivery fee: yes)?",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A refund of more than £200 needs the approval of a second person.",
+        "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b"
+       }
+      ]
+     },
+     {
+      "id": "task",
+      "kind": "tool",
+      "title": "Ask Finance to pay",
+      "status": "done",
+      "detail": "team: Finance, reference: TASK-8130",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Open a task for the Finance team with the order number and the amount.",
+        "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs/e05cd77b-a0d9-4c0c-8141-70282348f387": {
+   "status": 200,
+   "data": {
+    "id": "e05cd77b-a0d9-4c0c-8141-70282348f387",
+    "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+    "skill_name": "Pricing exception",
+    "version": 1,
+    "status": "refused",
+    "reason": "30% is above the highest discount of 25%.",
+    "error_kind": null,
+    "inputs": {
+     "seats": 40,
+     "client": "Harbour Books",
+     "discount": 30
+    },
+    "outputs": {},
+    "approval_id": null,
+    "started_by": "ref-acme-technologies-ops-user",
+    "agent_run_id": null,
+    "started_at": "2026-12-25T08:41:25.989219+00:00",
+    "finished_at": "2026-12-25T08:41:26.042758+00:00",
+    "steps": [
+     {
+      "id": "is_charity",
+      "kind": "decide",
+      "title": "Is the client a registered charity?",
+      "status": "done",
+      "detail": "no",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Registered charities can get a discount on a contract of any size.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "size",
+      "kind": "check",
+      "title": "At least 25 seats",
+      "status": "done",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A contract with fewer than 25 seats pays the list price.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "highest",
+      "kind": "check",
+      "title": "Not more than 25%",
+      "status": "refused",
+      "detail": "30% is above the highest discount of 25%.",
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Nobody can give a discount of more than 25%.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "second_person",
+      "kind": "approval",
+      "title": "A second person approves more than 10%",
+      "status": "pending",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "A discount of up to 10% needs no approval.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       },
+       {
+        "quote": "A discount of more than 10% needs the approval of a second person.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     },
+     {
+      "id": "task",
+      "kind": "tool",
+      "title": "Tell Sales",
+      "status": "pending",
+      "detail": null,
+      "error_kind": null,
+      "sources": [
+       {
+        "quote": "Open a task for the Sales team.",
+        "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs?limit=100&offset=0&skill_id=6334bb53-e3c1-4cd4-8a7e-e81d251cdc54": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "6b8c41ed-48b9-4f02-a23b-536ba95ca191",
+      "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+      "skill_name": "Pricing exception",
+      "version": 1,
+      "status": "approval_required",
+      "reason": "Give Northwind Clinic a discount of 15% on 60 seats?",
+      "error_kind": null,
+      "inputs": {
+       "seats": 60,
+       "client": "Northwind Clinic",
+       "discount": 15
+      },
+      "outputs": {},
+      "approval_id": "appr-c9802b1d2ab04597",
+      "started_by": "ref-acme-technologies-ops-user",
+      "agent_run_id": null,
+      "started_at": "2026-12-25T08:41:26.800801+00:00",
+      "finished_at": null
+     },
+     {
+      "id": "e05cd77b-a0d9-4c0c-8141-70282348f387",
+      "skill_id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+      "skill_name": "Pricing exception",
+      "version": 1,
+      "status": "refused",
+      "reason": "30% is above the highest discount of 25%.",
+      "error_kind": null,
+      "inputs": {
+       "seats": 40,
+       "client": "Harbour Books",
+       "discount": 30
+      },
+      "outputs": {},
+      "approval_id": null,
+      "started_by": "ref-acme-technologies-ops-user",
+      "agent_run_id": null,
+      "started_at": "2026-12-25T08:41:25.989219+00:00",
+      "finished_at": "2026-12-25T08:41:26.042758+00:00"
+     }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs?limit=100&offset=0&skill_id=9eeaa107-301c-4e38-90f9-1bb6f1c7cd96": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs?limit=100&offset=0&skill_id=df5edcd2-a869-4bc6-92bb-3b776aac4b5c": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs?limit=100&offset=0&skill_id=e02ab2b3-769c-4bd1-90c3-c52de212a93e": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skill-runs?limit=100&offset=0&skill_id=e84c13af-0794-4417-9c16-71b2e96640df": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "dfb79d84-6740-40d0-9fb9-8f86b93265d6",
+      "skill_id": "e84c13af-0794-4417-9c16-71b2e96640df",
+      "skill_name": "Hardware refund",
+      "version": 1,
+      "status": "succeeded",
+      "reason": null,
+      "error_kind": null,
+      "inputs": {
+       "order": "HW-2041",
+       "amount": 950,
+       "reason": "wrong_item",
+       "delivered_on": "2026-12-22"
+      },
+      "outputs": {
+       "task": "TASK-8130",
+       "delivery_fee": "yes"
+      },
+      "approval_id": null,
+      "started_by": "ref-acme-technologies-ops-user",
+      "agent_run_id": null,
+      "started_at": "2026-12-25T08:41:26.299626+00:00",
+      "finished_at": "2026-12-25T08:41:26.702269+00:00"
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/6334bb53-e3c1-4cd4-8a7e-e81d251cdc54": {
+   "status": 200,
+   "data": {
+    "id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+    "name": "Pricing exception",
+    "purpose": "Decide on a discount for a client's contract and tell Sales.",
+    "status": "active",
+    "published_version": 1,
+    "draft_version": null,
+    "needs_review": null,
+    "tools": [
+     "open_task"
+    ],
+    "updated_at": "2026-12-25T08:39:12.452179+00:00",
+    "inputs": [
+     {
+      "name": "client",
+      "label": "Client",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "seats",
+      "label": "Number of seats",
+      "type": "number",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "discount",
+      "label": "Discount in percent",
+      "type": "number",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "charity",
+      "label": "Registered charity",
+      "type": "boolean",
+      "required": false,
+      "choices": []
+     }
+    ],
+    "published": {
+     "version": 1,
+     "definition": {
+      "inputs": [
+       {
+        "name": "client",
+        "label": "Client",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "seats",
+        "label": "Number of seats",
+        "type": "number",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "discount",
+        "label": "Discount in percent",
+        "type": "number",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "charity",
+        "label": "Registered charity",
+        "type": "boolean",
+        "required": false,
+        "choices": []
+       }
+      ],
+      "steps": [
+       {
+        "id": "is_charity",
+        "title": "Is the client a registered charity?",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "Registered charities can get a discount on a contract of any size."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.charity",
+            "op": "exists",
+            "right": null
+           },
+           {
+            "left": "inputs.charity",
+            "op": "eq",
+            "right": true
+           }
+          ],
+          "value": "yes"
+         }
+        ],
+        "default": "no"
+       },
+       {
+        "id": "size",
+        "title": "At least 25 seats",
+        "when": [
+         {
+          "left": "steps.is_charity.value",
+          "op": "eq",
+          "right": "no"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "A contract with fewer than 25 seats pays the list price."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.seats",
+          "op": "gte",
+          "right": 25
+         }
+        ],
+        "otherwise": "{inputs.client} has {inputs.seats} seats. Fewer than 25 seats pay the list price."
+       },
+       {
+        "id": "highest",
+        "title": "Not more than 25%",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "Nobody can give a discount of more than 25%."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.discount",
+          "op": "lte",
+          "right": 25
+         }
+        ],
+        "otherwise": "{inputs.discount}% is above the highest discount of 25%."
+       },
+       {
+        "id": "second_person",
+        "title": "A second person approves more than 10%",
+        "when": [
+         {
+          "left": "inputs.discount",
+          "op": "gt",
+          "right": 10
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "A discount of up to 10% needs no approval."
+         },
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "A discount of more than 10% needs the approval of a second person."
+         }
+        ],
+        "kind": "approval",
+        "message": "Give {inputs.client} a discount of {inputs.discount}% on {inputs.seats} seats?"
+       },
+       {
+        "id": "task",
+        "title": "Tell Sales",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "bd10c807-06e8-490f-9af1-0e7c2531c09c",
+          "quote": "Open a task for the Sales team."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "Sales",
+         "title": "Discount of {inputs.discount}% for {inputs.client}",
+         "details": "{inputs.seats} seats. Charity: {steps.is_charity.value}."
+        }
+       }
+      ],
+      "outputs": {
+       "task": "{steps.task.reference}",
+       "discount": "{inputs.discount}"
+      },
+      "verify": [],
+      "allowed_roles": []
+     },
+     "published_by": "system:seed",
+     "published_at": "2026-12-25T08:39:12.452179+00:00"
+    },
+    "draft": null
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/6334bb53-e3c1-4cd4-8a7e-e81d251cdc54/versions?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "version": 1,
+      "status": "published",
+      "origin": "person",
+      "created_by": "system:seed",
+      "created_at": "2026-12-25T08:39:12.443041+00:00",
+      "reviewed_by": "system:seed",
+      "reviewed_at": "2026-12-25T08:39:12.452179+00:00",
+      "note": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/9eeaa107-301c-4e38-90f9-1bb6f1c7cd96": {
+   "status": 200,
+   "data": {
+    "id": "9eeaa107-301c-4e38-90f9-1bb6f1c7cd96",
+    "name": "Engineering incident",
+    "purpose": "Start the response to a technical incident in one of the internal services.",
+    "status": "active",
+    "published_version": 1,
+    "draft_version": null,
+    "needs_review": null,
+    "tools": [
+     "check_service_health",
+     "grant_temporary_access",
+     "open_task"
+    ],
+    "updated_at": "2026-12-25T08:39:13.650539+00:00",
+    "inputs": [
+     {
+      "name": "service",
+      "label": "Affected service",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "severity",
+      "label": "Severity",
+      "type": "choice",
+      "required": true,
+      "choices": [
+       "major",
+       "minor"
+      ]
+     },
+     {
+      "name": "needs_access",
+      "label": "Temporary production access needed",
+      "type": "boolean",
+      "required": false,
+      "choices": []
+     }
+    ],
+    "published": {
+     "version": 1,
+     "definition": {
+      "inputs": [
+       {
+        "name": "service",
+        "label": "Affected service",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "severity",
+        "label": "Severity",
+        "type": "choice",
+        "required": true,
+        "choices": [
+         "major",
+         "minor"
+        ]
+       },
+       {
+        "name": "needs_access",
+        "label": "Temporary production access needed",
+        "type": "boolean",
+        "required": false,
+        "choices": []
+       }
+      ],
+      "steps": [
+       {
+        "id": "access",
+        "title": "Is temporary access needed?",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "Temporary production access is given only during a major incident."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.needs_access",
+            "op": "exists",
+            "right": null
+           },
+           {
+            "left": "inputs.needs_access",
+            "op": "eq",
+            "right": true
+           }
+          ],
+          "value": "yes"
+         }
+        ],
+        "default": "no"
+       },
+       {
+        "id": "major_only",
+        "title": "Access only in a major incident",
+        "when": [
+         {
+          "left": "steps.access.value",
+          "op": "eq",
+          "right": "yes"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "Temporary production access is given only during a major incident."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.severity",
+          "op": "eq",
+          "right": "major"
+         }
+        ],
+        "otherwise": "Temporary production access is possible only in a major incident."
+       },
+       {
+        "id": "health",
+        "title": "Check the internal services",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "Check the health of the internal services first and keep the result with the incident."
+         }
+        ],
+        "kind": "tool",
+        "tool": "check_service_health",
+        "input": {}
+       },
+       {
+        "id": "deadline",
+        "title": "How fast",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "A major incident gets an incident lead within 1 hour."
+         },
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "A minor incident is handled on the next working day."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.severity",
+            "op": "eq",
+            "right": "major"
+           }
+          ],
+          "value": "within 1 hour"
+         }
+        ],
+        "default": "on the next working day"
+       },
+       {
+        "id": "task",
+        "title": "Call Engineering",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "Check the health of the internal services first and keep the result with the incident."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "Engineering",
+         "title": "{inputs.severity} incident in {inputs.service}",
+         "details": "Needs a lead {steps.deadline.value}. Health check: {steps.health.services}"
+        }
+       },
+       {
+        "id": "grant",
+        "title": "Temporary production access",
+        "when": [
+         {
+          "left": "steps.access.value",
+          "op": "eq",
+          "right": "yes"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "c3c2eea4-7ba9-4b6a-b17d-5a2f8a848b4f",
+          "quote": "Temporary production access needs the approval of a second person."
+         }
+        ],
+        "kind": "tool",
+        "tool": "grant_temporary_access",
+        "input": {
+         "justification": "Major incident in {inputs.service}"
+        }
+       }
+      ],
+      "outputs": {
+       "task": "{steps.task.reference}",
+       "deadline": "{steps.deadline.value}"
+      },
+      "verify": [],
+      "allowed_roles": []
+     },
+     "published_by": "system:seed",
+     "published_at": "2026-12-25T08:39:13.650539+00:00"
+    },
+    "draft": null
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/9eeaa107-301c-4e38-90f9-1bb6f1c7cd96/versions?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "version": 1,
+      "status": "published",
+      "origin": "person",
+      "created_by": "system:seed",
+      "created_at": "2026-12-25T08:39:13.641104+00:00",
+      "reviewed_by": "system:seed",
+      "reviewed_at": "2026-12-25T08:39:13.650539+00:00",
+      "note": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/df5edcd2-a869-4bc6-92bb-3b776aac4b5c": {
+   "status": 200,
+   "data": {
+    "id": "df5edcd2-a869-4bc6-92bb-3b776aac4b5c",
+    "name": "Employee onboarding",
+    "purpose": "Prepare laptop, start pack and access for a person who starts at the company.",
+    "status": "active",
+    "published_version": 1,
+    "draft_version": null,
+    "needs_review": null,
+    "tools": [
+     "grant_temporary_access",
+     "open_task"
+    ],
+    "updated_at": "2026-12-25T08:39:13.331158+00:00",
+    "inputs": [
+     {
+      "name": "person",
+      "label": "Name of the new starter",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "start_date",
+      "label": "Start date",
+      "type": "date",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "contract",
+      "label": "Contract",
+      "type": "choice",
+      "required": true,
+      "choices": [
+       "employee",
+       "contractor"
+      ]
+     },
+     {
+      "name": "access",
+      "label": "Access",
+      "type": "choice",
+      "required": true,
+      "choices": [
+       "standard",
+       "production"
+      ]
+     },
+     {
+      "name": "induction_done",
+      "label": "Security induction completed",
+      "type": "boolean",
+      "required": false,
+      "choices": []
+     }
+    ],
+    "published": {
+     "version": 1,
+     "definition": {
+      "inputs": [
+       {
+        "name": "person",
+        "label": "Name of the new starter",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "start_date",
+        "label": "Start date",
+        "type": "date",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "contract",
+        "label": "Contract",
+        "type": "choice",
+        "required": true,
+        "choices": [
+         "employee",
+         "contractor"
+        ]
+       },
+       {
+        "name": "access",
+        "label": "Access",
+        "type": "choice",
+        "required": true,
+        "choices": [
+         "standard",
+         "production"
+        ]
+       },
+       {
+        "name": "induction_done",
+        "label": "Security induction completed",
+        "type": "boolean",
+        "required": false,
+        "choices": []
+       }
+      ],
+      "steps": [
+       {
+        "id": "induction",
+        "title": "Security induction before production access",
+        "when": [
+         {
+          "left": "inputs.access",
+          "op": "eq",
+          "right": "production"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "Production access is given only after the security induction is completed."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.induction_done",
+          "op": "exists",
+          "right": null
+         },
+         {
+          "left": "inputs.induction_done",
+          "op": "eq",
+          "right": true
+         }
+        ],
+        "otherwise": "Production access is possible only after the security induction."
+       },
+       {
+        "id": "allowance",
+        "title": "Home-working allowance",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "Employees get a home-working allowance of £300. Contractors do not get it."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.contract",
+            "op": "eq",
+            "right": "contractor"
+           }
+          ],
+          "value": "none"
+         }
+        ],
+        "default": "£300"
+       },
+       {
+        "id": "laptop",
+        "title": "Order the laptop",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "The Service Desk prepares a laptop with multi-factor authentication before day one."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "Service Desk",
+         "title": "Laptop for {inputs.person}",
+         "details": "Ready with multi-factor authentication before {inputs.start_date}."
+        }
+       },
+       {
+        "id": "start_pack",
+        "title": "Send the start pack",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "People Operations sends the start pack."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "People Operations",
+         "title": "Start pack for {inputs.person}",
+         "details": "Starts on {inputs.start_date} as {inputs.contract}. Home-working allowance: {steps.allowance.value}."
+        }
+       },
+       {
+        "id": "second_person",
+        "title": "A second person approves production access",
+        "when": [
+         {
+          "left": "inputs.access",
+          "op": "eq",
+          "right": "production"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "Production access for a new starter needs the approval of a second person."
+         }
+        ],
+        "kind": "approval",
+        "message": "Give {inputs.person} production access?"
+       },
+       {
+        "id": "grant",
+        "title": "Give production access",
+        "when": [
+         {
+          "left": "inputs.access",
+          "op": "eq",
+          "right": "production"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "f3947de6-bafd-49d9-93cf-22fb6cd9f437",
+          "quote": "Production access for a new starter needs the approval of a second person."
+         }
+        ],
+        "kind": "tool",
+        "tool": "grant_temporary_access",
+        "input": {
+         "justification": "New starter {inputs.person}"
+        }
+       }
+      ],
+      "outputs": {
+       "laptop": "{steps.laptop.reference}",
+       "allowance": "{steps.allowance.value}",
+       "start_pack": "{steps.start_pack.reference}"
+      },
+      "verify": [],
+      "allowed_roles": []
+     },
+     "published_by": "system:seed",
+     "published_at": "2026-12-25T08:39:13.331158+00:00"
+    },
+    "draft": null
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/df5edcd2-a869-4bc6-92bb-3b776aac4b5c/versions?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "version": 1,
+      "status": "published",
+      "origin": "person",
+      "created_by": "system:seed",
+      "created_at": "2026-12-25T08:39:13.289564+00:00",
+      "reviewed_by": "system:seed",
+      "reviewed_at": "2026-12-25T08:39:13.331158+00:00",
+      "note": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/e02ab2b3-769c-4bd1-90c3-c52de212a93e": {
+   "status": 200,
+   "data": {
+    "id": "e02ab2b3-769c-4bd1-90c3-c52de212a93e",
+    "name": "Client escalation",
+    "purpose": "Escalate a client's open issue to the right team.",
+    "status": "active",
+    "published_version": 1,
+    "draft_version": null,
+    "needs_review": null,
+    "tools": [
+     "open_task"
+    ],
+    "updated_at": "2026-12-25T08:39:12.751195+00:00",
+    "inputs": [
+     {
+      "name": "client",
+      "label": "Client",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "problem",
+      "label": "What is wrong",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "kind",
+      "label": "Kind of issue",
+      "type": "choice",
+      "required": true,
+      "choices": [
+       "security",
+       "cannot_work",
+       "other"
+      ]
+     },
+     {
+      "name": "days_open",
+      "label": "Working days since it was reported",
+      "type": "number",
+      "required": true,
+      "choices": []
+     }
+    ],
+    "published": {
+     "version": 1,
+     "definition": {
+      "inputs": [
+       {
+        "name": "client",
+        "label": "Client",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "problem",
+        "label": "What is wrong",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "kind",
+        "label": "Kind of issue",
+        "type": "choice",
+        "required": true,
+        "choices": [
+         "security",
+         "cannot_work",
+         "other"
+        ]
+       },
+       {
+        "name": "days_open",
+        "label": "Working days since it was reported",
+        "type": "number",
+        "required": true,
+        "choices": []
+       }
+      ],
+      "steps": [
+       {
+        "id": "service_desk_first",
+        "title": "The Service Desk had 2 working days",
+        "when": [
+         {
+          "left": "inputs.kind",
+          "op": "eq",
+          "right": "other"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+          "quote": "The Service Desk has 2 working days to solve an issue before it is escalated."
+         },
+         {
+          "document_id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+          "quote": "An issue that stops the client from working is escalated at once."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.days_open",
+          "op": "gte",
+          "right": 2
+         }
+        ],
+        "otherwise": "The issue is open for {inputs.days_open} working days. The Service Desk has 2 working days to solve it."
+       },
+       {
+        "id": "team",
+        "title": "Which team takes it",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+          "quote": "Escalated issues go to Client Delivery."
+         },
+         {
+          "document_id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+          "quote": "Security issues skip Client Delivery and go directly to Security Operations."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.kind",
+            "op": "eq",
+            "right": "security"
+           }
+          ],
+          "value": "Security Operations"
+         }
+        ],
+        "default": "Client Delivery"
+       },
+       {
+        "id": "task",
+        "title": "Hand it over",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "35a7c15f-2e54-4753-849d-f91ac8da43fc",
+          "quote": "The task names the client and describes the problem in one or two sentences."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "{steps.team.value}",
+         "title": "Escalation from {inputs.client}",
+         "details": "{inputs.problem}"
+        }
+       }
+      ],
+      "outputs": {
+       "task": "{steps.task.reference}",
+       "team": "{steps.team.value}"
+      },
+      "verify": [],
+      "allowed_roles": []
+     },
+     "published_by": "system:seed",
+     "published_at": "2026-12-25T08:39:12.751195+00:00"
+    },
+    "draft": null
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/e02ab2b3-769c-4bd1-90c3-c52de212a93e/versions?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "version": 1,
+      "status": "published",
+      "origin": "person",
+      "created_by": "system:seed",
+      "created_at": "2026-12-25T08:39:12.723520+00:00",
+      "reviewed_by": "system:seed",
+      "reviewed_at": "2026-12-25T08:39:12.751195+00:00",
+      "note": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/e84c13af-0794-4417-9c16-71b2e96640df": {
+   "status": 200,
+   "data": {
+    "id": "e84c13af-0794-4417-9c16-71b2e96640df",
+    "name": "Hardware refund",
+    "purpose": "Pay a client back for a laptop, screen or accessory that they return.",
+    "status": "active",
+    "published_version": 1,
+    "draft_version": null,
+    "needs_review": null,
+    "tools": [
+     "open_task"
+    ],
+    "updated_at": "2026-12-25T08:39:12.133096+00:00",
+    "inputs": [
+     {
+      "name": "order",
+      "label": "Order number",
+      "type": "text",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "amount",
+      "label": "Amount in pounds",
+      "type": "number",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "delivered_on",
+      "label": "Delivery date",
+      "type": "date",
+      "required": true,
+      "choices": []
+     },
+     {
+      "name": "reason",
+      "label": "Why it comes back",
+      "type": "choice",
+      "required": true,
+      "choices": [
+       "damaged",
+       "wrong_item",
+       "changed_mind"
+      ]
+     }
+    ],
+    "published": {
+     "version": 1,
+     "definition": {
+      "inputs": [
+       {
+        "name": "order",
+        "label": "Order number",
+        "type": "text",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "amount",
+        "label": "Amount in pounds",
+        "type": "number",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "delivered_on",
+        "label": "Delivery date",
+        "type": "date",
+        "required": true,
+        "choices": []
+       },
+       {
+        "name": "reason",
+        "label": "Why it comes back",
+        "type": "choice",
+        "required": true,
+        "choices": [
+         "damaged",
+         "wrong_item",
+         "changed_mind"
+        ]
+       }
+      ],
+      "steps": [
+       {
+        "id": "in_time",
+        "title": "Returned within 30 days",
+        "when": [
+         {
+          "left": "inputs.reason",
+          "op": "ne",
+          "right": "damaged"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+          "quote": "A client can return an item within 30 days of the delivery date."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.delivered_on",
+          "op": "within_days",
+          "right": 30
+         }
+        ],
+        "otherwise": "Order {inputs.order} was delivered on {inputs.delivered_on}. A return is possible for 30 days."
+       },
+       {
+        "id": "damaged_in_time",
+        "title": "Damaged item returned within 90 days",
+        "when": [
+         {
+          "left": "inputs.reason",
+          "op": "eq",
+          "right": "damaged"
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+          "quote": "An item that arrived damaged can be returned within 90 days of the delivery date."
+         }
+        ],
+        "kind": "check",
+        "require": [
+         {
+          "left": "inputs.delivered_on",
+          "op": "within_days",
+          "right": 90
+         }
+        ],
+        "otherwise": "Order {inputs.order} was delivered on {inputs.delivered_on}. A damaged item can be returned for 90 days."
+       },
+       {
+        "id": "delivery_fee",
+        "title": "Pay back the delivery fee?",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+          "quote": "The delivery fee is paid back only when the item arrived damaged or was the wrong item."
+         }
+        ],
+        "kind": "decide",
+        "cases": [
+         {
+          "when": [
+           {
+            "left": "inputs.reason",
+            "op": "in",
+            "right": [
+             "damaged",
+             "wrong_item"
+            ]
+           }
+          ],
+          "value": "yes"
+         }
+        ],
+        "default": "no"
+       },
+       {
+        "id": "second_person",
+        "title": "A second person approves more than £200",
+        "when": [
+         {
+          "left": "inputs.amount",
+          "op": "gt",
+          "right": 200
+         }
+        ],
+        "sources": [
+         {
+          "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+          "quote": "A refund of more than £200 needs the approval of a second person."
+         }
+        ],
+        "kind": "approval",
+        "message": "Refund £{inputs.amount} for order {inputs.order} ({inputs.reason}, delivery fee: {steps.delivery_fee.value})?"
+       },
+       {
+        "id": "task",
+        "title": "Ask Finance to pay",
+        "when": [],
+        "sources": [
+         {
+          "document_id": "8e718fb9-2d94-4a77-b9c5-87137eb7ad7b",
+          "quote": "Open a task for the Finance team with the order number and the amount."
+         }
+        ],
+        "kind": "tool",
+        "tool": "open_task",
+        "input": {
+         "team": "Finance",
+         "title": "Refund £{inputs.amount} for order {inputs.order}",
+         "details": "Reason: {inputs.reason}. Delivery fee: {steps.delivery_fee.value}."
+        }
+       }
+      ],
+      "outputs": {
+       "task": "{steps.task.reference}",
+       "delivery_fee": "{steps.delivery_fee.value}"
+      },
+      "verify": [
+       {
+        "left": "steps.task.reference",
+        "op": "exists",
+        "right": null
+       }
+      ],
+      "allowed_roles": []
+     },
+     "published_by": "system:seed",
+     "published_at": "2026-12-25T08:39:12.133096+00:00"
+    },
+    "draft": null
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/e84c13af-0794-4417-9c16-71b2e96640df/versions?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "version": 1,
+      "status": "published",
+      "origin": "person",
+      "created_by": "system:seed",
+      "created_at": "2026-12-25T08:39:12.104743+00:00",
+      "reviewed_by": "system:seed",
+      "reviewed_at": "2026-12-25T08:39:12.133096+00:00",
+      "note": null
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/skills?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "9eeaa107-301c-4e38-90f9-1bb6f1c7cd96",
+      "name": "Engineering incident",
+      "purpose": "Start the response to a technical incident in one of the internal services.",
+      "status": "active",
+      "published_version": 1,
+      "draft_version": null,
+      "needs_review": null,
+      "tools": [
+       "check_service_health",
+       "grant_temporary_access",
+       "open_task"
+      ],
+      "updated_at": "2026-12-25T08:39:13.650539+00:00"
+     },
+     {
+      "id": "df5edcd2-a869-4bc6-92bb-3b776aac4b5c",
+      "name": "Employee onboarding",
+      "purpose": "Prepare laptop, start pack and access for a person who starts at the company.",
+      "status": "active",
+      "published_version": 1,
+      "draft_version": null,
+      "needs_review": null,
+      "tools": [
+       "grant_temporary_access",
+       "open_task"
+      ],
+      "updated_at": "2026-12-25T08:39:13.331158+00:00"
+     },
+     {
+      "id": "e02ab2b3-769c-4bd1-90c3-c52de212a93e",
+      "name": "Client escalation",
+      "purpose": "Escalate a client's open issue to the right team.",
+      "status": "active",
+      "published_version": 1,
+      "draft_version": null,
+      "needs_review": null,
+      "tools": [
+       "open_task"
+      ],
+      "updated_at": "2026-12-25T08:39:12.751195+00:00"
+     },
+     {
+      "id": "6334bb53-e3c1-4cd4-8a7e-e81d251cdc54",
+      "name": "Pricing exception",
+      "purpose": "Decide on a discount for a client's contract and tell Sales.",
+      "status": "active",
+      "published_version": 1,
+      "draft_version": null,
+      "needs_review": null,
+      "tools": [
+       "open_task"
+      ],
+      "updated_at": "2026-12-25T08:39:12.452179+00:00"
+     },
+     {
+      "id": "e84c13af-0794-4417-9c16-71b2e96640df",
+      "name": "Hardware refund",
+      "purpose": "Pay a client back for a laptop, screen or accessory that they return.",
+      "status": "active",
+      "published_version": 1,
+      "draft_version": null,
+      "needs_review": null,
+      "tools": [
+       "open_task"
+      ],
+      "updated_at": "2026-12-25T08:39:12.133096+00:00"
+     }
+    ],
+    "total": 5,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/tools?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "name": "check_service_health",
+      "version": "1",
+      "description": "Check the health of Arc's simulated internal services for the trusted tenant (controlled/simulated implementation).",
+      "risk_level": "low",
+      "required_permissions": [
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``check_service_health``: no parameters are accepted.",
+       "properties": {},
+       "title": "ServiceHealthInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "$defs": {
+        "ServiceHealthEntry": {
+         "description": "Simulated health of one Arc internal service.",
+         "properties": {
+          "name": {
+           "title": "Name",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "status"
+         ],
+         "title": "ServiceHealthEntry",
+         "type": "object"
+        }
+       },
+       "description": "Output of ``check_service_health``.\n\n``tenant_id`` is echoed from the trusted tenant context, never from\ncaller input.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "services": {
+         "items": {
+          "$ref": "#/$defs/ServiceHealthEntry"
+         },
+         "title": "Services",
+         "type": "array"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "services"
+       ],
+       "title": "ServiceHealthOutput",
+       "type": "object"
+      }
+     },
+     {
+      "name": "grant_temporary_access",
+      "version": "1",
+      "description": "Grant temporary elevated access for the trusted tenant. Classified HIGH risk and gated by human approval (V2-ADR-011).",
+      "risk_level": "high",
+      "required_permissions": [
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``grant_temporary_access``: justification is required.",
+       "properties": {
+        "justification": {
+         "title": "Justification",
+         "type": "string"
+        }
+       },
+       "required": [
+        "justification"
+       ],
+       "title": "GrantTemporaryAccessInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "description": "Output of ``grant_temporary_access``.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "justification": {
+         "title": "Justification",
+         "type": "string"
+        },
+        "granted": {
+         "title": "Granted",
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "justification",
+        "granted"
+       ],
+       "title": "GrantTemporaryAccessOutput",
+       "type": "object"
+      }
+     },
+     {
+      "name": "post_channel_message",
+      "version": "1",
+      "description": "Post a message to a Slack channel the tenant has configured as a connector. Leaves the tenant boundary, so it is classified HIGH risk and gated by human approval (ADR-013).",
+      "risk_level": "high",
+      "required_permissions": [
+       "connector:act",
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``post_channel_message``.\n\n``channel`` is a name, never a URL or an ID -- and it must match an\nACTIVE connector the tenant configured, which the external-action\nboundary checks. ``message`` is the exact text that will be posted.",
+       "properties": {
+        "channel": {
+         "maxLength": 80,
+         "minLength": 1,
+         "title": "Channel",
+         "type": "string"
+        },
+        "message": {
+         "maxLength": 3000,
+         "minLength": 1,
+         "title": "Message",
+         "type": "string"
+        }
+       },
+       "required": [
+        "channel",
+        "message"
+       ],
+       "title": "PostChannelMessageInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "description": "Output of ``post_channel_message``.\n\n``reference`` is the provider's own identifier for the message that\nwas created, so the audit trail points at the real artifact rather\nthan at Arc's claim that it posted one.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "provider": {
+         "title": "Provider",
+         "type": "string"
+        },
+        "channel": {
+         "title": "Channel",
+         "type": "string"
+        },
+        "reference": {
+         "title": "Reference",
+         "type": "string"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "provider",
+        "channel",
+        "reference"
+       ],
+       "title": "PostChannelMessageOutput",
+       "type": "object"
+      }
+     },
+     {
+      "name": "open_task",
+      "version": "1",
+      "description": "Open a task for a team. Simulated for the demo: it returns a reference only.",
+      "risk_level": "low",
+      "required_permissions": [
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "properties": {
+        "team": {
+         "maxLength": 80,
+         "minLength": 1,
+         "title": "Team",
+         "type": "string"
+        },
+        "title": {
+         "maxLength": 200,
+         "minLength": 1,
+         "title": "Title",
+         "type": "string"
+        },
+        "details": {
+         "default": "",
+         "maxLength": 3000,
+         "title": "Details",
+         "type": "string"
+        }
+       },
+       "required": [
+        "team",
+        "title"
+       ],
+       "title": "OpenTaskInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "team": {
+         "title": "Team",
+         "type": "string"
+        },
+        "reference": {
+         "title": "Reference",
+         "type": "string"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "team",
+        "reference"
+       ],
+       "title": "OpenTaskOutput",
+       "type": "object"
+      }
+     }
+    ],
+    "total": 4,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/users?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies-employee-2",
+      "email": "employee-2@acme-technologies.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "application_role": "employee",
+      "created_at": "2026-12-25T08:39:05.200117+00:00",
+      "updated_at": "2026-12-25T08:39:05.200117+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-employee-1",
+      "email": "employee-1@acme-technologies.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "application_role": "employee",
+      "created_at": "2026-12-25T08:39:05.193709+00:00",
+      "updated_at": "2026-12-25T08:39:05.193709+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-ops-user",
+      "email": "ops-user@acme-technologies.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "application_role": "operations_user",
+      "created_at": "2026-12-25T08:39:05.188478+00:00",
+      "updated_at": "2026-12-25T08:39:05.188478+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-company-admin",
+      "email": "company-admin@acme-technologies.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "application_role": "company_administrator",
+      "created_at": "2026-12-25T08:39:05.181596+00:00",
+      "updated_at": "2026-12-25T08:39:05.181596+00:00"
+     }
+    ],
+    "total": 4,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/webhooks/events?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/users/ref-acme-technologies-company-admin/tenants?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies",
+      "name": "Acme Technologies",
+      "status": "active",
+      "industry": "Technology",
+      "address": null,
+      "phone": null,
+      "website": "https://acme-tech.example.com",
+      "logo_url": null,
+      "created_at": "2026-12-25T08:39:05.164796+00:00",
+      "updated_at": "2026-12-25T08:39:05.164796+00:00"
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  }
+ },
+ "answers": {}
+}

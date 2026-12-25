@@ -18,9 +18,12 @@
     "browser": true,
     "es2024": true
   },
+  "globals": {
+    "__SITE_FACTS__": "readonly"
+  },
   "overrides": [
     {
-      "files": ["e2e/**/*.js", "playwright.config.js"],
+      "files": ["e2e/**/*.js", "playwright.config.js", "demo/**/*.{js,mjs}"],
       "env": {
         "node": true
       }

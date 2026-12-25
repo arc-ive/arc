@@ -1,0 +1,35 @@
+/* The choice of person. Colours and type are the front page's, from fonts.css. */
+.start { display: grid; grid-template-columns: 1fr 1fr; min-height: 100dvh; margin-bottom: -3.5rem; background: var(--site-paper); color: var(--site-ink); }
+.start-field { display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; padding: 1.5rem 4vw 7rem; background: var(--site-blue); color: var(--site-paper); }
+.start-brand { display: inline-flex; align-items: center; gap: 0.55rem; width: fit-content; font: 400 1.35rem/1 var(--site-display); }
+.start-brand:focus-visible { outline: 3px solid var(--site-ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--site-paper); }
+.start .mark { width: 1.6rem; height: 1.6rem; }
+.mark-check { fill: var(--site-check); }
+.mark-decide { fill: var(--site-decide); }
+.mark-approval { fill: var(--site-approval); }
+.mark-tool { fill: var(--site-tool); }
+.start h1 { font: 400 min(11vw, clamp(2.8rem, 5.6vw, 6.4rem))/1.03 var(--site-display); letter-spacing: -0.02em; }
+.start-field p { max-width: 30em; margin-top: 1.4rem; font-size: 1.12rem; line-height: 1.5; }
+.start-people { display: flex; flex-direction: column; }
+.start-people li { flex: 1; display: flex; border-bottom: 2px solid var(--site-ink); }
+.start-people li:last-child { border: 0; padding-bottom: 3.5rem; }
+.start-people button {
+  position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem;
+  padding: 1.6rem 6rem 1.6rem 3vw; text-align: left; line-height: 1.45; cursor: pointer;
+}
+/* The field sweeps in from the side it belongs to. */
+.start-people button::before { content: ''; position: absolute; inset: 0; background: var(--site-blue); clip-path: inset(0 100% 0 0); transition: clip-path 0.28s cubic-bezier(0.6, 0, 0.2, 1); }
+.start-people button:hover, .start-people button:focus-visible { color: var(--site-paper); }
+.start-people button:hover::before, .start-people button:focus-visible::before { clip-path: inset(0); }
+.start-people button:focus-visible { outline: 3px solid var(--site-paper); outline-offset: -8px; }
+.start-people span { position: relative; max-width: 34em; }
+.start-title { font: 400 clamp(1.4rem, 2.1vw, 2.3rem)/1.08 var(--site-display); letter-spacing: -0.015em; }
+.start-people svg { position: absolute; right: 3vw; top: 50%; width: 2rem; margin-top: -1rem; fill: none; stroke: currentColor; stroke-width: 2.6; transition: transform 0.2s; }
+.start-people button:hover svg { transform: translateX(6px); }
+
+@media (max-width: 899px) {
+  .start { grid-template-columns: minmax(0, 1fr); }
+  .start-field { padding: 1.25rem 1.25rem 1.6rem; gap: 1.8rem; }
+  .start-people button { padding: 1rem 4rem 1rem 1.25rem; }
+  .start-people svg { right: 1.25rem; }
+}

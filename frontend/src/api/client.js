@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { adapter } from 'demo-mode/adapter'
 
 export const SESSION_EXPIRED_EVENT = 'arc:session-expired'
 
@@ -26,6 +27,7 @@ const client = axios.create({
   timeout: 20000,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true, // Important: sends cookies with requests
+  ...(adapter && { adapter }),
 })
 
 // Add CSRF token header for state-changing requests

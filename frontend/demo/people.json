@@ -1,0 +1,26 @@
+[
+  {
+    "id": "admin",
+    "userId": "ref-acme-technologies-company-admin",
+    "title": "Company administrator",
+    "description": "Runs Acme Technologies in ARC: people, sources, skills and approvals."
+  },
+  {
+    "id": "operations",
+    "userId": "ref-acme-technologies-ops-user",
+    "title": "Operations user",
+    "description": "Runs skills and watches sources, webhooks and usage at Acme Technologies."
+  },
+  {
+    "id": "employee",
+    "userId": "ref-acme-technologies-employee-1",
+    "title": "Employee",
+    "description": "Asks questions and reads company knowledge at Acme Technologies."
+  },
+  {
+    "id": "platform",
+    "userId": "ref-platform-admin",
+    "title": "Platform administrator",
+    "description": "Runs ARC itself, with no access to what companies store in it."
+  }
+]

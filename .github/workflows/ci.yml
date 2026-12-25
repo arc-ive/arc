@@ -115,10 +115,30 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.19"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Order matters: the safety check also proves the normal build holds none of the demo.
+      - run: npm run build
+      - run: npm run build:demo
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:demo
+
   # The single required check. Skipped or cancelled needs must fail it, not skip it.
   ci:
     if: always()
-    needs: [lint, frontend, backend, e2e]
+    needs: [lint, frontend, backend, e2e, demo]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
