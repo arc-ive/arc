@@ -7,6 +7,7 @@ import { errorMessage } from '../../api/errors.js'
 import { useAuth } from '../../auth/useAuth.js'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { PERMISSIONS } from '../../auth/permissions.js'
+import { Section } from '../../components/layout/Section.jsx'
 import { Badge } from '../../components/ui/Badge.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { InlineError } from '../../components/ui/InlineError.jsx'
@@ -23,6 +24,31 @@ const STEP_STATUS = {
   waiting: ['warning', 'Waiting'],
   failed: ['danger', 'Failed'],
   pending: ['neutral', 'Not reached'],
+}
+
+// As it was used: an id like order_1042 or a number is not rewritten for reading.
+function showValue(value) {
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+function Values({ title, values }) {
+  const entries = Object.entries(values ?? {})
+  if (!entries.length) return null
+  return (
+    <Section title={title}>
+      <dl className="border-t border-line">
+        {entries.map(([name, value]) => (
+          <div key={name} className="flex flex-wrap gap-x-4 border-b border-line py-2 text-[14px]">
+            <dt className="text-fg-muted">{humanize(name)}</dt>
+            <dd className="min-w-0 break-words text-fg">
+              {showValue(value)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  )
 }
 
 /** One run: how it ended, what each step did, and how to continue after an approval. */
@@ -50,7 +76,6 @@ export function RunView({ run }) {
   })
 
   const reason = run.reason || runFailureReason(run.error_kind)
-  const outputs = Object.entries(run.outputs ?? {})
 
   return (
     <div className="flex flex-col gap-5">
@@ -92,18 +117,8 @@ export function RunView({ run }) {
         </div>
       )}
 
-      {outputs.length > 0 && (
-        <dl className="border-t border-line">
-          {outputs.map(([name, value]) => (
-            <div key={name} className="flex flex-wrap gap-x-4 border-b border-line py-2 text-[14px]">
-              <dt className="text-fg-muted">{humanize(name)}</dt>
-              <dd className="min-w-0 break-words text-fg">
-                {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <Values title="Values used" values={run.inputs} />
+      <Values title="Result" values={run.outputs} />
 
       <ol className="border-t border-line">
         {run.steps.map((step, i) => {

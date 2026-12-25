@@ -165,6 +165,14 @@ describe('reviewing a draft', () => {
 })
 
 describe('a run', () => {
+  it('shows the values it used, exactly as they were', async () => {
+    serve({ run: { ...RUN, inputs: { order_id: 'order_1042', damaged: false } } })
+    renderAt('runs/r1')
+    expect(await screen.findByText('Values used')).toBeInTheDocument()
+    expect(screen.getByText('order_1042')).toBeInTheDocument()
+    expect(screen.getByText('no')).toBeInTheDocument()
+  })
+
   it('shows a refusal as an answer, not as an error', async () => {
     serve({ run: { ...RUN, status: 'refused', reason: 'Too large.' } })
     renderAt('runs/r1')
