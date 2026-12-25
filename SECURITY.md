@@ -28,6 +28,7 @@ exposed, and findings that need an attacker who already controls the server or t
 ## Design notes
 
 - The server derives the tenant from the membership table, never from what a caller or a model says.
+- Every query filters by tenant, and Postgres row-level security refuses other tenants' rows if a query forgets.
 - Permissions deny by default. Model output is never permission.
 - A risky action needs a second person's approval, bound to the exact arguments and usable once.
 - Connector credentials are encrypted with AES-256-GCM and never returned by the API.
@@ -35,8 +36,7 @@ exposed, and findings that need an attacker who already controls the server or t
 - Company content is masked for personal data before it is stored, embedded or used as context for a model.
 - Outside development, ARC refuses to start on fake providers or the example JWT secret.
 
-**Known limits:** isolation is enforced by the application and not yet by Postgres row-level security, and a person's own
-question reaches the model provider unmasked. Both are planned work.
+**Known limits:** a person's own question reaches the model provider unmasked. Masking it is planned work.
 
 Secret scanning with push protection, Dependabot, and a scheduled dependency and image scan watch the repository. The rules
 for changing security-relevant code are in [`CONTRIBUTING.md`](CONTRIBUTING.md#rules-that-keep-tenants-safe).

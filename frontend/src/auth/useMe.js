@@ -24,8 +24,8 @@ export const APPLICATION_ROLES = {
 /**
  * Resolve the authorized profile from the server-side session.
  *
- * `GET /auth/me` returns the application role, the backend's own permission
- * matrix for that role, and the user's tenant memberships. This is the only
+ * `GET /auth/me` returns the user's tenant memberships, each with its
+ * application role and permissions, plus the platform role if they hold it. This is the only
  * source of authorization information in the client — there is no synthetic
  * or fallback profile, so an unresolved query reports no permissions and
  * every capability check fails closed.

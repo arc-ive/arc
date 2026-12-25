@@ -32,6 +32,14 @@ from arc.domain.models import (
     SkillStatus,
     UserRole,
 )
+from arc.security.models import ApplicationRole
+
+#: The roles a company route may assign. Platform administrator is not one of them.
+CompanyRole = Literal[
+    ApplicationRole.COMPANY_ADMINISTRATOR,
+    ApplicationRole.OPERATIONS_USER,
+    ApplicationRole.EMPLOYEE,
+]
 
 
 def _reject_explicit_nulls(model: BaseModel, fields: tuple[str, ...]) -> None:
@@ -123,6 +131,13 @@ class MembershipCreateRequest(BaseModel):
 
     user_id: str = Field(min_length=1)
     role: UserRole = UserRole.MEMBER
+    application_role: CompanyRole = ApplicationRole.EMPLOYEE
+
+
+class MembershipRoleRequest(BaseModel):
+    """Body of ``PUT /tenants/{tenant_id}/memberships/{user_id}``."""
+
+    application_role: CompanyRole
 
 
 class DevMembershipCreateRequest(BaseModel):
@@ -346,6 +361,7 @@ __all__ = [
     "TenantUpdateRequest",
     "UserCreateRequest",
     "MembershipCreateRequest",
+    "MembershipRoleRequest",
     "DevMembershipCreateRequest",
     "SkillCreateRequest",
     "SkillUpdateRequest",

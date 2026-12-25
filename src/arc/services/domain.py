@@ -6,6 +6,7 @@ from arc.db.connection import NotFoundError
 from arc.db.scope import platform_scope
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.repositories import MembershipRepository, TenantRepository, UserRepository
+from arc.security.models import ApplicationRole
 
 
 class TenantService:
@@ -119,6 +120,7 @@ class UserService:
         tenant_id: str,
         role: UserRole = UserRole.MEMBER,
         membership_id: str = None,
+        application_role: ApplicationRole = ApplicationRole.EMPLOYEE,
     ) -> Membership:
         """Associate a user with a tenant."""
         with platform_scope():  # not a member yet, so invisible to the tenant
@@ -137,7 +139,13 @@ class UserService:
         if not membership_id:
             membership_id = str(uuid.uuid4())
 
-        membership = Membership(id=membership_id, user_id=user_id, tenant_id=tenant_id, role=role)
+        membership = Membership(
+            id=membership_id,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            role=role,
+            application_role=application_role,
+        )
         return await self.membership_repo.create(membership)
 
     async def get_users_for_tenant(self, tenant_id: str) -> List[User]:
@@ -208,10 +216,20 @@ class MembershipService:
         """
         return await self.membership_repo.get_memberships_with_tenant_for_users(user_ids)
 
+    async def set_application_role(
+        self, user_id: str, tenant_id: str, role: ApplicationRole
+    ) -> str:
+        """Returns ``"changed"``, ``"not_found"`` or ``"last_admin"``."""
+        return await self.membership_repo.set_application_role(user_id, tenant_id, role)
+
+    async def application_roles(self, tenant_id: str, user_ids: list) -> dict:
+        """Map user ids to their application role in one tenant."""
+        return await self.membership_repo.get_application_roles(tenant_id, user_ids)
+
     async def remove_preserving_last_owner(self, user_id: str, tenant_id: str) -> str:
         """Remove a membership, never leaving the tenant without an owner.
 
-        Returns ``"removed"``, ``"not_found"`` or ``"last_owner"``.
+        Returns ``"removed"``, ``"not_found"``, ``"last_owner"`` or ``"last_admin"``.
 
         Deliberately ONE call rather than a separate check and delete.
         The earlier shape -- is_last_owner() followed by
@@ -327,7 +345,7 @@ class TenantContextService:
         if tenant.status != TENANT_STATUS_ACTIVE:
             raise TenantSuspendedError(f"Tenant {tenant_id} is not active and cannot be accessed")
 
-        await self.user_repo.get_by_id(user_id)
+        user = await self.user_repo.get_by_id(user_id)
 
         membership = await self.membership_repo.get_by_user_and_tenant(user_id, tenant_id)
 
@@ -336,6 +354,11 @@ class TenantContextService:
             tenant_name=tenant.name,
             user_id=membership.user_id,
             role=membership.role,
+            application_role=(
+                ApplicationRole.PLATFORM_ADMINISTRATOR
+                if user.is_platform_admin
+                else membership.application_role
+            ),
         )
 
     async def validate_context(self, context: TenantContext) -> bool:

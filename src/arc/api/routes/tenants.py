@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -15,6 +16,7 @@ from arc.api.pagination import PaginationParams, paginate
 from arc.api.schemas import (
     AUTHENTICATED_ERROR_RESPONSES,
     MembershipCreateRequest,
+    MembershipRoleRequest,
     TenantCreateRequest,
     TenantStatusRequest,
     TenantUpdateRequest,
@@ -45,7 +47,7 @@ from arc.security.dependencies import (
     require_permission,
     require_tenant_permission,
 )
-from arc.security.models import AuthenticatedPrincipal
+from arc.security.models import ApplicationRole, AuthenticatedPrincipal
 from arc.services.domain import (
     MembershipService,
     TenantService,
@@ -53,6 +55,7 @@ from arc.services.domain import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/auth/me", responses=AUTHENTICATED_ERROR_RESPONSES)
@@ -65,16 +68,14 @@ async def get_authenticated_profile(
 
     Self-scoped: identity comes exclusively from the validated session or
     JWT ``sub``; no client-supplied user ID or tenant context is accepted.
-    The application role is resolved server-side from the explicit X-11
-    role assignments, and the role's permission matrix is returned so the
-    frontend can render capability-aware UI.
+    The top-level role is set for platform administrators only; everyone
+    else's role is per company, on each membership, with its permissions.
 
     The returned permissions are INFORMATIONAL (UX hints) only. The backend
     re-checks authentication, tenant membership, and permissions on every
     protected request and remains the authorization authority.
     """
     role = authorization_service.role_for(principal.user_id)
-    permissions = sorted(permission.value for permission in ROLE_PERMISSIONS.get(role, frozenset()))
 
     # Fetch the full user profile for email/display_name/avatar_url.
     # Falls back gracefully if user is not in the database (JWT-only flow).
@@ -86,17 +87,25 @@ async def get_authenticated_profile(
         except NotFoundError:
             pass
 
+    def permissions_of(of: Optional[ApplicationRole]) -> list[str]:
+        return sorted(permission.value for permission in ROLE_PERMISSIONS.get(of, frozenset()))
+
+    def in_company(stored: ApplicationRole) -> ApplicationRole:
+        return role if role is ApplicationRole.PLATFORM_ADMINISTRATOR else stored
+
     return {
         "user_id": principal.user_id,
         "email": user.email if user else None,
         "display_name": user.display_name if user else None,
         "avatar_url": user.avatar_url if user else None,
         "role": role.value if role else None,
-        "permissions": permissions,
+        "permissions": permissions_of(role),
         "memberships": [
             {
                 "tenant_id": membership.tenant_id,
                 "role": membership.role.value,
+                "application_role": in_company(membership.application_role).value,
+                "permissions": permissions_of(in_company(membership.application_role)),
                 "created_at": membership.created_at.isoformat(),
                 "updated_at": membership.updated_at.isoformat(),
             }
@@ -222,10 +231,8 @@ async def set_tenant_status(
 
     Protected by ``tenant:suspend``, held by PLATFORM_ADMINISTRATOR
     alone. Deliberately NOT ``tenant:update``: a company administrator
-    holds that for editing their own company profile, and it is checked
-    globally, so reusing it would have let any company administrator
-    suspend any tenant. A customer can neither suspend nor un-suspend
-    themselves, nor anyone else.
+    holds that for editing their own company profile. A customer can
+    neither suspend nor un-suspend themselves, nor anyone else.
 
     Separate from ``PUT /tenants/{tenant_id}`` on purpose: a tenant must
     never be suspended as a side effect of editing a company profile.
@@ -397,6 +404,9 @@ async def get_users_for_tenant(
     users, total = await user_service.get_users_for_tenant_paginated(
         tenant_id, params.limit, params.offset
     )
+    roles = await app_context.membership_service.application_roles(
+        context.tenant_id, [user.id for user in users]
+    )
     return paginate(
         [
             {
@@ -404,6 +414,7 @@ async def get_users_for_tenant(
                 "email": user.email,
                 "username": user.username,
                 "status": user.status,
+                "application_role": roles.get(user.id),
                 "created_at": user.created_at.isoformat(),
                 "updated_at": user.updated_at.isoformat(),
             }
@@ -419,6 +430,7 @@ async def create_membership(
     tenant_id: str,
     membership_data: MembershipCreateRequest,
     effective_tenant_id: str = Depends(require_membership_administration()),
+    principal: AuthenticatedPrincipal = Depends(get_authenticated_principal),
     user_service: UserService = Depends(lambda: app_context.user_service),
 ) -> Dict[str, Any]:
     """Add a user to a tenant.
@@ -446,18 +458,72 @@ async def create_membership(
             user_id=membership_data.user_id,
             tenant_id=effective_tenant_id,
             role=membership_data.role,
+            application_role=membership_data.application_role,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
+    _audit_role(principal, effective_tenant_id, membership.user_id, membership.application_role)
     return {
         "id": membership.id,
         "user_id": membership.user_id,
         "tenant_id": membership.tenant_id,
         "role": membership.role.value,
+        "application_role": membership.application_role.value,
         "created_at": membership.created_at.isoformat(),
         "updated_at": membership.updated_at.isoformat(),
     }
+
+
+def _audit_role(
+    principal: AuthenticatedPrincipal, tenant_id: str, user_id: str, role: ApplicationRole
+) -> None:
+    logger.info(
+        "membership_role_set tenant_id=%s user_id=%s actor_id=%s application_role=%s",
+        tenant_id,
+        user_id,
+        principal.user_id,
+        role.value,
+    )
+
+
+_LAST_ADMIN = (
+    "This is the company's only company administrator. Make someone else a "
+    "company administrator first."
+)
+
+
+@router.put("/tenants/{tenant_id}/memberships/{user_id}", responses=AUTHENTICATED_ERROR_RESPONSES)
+async def set_membership_role(
+    tenant_id: str,
+    user_id: str,
+    body: MembershipRoleRequest,
+    effective_tenant_id: str = Depends(require_membership_administration()),
+    principal: AuthenticatedPrincipal = Depends(get_authenticated_principal),
+    membership_service: MembershipService = Depends(lambda: app_context.membership_service),
+) -> Dict[str, Any]:
+    """Change a member's application role in one tenant (ADR-009 authorities).
+
+    Nobody changes their own role, and a company keeps its last company
+    administrator. Takes effect on the member's next request.
+    """
+    if user_id == principal.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="You cannot change your own role."
+        )
+
+    role = ApplicationRole(body.application_role)
+    outcome = await membership_service.set_application_role(user_id, effective_tenant_id, role)
+    if outcome == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No membership found for user {user_id} in tenant {tenant_id}",
+        )
+    if outcome == "last_admin":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LAST_ADMIN)
+
+    _audit_role(principal, effective_tenant_id, user_id, role)
+    return {"user_id": user_id, "tenant_id": effective_tenant_id, "application_role": role.value}
 
 
 @router.delete(
@@ -515,6 +581,9 @@ async def delete_membership(
                 "owner before removing them."
             ),
         )
+
+    if outcome == "last_admin":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_LAST_ADMIN)
 
     return {"detail": "Membership removed"}
 

@@ -63,7 +63,6 @@ services:
       APP_ENV: development
       DATABASE_URL: postgresql://arc:arc-test-password@postgres-test:5432/arc_test
       JWT_SECRET: arc-test-jwt-secret-change-me-please-32chars
-      APPLICATION_ROLE_ASSIGNMENTS: "{}"
     depends_on:
       postgres-test:
         condition: service_healthy

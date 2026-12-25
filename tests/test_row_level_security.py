@@ -180,7 +180,7 @@ async def test_tables_without_a_tenant_id(db, restricted, tenants):
             "rls"
         ]
         async with restricted._connection_pool.acquire() as conn:
-            assert await conn.execute("UPDATE users SET status = 'x'") == "UPDATE 0"
+            assert await conn.execute("UPDATE users SET is_platform_admin = true") == "UPDATE 0"
             assert await conn.execute("UPDATE platform_capabilities SET enabled = true") == (
                 "UPDATE 0"
             )

@@ -9,6 +9,15 @@ ARC moves from a team project to a single maintainer.
 - ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
   companies are created only in development.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
+- Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
+  database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
+  `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
+
+### Changed: roles
+
+- Roles are stored per company and changed on the People screen. `APPLICATION_ROLE_ASSIGNMENTS` is gone: set
+  `PLATFORM_ADMIN_EMAIL` for the first platform administrator. After upgrading, every existing member other than the demo
+  people is an employee until someone sets their role.
 
 ### Fixed
 
