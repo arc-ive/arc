@@ -297,6 +297,35 @@ async def test_an_upload_runs_as_a_job_and_the_file_is_deleted(
     assert client.get(f"/tenants/{tenant.id}/jobs", headers=other_headers).status_code == 403
 
 
+async def test_one_company_cannot_queue_files_without_end(
+    client, clean_jobs, seeded, make_token, authorization_override, monkeypatch
+):
+    monkeypatch.setattr("arc.api.routes.knowledge.MAX_WAITING_UPLOADS", 1)
+    tenant, user, _ = seeded
+    authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
+    headers = {"Authorization": f"Bearer {make_token(user.id)}"}
+
+    assert _upload(client, tenant.id, headers, b"First file.").status_code == 202
+    assert _upload(client, tenant.id, headers, b"Second file.").status_code == 429
+
+
+async def test_prune_forgets_only_jobs_that_ended_long_ago(db, clean_jobs, tenants):
+    clock = _Clock()
+    service = _service(db, clock, handler=lambda job: asyncio.sleep(0))
+    ended = await service.enqueue("test", tenant_id=tenants[0])
+    await service.execute(await service.claim())
+    clock.advance(100)
+    recent = await service.enqueue("test", tenant_id=tenants[0])
+    await service.execute(await service.claim())
+    waiting = await service.enqueue("test", tenant_id=tenants[0])
+
+    await service.repository.prune(clock() - timedelta(seconds=50))
+
+    assert await _status(service, ended) is None
+    assert (await _status(service, recent)).status == "succeeded"
+    assert (await _status(service, waiting)).status == "queued"
+
+
 async def test_without_the_company_wide_read_a_person_sees_only_their_own_jobs(
     client, db, clean_jobs, seeded, make_token, authorization_override
 ):
@@ -409,5 +438,6 @@ def test_the_app_schedules_the_sweeps_once_and_they_run(clean_jobs, client):
     done = {"status": "queued", "error_kind": None, "later": True}
     assert rows == [
         {"kind": "approvals.expire", **done},
+        {"kind": "jobs.prune", **done},
         {"kind": "webhooks.retry", **done},
     ]

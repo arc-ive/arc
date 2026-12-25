@@ -52,7 +52,7 @@ from arc.services.document_extraction import (
 )
 from arc.services.embeddings import EmbeddingError
 from arc.services.intelligence import UnifiedIntelligenceService
-from arc.services.job_handlers import UPLOAD_JOB
+from arc.services.job_handlers import MAX_WAITING_UPLOADS, UPLOAD_JOB
 from arc.services.jobs import JobService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import LlmError
@@ -364,6 +364,12 @@ async def upload_knowledge_document(
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc))
     except ExtractionError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    if await jobs.repository.waiting_uploads(context.tenant_id) >= MAX_WAITING_UPLOADS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many uploads are waiting. Try again when some have finished.",
+        )
 
     job = await jobs.enqueue(
         UPLOAD_JOB,

@@ -2,6 +2,7 @@
 
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 
 from arc.db.connection import ArcDatabase
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
@@ -45,6 +46,7 @@ from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.job_handlers import (
     APPROVAL_SWEEP_JOB,
     CONNECTOR_SYNC_JOB,
+    PRUNE_JOB,
     UPLOAD_JOB,
     WEBHOOK_SWEEP_JOB,
     connector_sync_handler,
@@ -69,6 +71,8 @@ logger = logging.getLogger(__name__)
 
 APPROVAL_SWEEP_SECONDS = 300
 WEBHOOK_SWEEP_SECONDS = 30
+PRUNE_SECONDS = 24 * 3600
+KEEP_ENDED_JOBS = timedelta(days=30)
 
 # Published in .env.example, so anyone can sign tokens with it.
 _EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
@@ -452,7 +456,11 @@ class Application:
         async def retry_webhooks(job):
             await sweep_webhooks(self.services["webhook_pipeline_service"])
 
+        async def prune_jobs(job):
+            await jobs.repository.prune(datetime.now(timezone.utc) - KEEP_ENDED_JOBS)
+
         for kind, handler, seconds in (
+            (PRUNE_JOB, prune_jobs, PRUNE_SECONDS),
             (APPROVAL_SWEEP_JOB, expire_approvals, APPROVAL_SWEEP_SECONDS),
             (WEBHOOK_SWEEP_JOB, retry_webhooks, WEBHOOK_SWEEP_SECONDS),
         ):

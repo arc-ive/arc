@@ -24,6 +24,10 @@ CONNECTOR_SYNC_JOB = "connector.sync"
 UPLOAD_JOB = "knowledge.upload"
 APPROVAL_SWEEP_JOB = "approvals.expire"
 WEBHOOK_SWEEP_JOB = "webhooks.retry"
+PRUNE_JOB = "jobs.prune"
+
+# Queued files live in the database, so one company cannot queue without end.
+MAX_WAITING_UPLOADS = 25
 
 # Another attempt cannot fix these; everything else is retried.
 _PERMANENT_SYNC_ERRORS = {

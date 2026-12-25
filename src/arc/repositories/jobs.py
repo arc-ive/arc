@@ -226,6 +226,20 @@ class PostgreSQLJobRepository:
                 now,
             )
 
+    async def waiting_uploads(self, tenant_id: str) -> int:
+        async with self.db._connection_pool.acquire() as conn:
+            return await conn.fetchval(
+                "SELECT COUNT(*) FROM job_uploads WHERE tenant_id = $1", tenant_id
+            )
+
+    async def prune(self, before: datetime) -> None:
+        """Forget jobs that ended before ``before``."""
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "DELETE FROM jobs WHERE status IN ('succeeded', 'failed') AND updated_at < $1",
+                before,
+            )
+
     async def get_upload(self, tenant_id: str, job_id: str) -> Optional[JobUpload]:
         async with self.db._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
