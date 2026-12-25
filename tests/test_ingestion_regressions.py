@@ -310,7 +310,7 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
     fresh = ArcDatabase(db.database_url)
     try:
         await fresh.connect()
-        query = [1.0] + [0.0] * 1535
+        query = [1.0] + [0.0] * 1023
         matches = await PostgreSQLKnowledgeChunkRepository(fresh).search(tenant.id, query, 3)
         assert len(matches) == 3
     finally:
