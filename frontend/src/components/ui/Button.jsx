@@ -4,7 +4,7 @@ import { Spinner } from './Spinner.jsx'
 
 const variants = {
   primary:
-    'bg-action text-on-action hover:bg-white active:bg-action/90 border border-transparent',
+    'bg-action text-on-action hover:bg-action/90 active:bg-action/80 border border-transparent',
   secondary:
     'bg-transparent text-fg border border-line hover:bg-surface-overlay hover:border-line-strong',
   ghost: 'bg-transparent text-fg-muted hover:text-fg hover:bg-surface-overlay',

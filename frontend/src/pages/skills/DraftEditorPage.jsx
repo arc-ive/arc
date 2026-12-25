@@ -137,10 +137,10 @@ function Editor({ skillId, initial, tools, back }) {
                   Step {i + 1} <Badge size="sm">{STEP_KINDS[step.kind]}</Badge>
                 </span>
                 <span className="flex gap-1">
-                  <IconButton id={`${step.id}-up`} label={`Move step ${i + 1} up`} size="sm" disabled={i === 0} onClick={() => move(i, -1)}>
+                  <IconButton id={`${step.id}-up`} label={`Move step ${i + 1} up`} size="sm" className="disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)}>
                     <ArrowUp className="size-4" />
                   </IconButton>
-                  <IconButton id={`${step.id}-down`} label={`Move step ${i + 1} down`} size="sm" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
+                  <IconButton id={`${step.id}-down`} label={`Move step ${i + 1} down`} size="sm" className="disabled:opacity-30" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown className="size-4" />
                   </IconButton>
                   <IconButton label={`Remove step ${i + 1}`} size="sm" onClick={() => setSteps(steps.filter((_, n) => n !== i))}>

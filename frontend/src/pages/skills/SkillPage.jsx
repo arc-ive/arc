@@ -194,8 +194,9 @@ export function SkillPage() {
         title={draft?.name || skill.name}
         description={draft?.purpose || skill.purpose}
         meta={<SkillBadges skill={skill} />}
-        actions={
-          <>
+      >
+          {/* Below the title, not beside it: five buttons would squeeze it on a phone. */}
+          <div className="flex flex-wrap gap-2">
             {can(PERMISSIONS.SKILL_UPDATE) && (
               <Button variant="secondary" size="sm" onClick={() => navigate('edit')}>
                 {draft ? 'Edit draft' : 'Edit as a new draft'}
@@ -227,9 +228,8 @@ export function SkillPage() {
                 Delete
               </Button>
             )}
-          </>
-        }
-      />
+          </div>
+      </PageHeader>
       {status.isError && <InlineError>{errorMessage(status.error)}</InlineError>}
 
       {skill.needs_review && (
