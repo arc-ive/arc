@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ALLOWED = new Set(['.html', '.js', '.css', '.svg', '.woff2'])
+const ALLOWED = new Set(['.html', '.js', '.css', '.svg', '.png', '.woff2'])
 const MAX_BYTES = 5 * 1024 * 1024
 
 const FORBIDDEN = {
@@ -21,7 +21,7 @@ const FORBIDDEN = {
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const EXAMPLE_EMAIL = /@([\w-]+\.)*(example\.(com|org|net)|example)$/
 // Strings only the demo has.
-const DEMO_MARKERS = ['arc.demo.person', 'arc:demo-refused', 'Choose who to be']
+const DEMO_MARKERS = ['arc.demo.person', 'arc:demo-refused', 'Choose who to be', 'Your company already wrote', 'site-check']
 
 export function problemsIn(name, text) {
   const found = Object.entries(FORBIDDEN)
@@ -45,7 +45,7 @@ export function checkSite(dir) {
     const name = relative(dir, file).replaceAll('\\', '/')
     bytes += statSync(file).size
     if (name !== '_headers' && !ALLOWED.has(extname(file))) problems.push(`${name}: unexpected file type`)
-    if (extname(file) !== '.woff2') problems.push(...problemsIn(name, readFileSync(file, 'utf8')))
+    if (!['.woff2', '.png'].includes(extname(file))) problems.push(...problemsIn(name, readFileSync(file, 'utf8')))
   }
   if (bytes > MAX_BYTES) problems.push(`site is ${bytes} bytes, over ${MAX_BYTES}`)
   return { problems, bytes }

@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo && node demo/check.mjs",
     "record:demo": "node demo/record.mjs",
+    "social:demo": "node demo/social.mjs",
     "test:demo": "playwright test -c demo/playwright.config.js",
     "lint": "oxlint",
     "preview": "vite preview",

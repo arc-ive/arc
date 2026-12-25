@@ -4,9 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
-import { personalNav, platformNav, tenantRoutesForCapabilities } from '../src/components/shell/navigation.js'
 import { requestKey } from '../src/demo/requestKey.js'
-import { crawl } from './crawl.mjs'
+import { crawl, seedsFor, walkDemo } from './crawl.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
@@ -78,50 +77,24 @@ async function record(browser, base, person, model) {
     )
   })
 
-  const can = (permission) => (me.memberships[0]?.permissions ?? []).includes(permission)
-  const seeds = [
-    '/app',
-    ...personalNav.map((item) => item.to),
-    ...(me.role ? platformNav.map((item) => item.to) : []),
-    ...(tenantId ? tenantRoutesForCapabilities(can).map((item) => `/app/t/${tenantId}/${item.to}`) : []),
-  ]
-  const pages = await crawl(await context.newPage(), base, seeds)
+  const pages = await crawl(await context.newPage(), base, seedsFor(me))
   await Promise.all(reads)
   await context.close()
   console.log(`${person.id}: ${pages.size} pages, ${Object.keys(responses).length} responses`)
   return { responses: Object.fromEntries(Object.entries(responses).sort()), answers }
 }
 
-/** Walks the built demo and lists every page or control that ends without a recording. */
 async function verify(browser) {
   const { serve } = await import('./serve.mjs')
   const server = await serve(4181)
-  const problems = new Set()
+  const found = []
   for (const person of people) {
-    const context = await browser.newContext(quiet)
-    await context.addInitScript((id) => sessionStorage.setItem('arc.demo.person', id), person.id)
-    const page = await context.newPage()
-    page.on('console', (message) => {
-      const text = message.text()
-      if (text.startsWith('demo: not recorded') || message.type() === 'error') {
-        problems.add(`${person.id} at ${new URL(page.url()).pathname}: ${text}`)
-      }
-    })
-    const recording = read(`./data/person-${person.id}.json`)
-    const me = recording.responses['/auth/me'].data
-    const tenantId = me.memberships[0]?.tenant_id
-    const can = (permission) => (me.memberships[0]?.permissions ?? []).includes(permission)
-    const pages = await crawl(page, 'http://127.0.0.1:4181', [
-      '/app',
-      ...personalNav.map((item) => item.to),
-      ...(me.role ? platformNav.map((item) => item.to) : []),
-      ...(tenantId ? tenantRoutesForCapabilities(can).map((item) => `/app/t/${tenantId}/${item.to}`) : []),
-    ])
-    console.log(`Checked ${person.id}: ${pages.size} pages`)
-    await context.close()
+    const { pages, problems } = await walkDemo(browser, 'http://127.0.0.1:4181', person)
+    console.log(`Checked ${person.id}: ${pages} pages`)
+    found.push(...problems)
   }
   server.close()
-  return [...problems]
+  return found
 }
 
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true })

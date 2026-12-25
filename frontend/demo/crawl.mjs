@@ -1,7 +1,24 @@
 // Opens every page a person can reach: the app's own navigation first, then every
 // link and every control found on each page. Used to record, and to check the result.
+import { readFileSync } from 'node:fs'
+import { personalNav, platformNav, tenantRoutesForCapabilities } from '../src/components/shell/navigation.js'
+
 const MAX_PAGES = 150
 const MAX_CONTROLS = 40
+
+/** The app's own navigation for a signed-in person, from the answer of /auth/me. */
+export function seedsFor(me) {
+  const membership = me.memberships[0]
+  const can = (permission) => (membership?.permissions ?? []).includes(permission)
+  return [
+    '/app',
+    ...personalNav.map((item) => item.to),
+    ...(me.role ? platformNav.map((item) => item.to) : []),
+    ...(membership
+      ? tenantRoutesForCapabilities(can).map((item) => `/app/t/${membership.tenant_id}/${item.to}`)
+      : []),
+  ]
+}
 
 export function tracker(page) {
   let pending = 0
@@ -17,7 +34,7 @@ export function tracker(page) {
   }
 }
 
-export async function crawl(page, base, seeds) {
+export async function crawl(page, base, seeds, onPage = () => {}) {
   const settle = tracker(page)
   const queue = [...seeds]
   const seen = new Set()
@@ -38,6 +55,7 @@ export async function crawl(page, base, seeds) {
     await open(path)
     const here = pathOf()
     seen.add(here)
+    await onPage(here)
     await collect()
 
     const controls = page.locator('main button:visible:enabled')
@@ -64,4 +82,25 @@ export async function crawl(page, base, seeds) {
     }
   }
   return seen
+}
+
+/** Walks the built demo as one person. Lists every page or control that breaks or was not recorded. */
+export async function walkDemo(browser, base, person) {
+  const recording = JSON.parse(readFileSync(new URL(`./data/person-${person.id}.json`, import.meta.url), 'utf8'))
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } })
+  await context.addInitScript((id) => sessionStorage.setItem('arc.demo.person', id), person.id)
+  const page = await context.newPage()
+  const problems = new Set()
+  const report = (what) => problems.add(`${person.id} at ${new URL(page.url()).pathname}: ${what}`)
+  page.on('pageerror', (error) => report(error.message))
+  page.on('console', (message) => {
+    const text = message.text()
+    if (text.startsWith('demo: not recorded') || message.type() === 'error') report(text)
+  })
+  const pages = await crawl(page, base, seedsFor(recording.responses['/auth/me'].data), async () => {
+    const shown = await page.locator('main').allInnerTexts()
+    if (!shown.join('').trim()) report('the page is blank')
+  })
+  await context.close()
+  return { pages: pages.size, problems: [...problems] }
 }

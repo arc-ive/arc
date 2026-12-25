@@ -1,17 +1,25 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { walkDemo } from './crawl.mjs'
 
+const people = JSON.parse(readFileSync(new URL('./people.json', import.meta.url), 'utf8'))
 const meta = JSON.parse(readFileSync(new URL('./data/meta.json', import.meta.url), 'utf8'))
 
+/** Collects what must stay empty: errors, and requests to anywhere else. */
+function watch(page, baseURL) {
+  const wrong = []
+  page.on('console', (message) => message.type() === 'error' && wrong.push(message.text()))
+  page.on('pageerror', (error) => wrong.push(error.message))
+  page.on('request', (request) => request.url().startsWith(baseURL) || wrong.push(request.url()))
+  return wrong
+}
+
 test('a visitor can choose a person, look around and change nothing', async ({ page, baseURL }) => {
-  const errors = []
-  const outside = []
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('request', (request) => request.url().startsWith(baseURL) || outside.push(request.url()))
+  const wrong = watch(page, baseURL)
 
   const response = await page.goto('/')
   expect(response.headers()['content-security-policy']).toContain("default-src 'self'")
+  await page.getByRole('link', { name: 'See the demo' }).first().click()
   await expect(page.getByRole('heading', { name: 'Choose who to be' })).toBeVisible()
   await expect(page.getByText('Sample data · recorded · read-only')).toBeVisible()
 
@@ -48,6 +56,72 @@ test('a visitor can choose a person, look around and change nothing', async ({ p
     await expect(page.getByRole('textbox', { name: 'Ask Arc' })).toHaveCount(0)
   }
 
-  expect(errors).toEqual([])
-  expect(outside).toEqual([])
+  expect(wrong).toEqual([])
 })
+
+test.describe('the front page', () => {
+  const act = (page) => page.locator('.stage').getAttribute('data-act')
+  const story = (page) => page.getByRole('region', { name: 'From a policy to a procedure' })
+
+  test('plays the story with the scroll, and tells it in words too', async ({ page, baseURL }) => {
+    const wrong = watch(page, baseURL)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your company already wrote')
+    await expect(story(page).getByRole('listitem').filter({ hasText: 'The manager says yes' })).toHaveCount(1)
+    await expect(story(page)).toContainText('Order 1057 was delivered more than 30 days ago.')
+
+    expect(await act(page)).toBe('hero')
+    await page.evaluate(() => {
+      const end = document.querySelector('.story').offsetHeight - document.querySelector('.stage').offsetHeight
+      window.scrollTo({ top: end, behavior: 'instant' })
+    })
+    await expect.poll(() => act(page)).toBe('refuse')
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    await expect.poll(() => act(page)).toBe('hero')
+
+    // The slider, without a pointer.
+    const modules = page.getByRole('group', { name: /^Modules/ })
+    await modules.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect(modules).toHaveAttribute('data-at', '2')
+    await page.getByRole('button', { name: 'Previous module' }).click()
+    await expect(modules).toHaveAttribute('data-at', '1')
+
+    await page.getByRole('button', { name: 'Approve as Asha' }).click()
+    await expect(page.getByText('someone else has to decide')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(wrong).toEqual([])
+  })
+
+  test('stands still and complete when a visitor wants less motion', async ({ page, baseURL }) => {
+    const wrong = watch(page, baseURL)
+    await page.goto('/')
+    await expect(page.locator('.stage')).toHaveCount(0)
+    await expect(story(page).getByText('Posted: Refund 14,500 approved.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Company Brain' })).toHaveCount(1)
+    expect(wrong).toEqual([])
+  })
+
+  test('shows the still version when the scene cannot start', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.addInitScript(() => {
+      window.getComputedStyle = () => {
+        throw new Error('broken on purpose')
+      }
+    })
+    await page.goto('/')
+    await expect(page.locator('.stage')).toHaveCount(0)
+    await expect(story(page).getByText('Posted: Refund 14,500 approved.')).toBeVisible()
+  })
+})
+
+for (const person of people) {
+  test(`every page of the demo works for ${person.id}`, async ({ browser, baseURL }) => {
+    test.setTimeout(300_000)
+    const { pages, problems } = await walkDemo(browser, baseURL, person)
+    expect(problems).toEqual([])
+    expect(pages).toBeGreaterThan(3)
+  })
+}
