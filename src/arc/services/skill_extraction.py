@@ -47,7 +47,6 @@ from arc.services.skill_sources import (
     sources_of,
 )
 
-MAX_DOCUMENTS = 20
 MIN_RECORDS = 3
 # Part of a document read in one call, and text shown for one procedure. About 4 characters a token.
 PART_CHARS = 6000

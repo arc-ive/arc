@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from arc.api.context import app_context
+from arc.db.scope import tenant_scope
 from arc.domain.models import TenantContext, UserRole
 from arc.security.models import ApplicationRole
 from arc.services.llm import AiQuotaError, LlmUsageReport, _current_llm_usage
@@ -311,8 +312,9 @@ def test_a_used_up_allowance_postpones_the_job_and_it_goes_on_later(world):
     assert (job["status"], job["error_kind"]) == ("queued", "ai_limit_reached")
 
     async def make_due():
-        async with app_context.job_service.repository.db.transaction() as conn:
-            await conn.execute("UPDATE jobs SET run_at = now() WHERE id = $1", job["id"])
+        with tenant_scope(world.tenant.id):
+            async with app_context.job_service.repository.db.transaction() as conn:
+                await conn.execute("UPDATE jobs SET run_at = now() WHERE id = $1", job["id"])
 
     world.client.portal.call(make_due)
     world.model.replies = [{"procedures": []}]
@@ -364,7 +366,7 @@ def test_another_companys_document_cannot_be_read(world, authorization_override)
         context = TenantContext(
             tenant_id=world.tenant.id, tenant_name="t", user_id="u", role=UserRole.MEMBER
         )
-        with pytest.raises(DocumentGoneError):
+        with tenant_scope(world.tenant.id), pytest.raises(DocumentGoneError):
             await app_context.skill_extraction_service.extract(context, "job", [foreign])
 
     world.client.portal.call(smuggle)
@@ -388,10 +390,12 @@ def test_versions_keep_what_a_document_said_until_it_is_deleted(world):
     assert world.call("DELETE", f"/knowledge/{document}").status_code == 204
 
     async def stored():
-        async with app_context.job_service.repository.db.transaction() as conn:
-            return await conn.fetchval(
-                "SELECT count(*) FROM knowledge_document_versions WHERE document_id = $1", document
-            )
+        with tenant_scope(world.tenant.id):
+            async with app_context.job_service.repository.db.transaction() as conn:
+                return await conn.fetchval(
+                    "SELECT count(*) FROM knowledge_document_versions WHERE document_id = $1",
+                    document,
+                )
 
     assert world.client.portal.call(stored) == 0
 

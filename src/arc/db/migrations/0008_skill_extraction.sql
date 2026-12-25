@@ -39,6 +39,10 @@ CREATE TABLE skill_conflicts (
     UNIQUE (tenant_id, fingerprint)
 );
 
+SELECT arc_enable_tenant_rls('knowledge_document_versions');
+SELECT arc_enable_tenant_rls('skill_extraction_runs');
+SELECT arc_enable_tenant_rls('skill_conflicts');
+
 ALTER TABLE llm_usage_records DROP CONSTRAINT ck_llm_usage_records_call_type;
 ALTER TABLE llm_usage_records ADD CONSTRAINT ck_llm_usage_records_call_type
     CHECK (call_type IN ('complete', 'propose_tool', 'propose_skill', 'extract_skill'));
