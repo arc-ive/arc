@@ -77,7 +77,10 @@ export function RunForm({ skillId, inputs }) {
               input={input}
               value={values[input.name]}
               error={errors[input.name]}
-              onChange={(value) => setValues({ ...values, [input.name]: value })}
+              onChange={(value) => {
+                setValues({ ...values, [input.name]: value })
+                setErrors({ ...errors, [input.name]: undefined })
+              }}
             />
           ))}
         </div>

@@ -164,6 +164,15 @@ describe('reviewing a draft', () => {
   })
 })
 
+it('takes back a complaint about a field as soon as it is filled in', async () => {
+  serve({ skill: { ...SKILL, published: { version: 1, definition: DEFINITION }, published_version: 1 } })
+  renderAt('skills/s1')
+  await userEvent.click(await screen.findByRole('button', { name: 'Run procedure' }))
+  expect(screen.getByText('This is required.')).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText(/Amount/), '5')
+  expect(screen.queryByText('This is required.')).not.toBeInTheDocument()
+})
+
 describe('a run', () => {
   it('shows the values it used, exactly as they were', async () => {
     serve({ run: { ...RUN, inputs: { order_id: 'order_1042', damaged: false } } })
