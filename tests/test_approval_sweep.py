@@ -1,4 +1,4 @@
-"""Tests for the background approval expiry sweep (PRD §15).
+"""Tests for the background approval expiry sweep.
 
 Covers:
 - Repository: atomic bulk expire_stale_approvals

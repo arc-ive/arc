@@ -1,7 +1,7 @@
 """AI Tools foundation: platform-owned registry and controlled execution.
 
 This module implements the AI Tools slice of the approved architecture
-(PRD 15, TRD 14, ADR-001):
+(ADR-001):
 
 - The tool catalog is a **platform-owned, code-defined whitelist**. Tenants
   cannot register tools, upload executable code, or define executable
@@ -10,18 +10,18 @@ This module implements the AI Tools slice of the approved architecture
   tenant-scoped access to the platform-owned AI Tool catalog exclusively
   through the existing authorization model (``tool:read``,
   ``tool:execute``, and each tool's declared required permissions).
-- Execution follows TRD 14.1: selection -> authorization (``tool:execute``
+- Execution follows: selection -> authorization (``tool:execute``
   AND every permission declared by the tool, enforced fail-closed inside
   this service using the existing permission machinery) -> tool policy
   check -> input validation -> execution -> result handling ->
   execution/audit record. Every controlled attempt produces an observable
-  tenant-scoped record (TRD 14.2), including controlled failures and
+  tenant-scoped record, including controlled failures and
   authorization denials.
 - There is no path for arbitrary Python/OS/shell/database/network
   execution: handlers are plain whitelisted functions, inputs are
   validated against the tool's declared schema before any handler runs,
   and unknown tool names fail closed without any dynamic lookup.
-- The design remains framework/tool agnostic (TRD 14.3, ADR-001): no
+- The design remains framework/tool agnostic (ADR-001): no
   third-party AI-agent/tool framework is introduced. Input/output
   validation reuses the project's existing pydantic/FastAPI schema
   pattern; the catalog exposes declarative JSON Schemas.
@@ -143,7 +143,7 @@ class ToolExecutionError(ToolError):
 
 
 class ToolExecutionPolicyMode(str, Enum):
-    """Execution policy of an approved tool (TRD 17.3 boundary).
+    """Execution policy of an approved tool.
 
     The policy explicitly represents three states so that a high-risk
     tool can never silently bypass the approval policy:
@@ -179,7 +179,7 @@ class ToolExecutionPolicy:
 
 @dataclass(frozen=True)
 class ToolAuditPolicy:
-    """Policy that constrains what an approved tool records (TRD 14.2).
+    """Policy that constrains what an approved tool records.
 
     Only safe, sanitized summaries are ever persisted: never secrets,
     credentials, raw sensitive payloads, or internal stack traces.
@@ -212,7 +212,7 @@ class ToolInvocation:
 
 @dataclass(frozen=True)
 class ToolDefinition:
-    """Declarative definition of one platform-approved AI Tool (PRD 15).
+    """Declarative definition of one platform-approved AI Tool.
 
     Every approved tool declares its purpose, version, input/output
     schemas, required permissions, risk level, execution policy, audit
@@ -317,7 +317,7 @@ class ToolRegistry:
 
 
 # ---------------------------------------------------------------------------
-# Summary sanitization (TRD 14.2: safe, sanitized execution records)
+# Summary sanitization: safe execution records
 # ---------------------------------------------------------------------------
 
 
@@ -374,7 +374,7 @@ def _redact_string(value: str) -> str:
 def _redact(value: Any) -> Any:
     """Replace sensitive values with a safe marker.
 
-    Data minimization for execution records (TRD 14.2):
+    Data minimization for execution records:
 
     - Values under sensitive keys (``password``, ``token``, ``api_key``,
       ``secret``, ``access_token``, ``client_secret``, ``authorization``,
@@ -454,7 +454,7 @@ class ServiceHealthOutput(BaseModel):
     services: List[ServiceHealthEntry]
 
 
-# Controlled/simulated implementation permitted by TRD 33: the health
+# Controlled/simulated implementation: the health
 # monitoring subsystem is a separate Person C slice; this tool returns a
 # deterministic synthetic health snapshot for Arc's simulated services.
 _SIMULATED_SERVICES: Tuple[Tuple[str, str], ...] = (
@@ -477,7 +477,7 @@ def _check_service_health_handler(input_data: Dict[str, Any], tenant_id: str) ->
 
 
 # ---------------------------------------------------------------------------
-# High-risk tool that exercises the HumanApproval gate (Issue #213, PRD 15,
+# High-risk tool that exercises the HumanApproval gate (Issue #213,
 # V2-ADR-011). The handler is deterministic and safe for tests: it performs
 # no real-world mutation and returns a synthetic grant record. Risk is HIGH
 # so the approval policy can be exercised without a genuinely dangerous
@@ -519,7 +519,7 @@ GRANT_TEMPORARY_ACCESS_TOOL = ToolDefinition(
     version="1",
     description=(
         "Grant temporary elevated access for the trusted tenant. "
-        "Classified HIGH risk and gated by human approval (V2-ADR-011, PRD 15)."
+        "Classified HIGH risk and gated by human approval (V2-ADR-011)."
     ),
     input_model=GrantTemporaryAccessInput,
     output_model=GrantTemporaryAccessOutput,
@@ -535,7 +535,7 @@ SERVICE_HEALTH_TOOL = ToolDefinition(
     version="1",
     description=(
         "Check the health of Arc's simulated internal services for the "
-        "trusted tenant (controlled/simulated implementation, TRD 33)."
+        "trusted tenant (controlled/simulated implementation)."
     ),
     input_model=ServiceHealthInput,
     output_model=ServiceHealthOutput,
@@ -676,7 +676,7 @@ def approval_arguments_digest(tool, raw_input: Dict[str, Any]) -> str:
 
 
 class ToolExecutionService:
-    """Controlled AI Tool execution (TRD 14.1) with observable records.
+    """Controlled AI Tool execution with observable records.
 
     The service accepts a trusted ``TenantContext`` established by X-10
     and derives the tenant boundary exclusively from it; the caller-
@@ -749,7 +749,7 @@ class ToolExecutionService:
         idempotency_key: Optional[str] = None,
         via_agent: bool = False,
     ) -> ToolExecutionResult:
-        """Execute an approved tool following the TRD 14.1 flow.
+        """Execute an approved tool flow.
 
         Flow: selection -> authorization (``tool:execute`` AND every
         declared required permission, fail closed) -> tool policy check ->

@@ -183,7 +183,7 @@ async def query_unified_intelligence(
 ) -> Dict[str, Any]:
     """Reason over the tenant's approved knowledge (Unified Intelligence).
 
-    The first Unified Intelligence slice (PRD 12/26, TRD 8/10/39): a
+    The first Unified Intelligence slice: a
     tenant-scoped request is authenticated, the tenant boundary comes
     from the trusted X-10 context, retrieval produces an Approved Context
     Contract (``knowledge:read`` is reused: reasoning is a read-class

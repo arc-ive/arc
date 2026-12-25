@@ -1,6 +1,6 @@
 """Connector provider integrations (GitHub, Slack, Linear).
 
-PRD 22 / TRD 33 / ADR-002: provider adapters are code-defined and
+ADR-002: provider adapters are code-defined and
 provider-agnostic at the connector service boundary. Simulated mode uses
 deterministic controlled/fake clients; live mode uses httpx adapters
 behind the same interface.

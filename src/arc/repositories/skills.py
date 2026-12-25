@@ -12,7 +12,7 @@ body (inputs, preconditions, steps, constraints, allowed_tools,
 approval_required, expected_output, failure_behavior, provenance) in a
 JSONB ``definition`` column. This is a persistence detail: the typed
 ``Skill`` model remains the application-level contract, and the exact
-Skill serialization format remains open (ADR-001, TRD 37).
+Skill serialization format remains open (ADR-001).
 """
 
 import json

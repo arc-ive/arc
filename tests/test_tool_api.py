@@ -1,4 +1,4 @@
-"""AI Tools HTTP API tests (tenant-scoped, X-11 RBAC, PRD 15 / TRD 14).
+"""AI Tools HTTP API tests (tenant-scoped, X-11 RBAC).
 
 Endpoints under test:
 

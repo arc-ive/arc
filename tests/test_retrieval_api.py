@@ -128,7 +128,7 @@ class TestSearchAuthorization:
     async def test_employee_can_search_knowledge(
         self, client, seeded, make_token, authorization_override
     ):
-        """EMPLOYEE holds knowledge:read (PRD 7.4) and can search documents."""
+        """EMPLOYEE holds knowledge:read and can search documents."""
         tenant, user, _ = seeded
         authorization_override({user.id: ApplicationRole.EMPLOYEE})
         token = make_token(user.id)

@@ -14,7 +14,7 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   (Skills Engine management API).
 - Connector permissions (``connector:create``, ``connector:read``,
   ``connector:sync``) exist for the connector provider integrations
-  (PRD 22, TRD 33, ADR-002): PLATFORM_ADMINISTRATOR and
+  (ADR-002): PLATFORM_ADMINISTRATOR and
   COMPANY_ADMINISTRATOR configure, read, and synchronize connectors;
   OPERATIONS_USER reads and synchronizes connectors for operational
   workflows; EMPLOYEE has none.
@@ -35,7 +35,7 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   layer consumes this centralized matrix via ``AuthorizationService``.
   An unknown permission is never granted (default DENY).
 - Webhook permission (``webhook:read``) exists for the Webhooks
-  foundation (PRD 16, TRD 16): PLATFORM_ADMINISTRATOR,
+  foundation: PLATFORM_ADMINISTRATOR,
   COMPANY_ADMINISTRATOR, and OPERATIONS_USER read the tenant's ingested
   webhook event records for observability; EMPLOYEE has none. The
   machine-facing INGESTION endpoint is NOT RBAC-gated: external senders
@@ -49,7 +49,7 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   OPERATIONS_USER may trigger processing of received webhook events.
   Processing executes downstream Skill and Tool actions through the
   existing authorization boundary; EMPLOYEE has none.
-- Observability permissions (PRD 17, TRD 17) follow the approved split:
+- Observability permissions follow the approved split:
   ``observability:read`` grants tenant-scoped usage summaries to
   PLATFORM_ADMINISTRATOR, COMPANY_ADMINISTRATOR, and OPERATIONS_USER;
   ``observability:platform_read`` grants the tenant-agnostic platform
@@ -64,16 +64,16 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   OPERATIONS_USER reads it for operational workflows;
   PLATFORM_ADMINISTRATOR retains global access; EMPLOYEE holds
   ``knowledge:read`` for Ask Arc (Unified Intelligence) and Company Brain
-  read access per PRD §7.4.
+  read access
 - Skill permissions (``skill:create``, ``skill:read``, ``skill:update``,
   ``skill:delete``) exist for the Skills Engine management API:
   PLATFORM_ADMINISTRATOR and COMPANY_ADMINISTRATOR create, update, read, and
   delete Skills; OPERATIONS_USER reads them; EMPLOYEE has none.
 - Tool permissions (``tool:read``, ``tool:execute``) exist for the AI
-  Tools foundation (PRD 15, TRD 14): PLATFORM_ADMINISTRATOR and
+  Tools foundation: PLATFORM_ADMINISTRATOR and
   COMPANY_ADMINISTRATOR read the platform tool catalog and execute
   approved tools; OPERATIONS_USER reads and executes permitted
-  operational tools (TRD 7); EMPLOYEE has none.
+  operational tools; EMPLOYEE has none.
 - ``skill:execute`` exists for Skill execution (Skills Engine execution
   slice): PLATFORM_ADMINISTRATOR, COMPANY_ADMINISTRATOR, and
   OPERATIONS_USER execute Skills within a trusted tenant context;
@@ -89,7 +89,7 @@ Design decisions (X-11 implementation decisions, NOT defined by X-10):
   (``ToolExecutionService._authorized``): that is how an employee acts
   through the Agent. Gated tools still need ``tool:execute``.
 - ``EMPLOYEE`` holds ``knowledge:read`` for Ask Arc (Unified Intelligence)
-  and Company Brain read access per PRD §7.4, plus ``agent:execute``; all
+  and Company Brain read access, plus ``agent:execute``; all
   other permissions are denied. Self-scoped operations (for example listing the authenticated
   user's own tenants) are always available through authenticated endpoints.
 - Default behavior is DENY: an unknown user, an unknown role, or an
@@ -241,7 +241,7 @@ ROLE_PERMISSIONS: Dict[ApplicationRole, FrozenSet[Permission]] = {
         }
     ),
     # EMPLOYEE holds knowledge:read for Ask Arc (Unified Intelligence) and
-    # Company Brain read access per PRD §7.4, plus agent:execute to initiate
+    # Company Brain read access, plus agent:execute to initiate
     # permitted Agent workflows per V2-ADR-005. Direct skill:execute and
     # tool:execute are NOT granted — employee workflows must go through
     # Agent as the single execution boundary.

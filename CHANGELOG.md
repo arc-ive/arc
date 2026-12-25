@@ -17,10 +17,19 @@ ARC moves from a team project to a single maintainer.
   ask for the same action, and a run paused on an approval resumes where the server recorded it.
 - Employees can use the agent's low-risk tools. Gated tools still need the full permission.
 - The language model is loaded once per process instead of once per service.
+- Connectors: one bad record no longer stops a sync, issues of two GitHub repositories no longer overwrite each other, Slack
+  finds channels past the first page, and the Linear query is valid. GitHub issues synced before this release are added again
+  under their new id, so delete the old copies after the first sync.
+- Knowledge: two people editing a document at once no longer lose a change, and search fills its result limit in small tenants.
+- Webhooks: events stuck in `received` are recovered, failures a retry cannot fix go straight to `dead_letter`, and an operator
+  can replay them.
 - Web app: dialogs keep focus while typing, lists load past the first page, buttons follow the caller's permissions, and
   creating a skill, searching and suspending a tenant give clear feedback.
 
 ### Changed
 
 - New README, contributor guide, code of conduct, security policy and documentation. They replace the team-era documents.
+- API code is split into one module per area under `src/arc/api/routes/`. No endpoint changed.
+- The observability summaries no longer return `webhooks.available` and `webhook_source_available`. They were always true.
+- `python -m arc.setup.init` is gone. The app creates its own schema when it starts.
 - Outdated frontend packages with known vulnerabilities are updated.

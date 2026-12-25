@@ -42,7 +42,7 @@ def build_provider_registry(settings: ConnectorSettings) -> ProviderRegistry:
     """Build the provider registry from the code-defined catalog.
 
     Simulated mode (default) uses the deterministic controlled/fake
-    clients (TRD 33); live mode uses the httpx adapters against the real
+    clients; live mode uses the httpx adapters against the real
     provider APIs.
     """
     if settings.provider_mode == "live":

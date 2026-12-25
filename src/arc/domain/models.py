@@ -61,7 +61,7 @@ class KnowledgeStatus(str, Enum):
 class KnowledgeSource(str, Enum):
     """Origin of a knowledge document.
 
-    Source values map to the semantic knowledge categories in TRD 9.2
+    Source values map to the semantic knowledge categories
     (company policies, support procedures, incident reports,
     troubleshooting documents, internal knowledge, historical solutions).
     """
@@ -104,10 +104,10 @@ class SkillStatus(str, Enum):
 
 
 class ToolRiskLevel(str, Enum):
-    """Risk classification of a platform-approved AI Tool (PRD 15).
+    """Risk classification of a platform-approved AI Tool.
 
     High-risk tool execution requires human approval before the tool is
-    executed (TRD 17.3); the human-approval gate is part of the Human
+    executed; the human-approval gate is part of the Human
     Intervention capability and is not implemented here.
     """
 
@@ -117,11 +117,11 @@ class ToolRiskLevel(str, Enum):
 
 
 class SkillRiskLevel(str, Enum):
-    """Risk classification of a Skill (PRD 12, TRD 14, Issue #140).
+    """Risk classification of a Skill (Issue #140).
 
     Values match ToolRiskLevel for consistency across the platform.
     The risk level is an input to the deterministic execution policy
-    layer (TRD 6); it does NOT create an approval mapping. The
+    layer; it does NOT create an approval mapping. The
     skill-level ``approval_required`` boolean remains independent
     (V2-ADR-011).
     """
@@ -132,7 +132,7 @@ class SkillRiskLevel(str, Enum):
 
 
 class ToolExecutionStatus(str, Enum):
-    """Final status of a controlled tool execution attempt (TRD 14.2).
+    """Final status of a controlled tool execution attempt.
 
     Every controlled execution attempt produces an observable record;
     a record therefore has exactly one terminal status. The outcome is
@@ -147,7 +147,7 @@ class ToolExecutionStatus(str, Enum):
 class ToolAuthorizationOutcome(str, Enum):
     """Authorization decision for a controlled tool execution attempt.
 
-    Records the fail-closed per-tool authorization outcome (TRD 14.2):
+    Records the fail-closed per-tool authorization outcome:
     ``GRANTED`` means the caller held ``tool:execute`` and every
     permission required by the tool; ``DENIED`` means the attempt was
     refused before any handler could run (unknown tool, missing/invalid
@@ -348,7 +348,7 @@ class ConnectorSyncRecord:
 
 @dataclass
 class ConnectorCredential:
-    """Tenant-scoped encrypted connector credential (V2-ADR-015, TRD 20).
+    """Tenant-scoped encrypted connector credential (V2-ADR-015).
 
     One credential per (tenant_id, provider, scope). The credential is
     stored encrypted at rest; plaintext is never persisted, logged, or
@@ -431,7 +431,7 @@ class KnowledgeDocument:
     persisted: the ingestion boundary (KnowledgeService + PiiGuardService)
     sanitizes content before this model reaches persistence.
 
-    ``version`` is structured document metadata (TRD 9.1): it starts at 1
+    ``version`` is structured document metadata: it starts at 1
     and increments by exactly one for every accepted content change of the
     same logical document. No historical revision rows are kept.
 
@@ -787,11 +787,11 @@ class Skill:
     """Tenant-owned Skill domain model.
 
     A Skill converts a company procedure into a structured, reusable
-    workflow that Unified Intelligence can apply (PRD 13, TRD 13.1). The
+    workflow that Unified Intelligence can apply. The
     typed fields are the application-level contract; persistence may split
     the body into a JSONB ``definition`` column without changing this
     model. The exact Skill serialization format remains open
-    (ADR-001, TRD 37).
+    (ADR-001).
     """
 
     id: str
@@ -847,7 +847,7 @@ class Skill:
 class ToolExecutionRecord:
     """Tenant-scoped audit record for one controlled AI Tool invocation.
 
-    Produced for every controlled execution attempt (TRD 14.1/14.2),
+    Produced for every controlled execution attempt,
     including controlled failures. The audit contract is explicit:
 
     - who requested the invocation (``user_id``, the trusted JWT subject);
@@ -927,7 +927,7 @@ class WebhookEventStatus(str, Enum):
 
 @dataclass
 class WebhookEvent:
-    """Tenant-scoped record of one ingested webhook event (PRD 23 "Event").
+    """Tenant-scoped record of one ingested webhook event.
 
     The record is deliberately metadata-only: it never stores the raw
     external payload. Webhook payloads are untrusted external input
@@ -995,29 +995,29 @@ class ApiRequestMethod:
 
 @dataclass
 class ApiRequestRecord:
-    """Metadata-only telemetry record for one HTTP request (TRD 17/28/31).
+    """Metadata-only telemetry record for one HTTP request.
 
-    Owned by the Observability/API layer. This is NOT a subsystem audit
-    record: tool, connector, and webhook facts stay in their authoritative
-    tables and are aggregated in place. This record stores ONLY:
+     Owned by the Observability/API layer. This is NOT a subsystem audit
+     record: tool, connector, and webhook facts stay in their authoritative
+     tables and are aggregated in place. This record stores ONLY:
 
-    - the correlation ID minted by the request-telemetry middleware
-      (``request_id``; distinct from future Agent execution IDs);
-    - the tenant label applied by SUCCESS-GATED resolved-context
-      attribution (the authorized tenant published to request state by
-      the tenant dependency, covering path- and query-bound routes):
-      a request is labelled with a tenant ONLY when it resolved through
-      an authenticated tenant route AND completed with status < 400.
-      Attribution is telemetry bookkeeping and NEVER establishes tenant
-      identity or authorization; unattributable/public requests store
-      NULL;
-    - the normalized route TEMPLATE (e.g. ``/tenants/{tenant_id}/tools``),
-      never raw paths or query strings;
-    - method, status code, monotonic-clock duration, coarse error class.
+     - the correlation ID minted by the request-telemetry middleware
+       (``request_id``; distinct from future Agent execution IDs);
+     - the tenant label applied by SUCCESS-GATED resolved-context
+       attribution (the authorized tenant published to request state by
+       the tenant dependency, covering path- and query-bound routes):
+       a request is labelled with a tenant ONLY when it resolved through
+       an authenticated tenant route AND completed with status < 400.
+       Attribution is telemetry bookkeeping and NEVER establishes tenant
+       identity or authorization; unattributable/public requests store
+       NULL;
+     - the normalized route TEMPLATE (e.g. ``/tenants/{tenant_id}/tools``),
+       never raw paths or query strings;
+     - method, status code, monotonic-clock duration, coarse error class.
 
-    NEVER persisted: request bodies, query strings, prompts, answers,
-    credentials, tokens, secrets, PII, or arbitrary payload content
-    (PRD 9/10, TRD 20/28).
+     NEVER persisted: request bodies, query strings, prompts, answers,
+     credentials, tokens, secrets, PII, or arbitrary payload content
+    .
     """
 
     id: str
@@ -1124,15 +1124,8 @@ class ConnectorSyncActivityMetrics:
 
 @dataclass
 class WebhookEventActivityMetrics:
-    """Aggregate webhook event read-model.
+    """Aggregate webhook event read-model."""
 
-    ``available`` reports whether the authoritative webhook_events table
-    exists in this database. While the Webhooks foundation (PR #34) is
-    unmerged, the table may legitimately be absent on main: Observability
-    then reports zeros WITHOUT fabricating or duplicating the source.
-    """
-
-    available: bool
     total_events: int = 0
     distinct_event_types: int = 0
     total_payload_bytes: int = 0
@@ -1695,7 +1688,7 @@ class SkillExecutionRecord:
 
 @dataclass
 class AgentRunRecord:
-    """Persisted agent execution trace (PRD 17 O-6).
+    """Persisted agent execution trace.
 
     Written by the service layer after each bounded Agent run completes.
     Provides queryable audit of which tenant, principal, goal, skill
@@ -1801,7 +1794,7 @@ class SkillExecutionActivityMetrics:
 
 
 # ---------------------------------------------------------------------------
-# LLM Usage Telemetry (V2-ADR-024, TRD 13, Issue #141)
+# LLM Usage Telemetry (V2-ADR-024, Issue #141)
 # ---------------------------------------------------------------------------
 
 LLM_CALL_TYPE_COMPLETE = "complete"
@@ -1815,7 +1808,7 @@ class LlmUsageRecord:
     """Metadata-only telemetry record for one production LLM API call.
 
     Owned by the Observability layer. NEVER stores raw prompts, responses,
-    content, or secrets (V2-ADR-024, PRD 9/10, TRD 20/28).
+    content, or secrets (V2-ADR-024).
 
     ``cost_usd`` is NULL when pricing is unavailable or required token
     data is missing — never a partial calculation.
@@ -1927,7 +1920,7 @@ class PlatformCapability:
 
     One row per known capability. When ``enabled`` is ``False``, the
     capability is unavailable to ALL tenants regardless of tenant
-    configuration (hard ceiling, PRD 6).
+    configuration (hard ceiling).
     """
 
     capability_id: str

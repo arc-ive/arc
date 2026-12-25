@@ -21,7 +21,7 @@ Hard boundaries:
 - Expiry is LAZY (24 h V1 TTL): reads derive expiry from ``expires_at``
   without mutating; decision/consumption transitions past-due pending
   rows to terminal ``expired`` atomically.  A background sweep provides
-  persistence-level cleanup of stale pending rows (PRD §15).
+  persistence-level cleanup of stale pending rows.
 
 Creation is BEST-EFFORT from the caller's perspective: the denial that
 triggered it is fail-closed regardless, so a persistence failure is
@@ -351,7 +351,7 @@ class HumanApprovalService:
         )
 
     # ------------------------------------------------------------------
-    # Background sweep (PRD §15) — persistence-level expiry cleanup
+    # Background sweep — persistence-level expiry cleanup
     # ------------------------------------------------------------------
     async def approved_input_for_resume(
         self, context: TenantContext, approval_id: str

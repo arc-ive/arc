@@ -2,12 +2,7 @@
 
 Covers the write path (metadata-only HTTP telemetry), SQL-level tenant
 isolation for every aggregate, cascade behavior, aggregation correctness
-against seeded fixtures, time-window filtering, and the TEMPORARY
-sequencing behavior around the authoritative webhook_events source:
-while PR #34 (Webhooks foundation) is unmerged the table does not exist
-on main and aggregates MUST report it as unavailable — never fabricate
-or duplicate it. When a table with that exact name exists (as it will
-after the merge), aggregation consumes it in place.
+against seeded fixtures, and time-window filtering.
 """
 
 import uuid
@@ -18,26 +13,6 @@ from arc.db.connection import ArcDatabase
 from arc.domain.models import ApiRequestRecord, Tenant
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.tenancy import PostgreSQLTenantRepository
-
-# Exact authoritative shape of webhook_events from the Webhooks foundation
-# branch (test fixture ONLY: simulates the post-merge state; Observability
-# neither creates nor owns this table in product code).
-WEBHOOK_EVENTS_DDL = """
-CREATE TABLE IF NOT EXISTS webhook_events (
-    id VARCHAR(255) PRIMARY KEY,
-    tenant_id VARCHAR(255) NOT NULL,
-    endpoint_id VARCHAR(255) NOT NULL,
-    event_id VARCHAR(255) NOT NULL,
-    event_type VARCHAR(100) NOT NULL,
-    status VARCHAR(50) NOT NULL DEFAULT 'received',
-    payload_size_bytes INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
-    CONSTRAINT ck_webhook_events_status CHECK (status IN ('received')),
-    CONSTRAINT ck_webhook_events_payload_size CHECK (payload_size_bytes >= 0),
-    CONSTRAINT uq_webhook_events_tenant_event UNIQUE (tenant_id, event_id)
-)
-"""
 
 
 def _api_record(tenant_id=None, status_code=200, duration_ms=10, created_at=None):
@@ -203,24 +178,9 @@ class TestAuthoritativeSourceAggregation:
         tools = await repo.tool_execution_activity(None, 24)
         assert http.total_requests >= 0 and tools.total_executions >= 0
 
-    async def test_webhook_source_absent_reports_unavailable(self, db):
-        repo = PostgreSQLObservabilityRepository(db)
-        async with db._connection_pool.acquire() as conn:
-            exists = await conn.fetchval("SELECT to_regclass('public.webhook_events') IS NOT NULL")
-        if exists:
-            pytest.skip("webhook_events already present (PR #34 merged locally)")
-        metrics = await repo.webhook_event_activity(None, 24)
-        assert metrics.available is False
-        assert metrics.total_events == 0
-
-    async def test_webhook_aggregation_consumes_authoritative_table_when_present(self, db):
+    async def test_webhook_aggregation_is_tenant_scoped(self, db):
         tenants = PostgreSQLTenantRepository(db)
         repo = PostgreSQLObservabilityRepository(db)
-        async with db._connection_pool.acquire() as conn:
-            already = await conn.fetchval("SELECT to_regclass('public.webhook_events') IS NOT NULL")
-        if not already:
-            async with db._connection_pool.acquire() as conn:
-                await conn.execute(WEBHOOK_EVENTS_DDL)
         tenant = await tenants.create(Tenant(id=f"obs-f-{uuid.uuid4().hex[:8]}", name="F"))
         try:
             async with db._connection_pool.acquire() as conn:
@@ -233,7 +193,6 @@ class TestAuthoritativeSourceAggregation:
                     tenant.id,
                 )
             metrics = await repo.webhook_event_activity(tenant.id, 24)
-            assert metrics.available is True
             assert metrics.total_events == 2
             assert metrics.distinct_event_types == 1
             assert metrics.total_payload_bytes == 200
@@ -241,9 +200,6 @@ class TestAuthoritativeSourceAggregation:
             assert other.total_events == 0
         finally:
             await tenants.delete(tenant.id)
-            if not already:
-                async with db._connection_pool.acquire() as conn:
-                    await conn.execute("DROP TABLE IF EXISTS webhook_events")
 
     async def test_database_reachable_true_on_healthy_database(self, db):
         repo = PostgreSQLObservabilityRepository(db)

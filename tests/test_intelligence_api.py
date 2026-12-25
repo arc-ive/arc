@@ -73,7 +73,7 @@ class TestIntelligenceAuthorization:
     async def test_employee_can_query_intelligence(
         self, client, seeded, make_token, authorization_override
     ):
-        """EMPLOYEE holds knowledge:read (PRD §7.4) and can query intelligence."""
+        """EMPLOYEE holds knowledge:read and can query intelligence."""
         tenant, user, _ = seeded
         authorization_override({user.id: ApplicationRole.EMPLOYEE})
         token = make_token(user.id)

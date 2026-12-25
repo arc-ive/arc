@@ -1,4 +1,4 @@
-"""GitHub connector adapter (PRD 22, TRD 33, ADR-002).
+"""GitHub connector adapter (ADR-002).
 
 Live mode calls the code-defined GitHub REST endpoint. The target is
 ``owner/repo`` and is validated before any request is made; tenant input

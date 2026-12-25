@@ -1,4 +1,4 @@
-"""API tests for the connector endpoints (PRD 22, TRD 33, ADR-002).
+"""API tests for the connector endpoints (ADR-002).
 
 Security invariants under test:
 

@@ -1,4 +1,4 @@
-"""Connector credential management service (V2-ADR-015, TRD 20).
+"""Connector credential management service (V2-ADR-015).
 
 Provides tenant-scoped CRUD for connector credentials with:
 - AES-256-GCM encryption at rest

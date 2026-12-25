@@ -186,7 +186,7 @@ async def sync_connector(
 
 
 # ---------------------------------------------------------------------------
-# Connector credential management (V2-ADR-015, TRD 20, Issue #137)
+# Connector credential management (V2-ADR-015, Issue #137)
 # ---------------------------------------------------------------------------
 
 

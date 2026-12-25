@@ -275,7 +275,6 @@ class TestResponseContentSafety:
         }
         assert set(body["connectors"]) == {"total_syncs", "successful", "failed", "items_fetched"}
         assert set(body["webhooks"]) == {
-            "available",
             "total_events",
             "distinct_event_types",
             "total_payload_bytes",
@@ -544,7 +543,7 @@ class TestQueryTenantAttributionIntegrity:
 
 
 # ------------------------------------------------------------------
-# Agent execution trace endpoints (PRD 17 O-6)
+# Agent execution trace endpoints
 # ------------------------------------------------------------------
 
 

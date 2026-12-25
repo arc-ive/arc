@@ -1,7 +1,7 @@
 """Bounded Agent orchestration above the Skill execution engine (ADR-006).
 
 The Agent is the Unified Intelligence capability that decides WHICH
-tenant Skill to run next (PRD 14, TRD 8.3). It sits strictly ABOVE the
+tenant Skill to run next. It sits strictly ABOVE the
 existing ``SkillExecutionService`` and adds ONLY orchestration:
 
     LLM decision (untrusted)
@@ -395,7 +395,7 @@ class AgentExecutionService:
         last failed attempt's snapshot (a later attempt may fail
         without provider usage data).  Deterministic provider with no
         usage report creates no record.  Persistence failure is logged
-        and never raised (TRD 24).
+        and never raised.
         """
         if self.observability_service is None:
             return

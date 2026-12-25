@@ -481,7 +481,7 @@ class WebhookEventRepository(Protocol):
         """Persist a webhook event.
 
         Raises ``DuplicateKeyError`` when the same ``(tenant_id,
-        event_id)`` pair already exists (duplicate handling, PRD 16).
+        event_id)`` pair already exists (duplicate handling).
         """
         ...
 
@@ -584,7 +584,7 @@ class WebhookEventRepository(Protocol):
 
 
 class ObservabilityRepository(Protocol):
-    """Repository for Observability aggregates (PRD 17, TRD 17/28/31).
+    """Repository for Observability aggregates.
 
     One write path only: HTTP telemetry records this layer owns. All
     other methods are READ-SIDE aggregations issued against the
@@ -630,12 +630,7 @@ class ObservabilityRepository(Protocol):
     async def webhook_event_activity(
         self, tenant_id: Optional[str], hours: int
     ) -> WebhookEventActivityMetrics:
-        """Aggregate webhook events when the source table exists.
-
-        While the Webhooks foundation (PR #34) is unmerged the source is
-        legitimately absent on main: implementations must report it as
-        unavailable (never fabricate or duplicate it).
-        """
+        """Aggregate webhook events."""
         ...
 
     async def database_reachable(self) -> bool:
@@ -701,26 +696,3 @@ class CapabilityRepository(Protocol):
         Raises ``NotFoundError`` when the tenant does not exist.
         """
         ...
-
-
-class RepositoryFactory:
-    """Factory for creating repository instances."""
-
-    @staticmethod
-    def create_tenancy_repositories(db_instance):
-        """Create the tenancy repository instances for a database.
-
-        Returns a list ordered as (tenant, user, membership) for direct use
-        with ServiceFactory.create_domain_services.
-        """
-        from arc.repositories.tenancy import (
-            PostgreSQLMembershipRepository,
-            PostgreSQLTenantRepository,
-            PostgreSQLUserRepository,
-        )
-
-        return [
-            PostgreSQLTenantRepository(db_instance),
-            PostgreSQLUserRepository(db_instance),
-            PostgreSQLMembershipRepository(db_instance),
-        ]

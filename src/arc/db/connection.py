@@ -966,7 +966,3 @@ class ArcDatabase:
                 user_id,
             )
             return int(result.split()[-1])
-
-
-# Global database instance
-db = ArcDatabase()

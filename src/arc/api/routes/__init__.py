@@ -15,8 +15,7 @@ from arc.api.routes import (
     webhooks,
 )
 
-api_router = APIRouter()
-for _area in (
+_AREAS = (
     agent,
     approvals,
     capabilities,
@@ -27,5 +26,8 @@ for _area in (
     tenants,
     tools,
     webhooks,
-):
-    api_router.include_router(_area.router)
+)
+
+# One flat list, not include_router: that nests each area, and the API surface
+# tests read api_router.routes to prove which endpoints are exposed.
+api_router = APIRouter(routes=[route for area in _AREAS for route in area.router.routes])

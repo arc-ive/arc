@@ -1,4 +1,4 @@
-"""Background webhook retry sweep (Issue #136, V2-ADR-019, TRD 22).
+"""Background webhook retry sweep (Issue #136, V2-ADR-019).
 
 Provides a periodic asyncio task that:
 1. Claims events in 'retrying' status whose next_retry_at has passed.

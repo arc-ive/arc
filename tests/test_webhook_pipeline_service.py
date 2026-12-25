@@ -3,7 +3,7 @@
 Exercises the webhook-to-Skill execution pipeline with in-memory fakes:
 atomic claiming, downstream delegation, success/failure transitions,
 error kinds, PII guard integration, the "at most one processor" contract,
-and the retry/backoff pipeline (V2-ADR-019, TRD 22).
+and the retry/backoff pipeline (V2-ADR-019).
 """
 
 import json

@@ -1,4 +1,4 @@
-"""AI Tool execution service tests (TRD 14.1 flow, real PostgreSQL).
+"""AI Tool execution service tests (real PostgreSQL).
 
 The service executes the controlled flow: selection -> per-tool
 authorization (``tool:execute`` AND every declared required permission,
@@ -307,7 +307,7 @@ async def test_human_approval_policy_fails_closed(repositories, db):
 
 async def test_execution_requires_tool_execute_and_each_required_permission(repositories, db):
     """Per-tool authorization: the caller must hold ``tool:execute`` AND
-    every permission declared by the tool (TRD 14.2)."""
+    every permission declared by the tool."""
     tenant_repo, _, _ = repositories
     record_repo = PostgreSQLToolExecutionRepository(db)
     tenant = await tenant_repo.create(Tenant(id=_unique("tenant"), name="Tool Service Tenant"))
@@ -516,7 +516,7 @@ async def test_invalid_tenant_context_fails_closed_without_record(repositories, 
 
 
 async def test_sensitive_input_values_never_reach_audit_records(repositories, db):
-    """Data minimization (TRD 14.2): API keys, passwords, and tokens are
+    """Data minimization: API keys, passwords, and tokens are
     redacted from execution records."""
     tenant_repo, _, _ = repositories
     record_repo = PostgreSQLToolExecutionRepository(db)

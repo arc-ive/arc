@@ -70,8 +70,6 @@ class GoogleOIDCService:
     def __init__(self, config: GoogleConfig, db: ArcDatabase):
         self._config = config
         self._db = db
-        self._jwks_cache: Optional[dict] = None
-        self._jwks_cache_timestamp: float = 0
 
     def build_authorization_url(self, state: str, nonce: str) -> str:
         """Build the Google OAuth2 authorization URL.

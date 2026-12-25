@@ -1063,7 +1063,7 @@ class TestSkillUpdate:
 
 
 class TestSkillRiskField:
-    """Tests for the Skill risk field (Final PRD §11 Skill Model)."""
+    """Tests for the Skill risk field."""
 
     async def test_create_skill_with_risk(
         self, client, repositories, make_token, authorization_override

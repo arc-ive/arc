@@ -214,7 +214,7 @@ class Application:
         # selected from environment configuration (LLM_PROVIDER /
         # LLM_MODEL). Only the deterministic local provider is currently
         # supported; unknown providers fail closed at startup. Production
-        # LLM provider/model selection (OpenRouter primary per TRD 34) is
+        # LLM provider/model selection (OpenRouter primary) is
         # a deferred decision.
         # Initialize AI Tool execution service (platform-owned catalog)
         # BEFORE Unified Intelligence so the ADR-004 V1 contract can reuse
@@ -308,7 +308,7 @@ class Application:
             "human_approval_service"
         ]
 
-        # Initialize observability (PRD 17, TRD 17/28/31): aggregation/
+        # Initialize observability: aggregation/
         # read layer over AUTHORITATIVE subsystem records plus the HTTP
         # telemetry table this layer owns. Telemetry writes are best
         # effort and never fail a business operation; reads fail closed.
@@ -358,8 +358,7 @@ class Application:
             capability_service=self.services["capability_service"],
         )
 
-        # Initialize webhook ingestion (Webhooks foundation, PRD 16 /
-        # TRD 16 / ADR-001 webhook security boundary): inbound-only,
+        # Initialize webhook ingestion (ADR-001 webhook security boundary): inbound-only,
         # HMAC-authenticated per environment-configured endpoint. The
         # tenant binding and signing secret come exclusively from the
         # WEBHOOK_INGESTION_ENDPOINTS environment configuration; secrets
@@ -376,8 +375,8 @@ class Application:
             pii_guard=pii_guard,
         )
 
-        # Initialize webhook downstream processing pipeline (Issue #102,
-        # PRD 16). Routes received webhook events through the existing
+        # Initialize webhook downstream processing pipeline (Issue #102).
+        # Routes received webhook events through the existing
         # SkillExecutionService. Shares the same WebhookEndpointStore
         # instance with the ingestion service so configuration is loaded
         # once. PII Guard is shared with KnowledgeService.

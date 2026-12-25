@@ -68,7 +68,7 @@ async def _read_capped_body(request: Request, max_bytes: int) -> bytes:
     """Read a request body under a hard cumulative byte cap.
 
     Production-readiness hardening for webhook ingestion (Bala's approved
-    PR #34 review follow-up): the previous ``await request.body()`` buffered
+    production hardening): the previous ``await request.body()`` buffered
     the complete UNAUTHENTICATED body in memory before any size check.
 
     Behavior:
@@ -119,7 +119,7 @@ async def ingest_webhook_event(
     ),
 ) -> Dict[str, Any]:
     """Receive one inbound webhook delivery and automatically dispatch
-    to the downstream Skill pipeline (Issue #138, V2-ADR-017, PRD 17).
+    to the downstream Skill pipeline (Issue #138, V2-ADR-017).
 
     NOT RBAC-gated by design (ADR-001 webhook security boundary):
     external senders hold no Arc identity. Authentication is per-endpoint

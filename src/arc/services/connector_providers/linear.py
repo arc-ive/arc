@@ -1,4 +1,4 @@
-"""Linear connector adapter (PRD 22, TRD 33, ADR-002).
+"""Linear connector adapter (ADR-002).
 
 Live mode calls the code-defined Linear GraphQL endpoint with a fixed
 query. The target is a team key and is validated before any request is

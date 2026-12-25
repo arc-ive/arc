@@ -1,10 +1,9 @@
 """Skill execution engine for Arc (controlled, deterministic, secure).
 
-Implements the execution half of the Skills Engine (PRD 13, TRD 13/25,
-ADR-001): a declared Skill becomes an executable workflow whose ONLY
-action path is the existing ``ToolExecutionService``. This service is the
-controlled boundary a future AI Agent will orchestrate; the Agent must
-never bypass it, and it never bypasses the tool layer.
+Implements the execution half of the Skills Engine (ADR-001): a declared
+Skill becomes an executable workflow whose ONLY action path is the
+existing ``ToolExecutionService``. The Agent must never bypass this
+service, and it never bypasses the tool layer.
 
 Execution flow (fail closed at every gate)::
 
@@ -144,7 +143,7 @@ class SkillExecutionService:
     """Controlled Skill execution on top of the existing foundations.
 
     Composes the existing ``SkillService`` (tenant-scoped resolution and
-    the TRD 25 validation primitives) with the existing
+    the validation primitives) with the existing
     ``ToolExecutionService`` (the platform action boundary). The engine
     adds ONLY orchestration: ordering, gating, and structured outcomes.
     """

@@ -5,7 +5,7 @@ Provider selection is environment-driven (``LLM_PROVIDER`` /
 unknown provider or an invalid configuration raises
 ``LlmConfigurationError`` before any service is built.
 
-The LLM is NOT the authorization system (TRD 10.3, ADR-001): providers
+The LLM is NOT the authorization system (ADR-001): providers
 receive only the prompt text assembled by UnifiedIntelligenceService
 exclusively from the Approved Context Contract (sanitized content and
 citation references). They never receive repository access, vectors, raw
@@ -68,7 +68,7 @@ class LlmProvider(Protocol):
     implementation (V2-ADR-006).
 
     ``last_usage`` exposes raw provider usage data from the most recent
-    request (V2-ADR-006, TRD 13). Production providers capture token
+    request (V2-ADR-006). Production providers capture token
     counts and latency; the deterministic provider returns ``None``.
     Downstream telemetry (Issue #141) consumes this data for persistence,
     cost accounting, and dashboards.
@@ -296,7 +296,7 @@ class OpenRouterProvider:
 
     Routing: Arc -> OmniRoute -> OpenRouter -> configured model.
     The provider never receives repository access, vectors, raw
-    documents, or authorization state (TRD 10.3, ADR-001).
+    documents, or authorization state (ADR-001).
 
     Bounded retry (V2-ADR-006): transient/retry-safe failures (429,
     5xx, timeouts, connection errors) are retried with exponential
@@ -371,7 +371,7 @@ class OpenRouterProvider:
         _raise_for_status(response)
         data = response.json()
 
-        # Capture usage data from the response (V2-ADR-006, TRD 13)
+        # Capture usage data from the response (V2-ADR-006)
         # BEFORE checking choices — the provider may bill for empty responses.
         usage = data.get("usage") or {}
         report = LlmUsageReport(
@@ -698,7 +698,7 @@ def _build_tool_proposal_prompt(query: str, catalog: Sequence[Mapping[str, Any]]
 
     Only name, description and input schema are rendered. Risk level,
     required permissions and execution policy are authorization state and
-    must never reach a prompt (TRD 10.3) — the model proposes, Arc
+    must never reach a prompt — the model proposes, Arc
     decides.
     """
     if catalog:

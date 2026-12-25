@@ -1,4 +1,4 @@
-"""Webhook downstream processing pipeline (Issue #102, #136, PRD 16).
+"""Webhook downstream processing pipeline (Issue #102, #136).
 
 Implements the webhook-to-Skill execution pipeline that transitions
 received webhook events through processing to processed or failed.

@@ -79,7 +79,7 @@ class TestKnowledgeAuthorization:
     async def test_employee_can_read_knowledge_document(
         self, client, seeded, make_token, authorization_override
     ):
-        """EMPLOYEE holds knowledge:read (PRD §7.4) and can read documents."""
+        """EMPLOYEE holds knowledge:read and can read documents."""
         tenant, user, _ = seeded
         authorization_override({user.id: ApplicationRole.EMPLOYEE})
         token = make_token(user.id)

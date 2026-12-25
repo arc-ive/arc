@@ -3,9 +3,9 @@
 An in-process text sanitization service built on Microsoft Presidio
 (Analyzer + Anonymizer). It detects configured PII categories in input
 text and applies configured anonymization operations so that PII is
-removed before text reaches downstream AI processing (PRD 10, TRD 15).
+removed before text reaches downstream AI processing.
 
-Per TRD 15.5, Presidio is not a complete security boundary: tenant
+Presidio is not a complete security boundary: tenant
 isolation, access control, data minimization, and secure logging remain
 application responsibilities. This service performs no authorization
 checks and is not an authorization mechanism.
@@ -233,7 +233,7 @@ class PiiGuardError(Exception):
     """Raised when PII analysis or anonymization fails.
 
     Messages never contain the input text or detected values, so the
-    error can be logged safely (TRD 28).
+    error can be logged safely.
     """
 
 
@@ -269,7 +269,7 @@ class PiiResult:
 class PiiGuardConfig:
     """Configuration for the PII Guard service.
 
-    Defaults are implementation decisions, not PRD/TRD/ADR requirements:
+    Defaults are implementation decisions, not ADR requirements:
 
     - enabled_categories: None uses DEFAULT_ENABLED_CATEGORIES; an empty
       set disables all detection; otherwise only the given categories

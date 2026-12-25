@@ -1,4 +1,4 @@
-"""Webhook retry sweep: dedicated tests (Issue #186, V2-ADR-019, TRD 22).
+"""Webhook retry sweep: dedicated tests (Issue #186, V2-ADR-019).
 
 Covers:
 - _get_configured_tenant_ids: env parsing

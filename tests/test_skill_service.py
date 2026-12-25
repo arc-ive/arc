@@ -340,7 +340,7 @@ class TestSkillServiceUpdate:
 
 
 class TestSkillPreconditionValidation:
-    """Skill-level precondition validation (TRD 25)."""
+    """Skill-level precondition validation."""
 
     def test_no_preconditions_are_satisfied(self, service):
         """A Skill with no preconditions is satisfied."""
@@ -369,7 +369,7 @@ class TestSkillPreconditionValidation:
 
 
 class TestSkillToolValidation:
-    """Skill-level tool authorization (TRD 25)."""
+    """Skill-level tool authorization."""
 
     def test_tool_within_allowed_tools(self, service):
         """A tool listed in allowed_tools is allowed."""

@@ -104,7 +104,7 @@ _INGEST_ERRORS = (
 
 
 class ConnectorSyncService:
-    """Controlled connector synchronization (PRD 22, TRD 33, ADR-002)."""
+    """Controlled connector synchronization (ADR-002)."""
 
     def __init__(
         self,

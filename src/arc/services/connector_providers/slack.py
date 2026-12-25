@@ -1,4 +1,4 @@
-"""Slack connector adapter (PRD 22, TRD 33, ADR-002, ADR-013).
+"""Slack connector adapter (ADR-002, ADR-013).
 
 Live mode calls the code-defined Slack Web API: the channel list is
 resolved by name (never by tenant-supplied URLs) and messages are fetched

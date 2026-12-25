@@ -1,4 +1,4 @@
-"""Tests for connector credential management (V2-ADR-015, TRD 20, Issue #137).
+"""Tests for connector credential management (V2-ADR-015, Issue #137).
 
 Security invariants under test:
 

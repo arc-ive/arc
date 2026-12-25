@@ -2,6 +2,7 @@
 
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -26,14 +27,69 @@ from arc.services.webhook_retry_sweep import WebhookRetrySweepRunner
 
 logger = logging.getLogger(__name__)
 
-# Structured application logging (TRD 28): stdlib only, correlation-ID
+# Structured application logging: stdlib only, correlation-ID
 # filter, safe metadata content policy. Installed once at import time.
 configure_observability_logging()
 
-# Create FastAPI application
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Start the application and its background sweeps, and stop them on shutdown."""
+    await arc_app.initialize()
+
+    # Initialize Google OIDC service (if configured)
+    settings = get_security_settings()
+    if settings.google_oidc.is_configured:
+        google_config = GoogleConfig(
+            client_id=settings.google_oidc.client_id,
+            client_secret=settings.google_oidc.client_secret,
+            redirect_uri=settings.google_oidc.redirect_uri,
+        )
+        app.state.google_oidc_service = GoogleOIDCService(google_config, arc_app.db)
+        logger.info("Google OIDC authentication enabled")
+    else:
+        app.state.google_oidc_service = None
+        logger.info("Google OIDC not configured — using JWT authentication only")
+
+    # Initialize session service
+    app.state.session_service = SessionService(
+        arc_app.db,
+        expiry_hours=settings.session_expiry_hours,
+    )
+    app.state.db = arc_app.db
+
+    # Start the background approval expiry sweep
+    approval_service = arc_app.services.get("human_approval_service")
+    if approval_service is not None:
+        sweep_runner = ApprovalSweepRunner(approval_service)
+        await sweep_runner.start()
+        arc_app._sweep_runner = sweep_runner
+
+    # Start the background webhook retry sweep (Issue #136, V2-ADR-019)
+    webhook_pipeline_service = arc_app.services.get("webhook_pipeline_service")
+    if webhook_pipeline_service is not None:
+        retry_sweep_runner = WebhookRetrySweepRunner(webhook_pipeline_service)
+        await retry_sweep_runner.start()
+        arc_app._retry_sweep_runner = retry_sweep_runner
+
+    yield
+
+    # Stop the approval sweep before closing the database
+    sweep_runner = getattr(arc_app, "_sweep_runner", None)
+    if sweep_runner is not None:
+        await sweep_runner.stop()
+
+    # Stop the webhook retry sweep before closing the database
+    retry_sweep_runner = getattr(arc_app, "_retry_sweep_runner", None)
+    if retry_sweep_runner is not None:
+        await retry_sweep_runner.stop()
+    await arc_app.shutdown()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Arc",
-    description="Enterprise multi-tenant AI platform for IT Services organizations.",
+    description="An AI-accessible brain for a company: cited answers and governed skills.",
     version="0.1.0",
 )
 
@@ -103,59 +159,3 @@ app.include_router(auth_router)
 if os.getenv("APP_ENV") == "development":
     app.include_router(dev_router)
     app.include_router(dev_auth_router)
-
-
-@app.on_event("startup")
-async def startup_event():
-    """Initialize application on startup."""
-    await arc_app.initialize()
-
-    # Initialize Google OIDC service (if configured)
-    settings = get_security_settings()
-    if settings.google_oidc.is_configured:
-        google_config = GoogleConfig(
-            client_id=settings.google_oidc.client_id,
-            client_secret=settings.google_oidc.client_secret,
-            redirect_uri=settings.google_oidc.redirect_uri,
-        )
-        app.state.google_oidc_service = GoogleOIDCService(google_config, arc_app.db)
-        logger.info("Google OIDC authentication enabled")
-    else:
-        app.state.google_oidc_service = None
-        logger.info("Google OIDC not configured — using JWT authentication only")
-
-    # Initialize session service
-    app.state.session_service = SessionService(
-        arc_app.db,
-        expiry_hours=settings.session_expiry_hours,
-    )
-    app.state.db = arc_app.db
-
-    # Start the background approval expiry sweep (PRD §15)
-    approval_service = arc_app.services.get("human_approval_service")
-    if approval_service is not None:
-        sweep_runner = ApprovalSweepRunner(approval_service)
-        await sweep_runner.start()
-        arc_app._sweep_runner = sweep_runner
-
-    # Start the background webhook retry sweep (Issue #136, V2-ADR-019)
-    webhook_pipeline_service = arc_app.services.get("webhook_pipeline_service")
-    if webhook_pipeline_service is not None:
-        retry_sweep_runner = WebhookRetrySweepRunner(webhook_pipeline_service)
-        await retry_sweep_runner.start()
-        arc_app._retry_sweep_runner = retry_sweep_runner
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Shutdown application."""
-    # Stop the approval sweep before closing the database
-    sweep_runner = getattr(arc_app, "_sweep_runner", None)
-    if sweep_runner is not None:
-        await sweep_runner.stop()
-
-    # Stop the webhook retry sweep before closing the database
-    retry_sweep_runner = getattr(arc_app, "_retry_sweep_runner", None)
-    if retry_sweep_runner is not None:
-        await retry_sweep_runner.stop()
-    await arc_app.shutdown()

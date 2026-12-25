@@ -1,4 +1,4 @@
-"""Deterministic fake provider adapters (TRD 33 controlled/fake APIs).
+"""Deterministic fake provider adapters.
 
 The fake clients return fixed synthetic records so the connector slice is
 fully testable and demonstrable without live external accounts. They can

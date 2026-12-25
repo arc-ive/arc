@@ -385,7 +385,7 @@ class TestApprovedSearchHybrid:
 
 
 class TestRelevanceFloor:
-    """Relevance threshold filtering (PRD-17, issue #210).
+    """Relevance threshold filtering (issue #210).
 
     The floor is applied to dense cosine similarity, which is a
     comparable relevance signal.  Lexical-only matches are not floored

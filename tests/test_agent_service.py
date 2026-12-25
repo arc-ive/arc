@@ -726,7 +726,7 @@ class TestTraceDuration:
 
 
 class TestTraceMetadata:
-    """Verify trace captures the full TRD §19 metadata."""
+    """Verify trace captures the full metadata."""
 
     async def test_trace_captures_tenant_principal_goal_steps(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)

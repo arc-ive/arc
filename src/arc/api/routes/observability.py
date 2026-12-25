@@ -48,7 +48,7 @@ async def get_tenant_usage_summary(
         lambda: app_context.observability_service
     ),
 ) -> Dict[str, Any]:
-    """Tenant-scoped usage summary (PRD 17, TRD 17): aggregates ONLY.
+    """Tenant-scoped usage summary: aggregates ONLY.
 
     Requires authentication, the trusted tenant context, and
     ``observability:read``; the path tenant must match the trusted
@@ -218,7 +218,7 @@ async def list_agent_run_traces(
         lambda: app_context.observability_service
     ),
 ) -> Dict[str, Any]:
-    """List persisted agent execution traces (PRD 17 O-6).
+    """List persisted agent execution traces.
 
     Requires authentication, the trusted tenant context, and
     ``observability:read``; the path tenant must match the trusted
@@ -245,7 +245,7 @@ async def get_agent_run_trace(
         lambda: app_context.observability_service
     ),
 ) -> Dict[str, Any]:
-    """Read one persisted agent execution trace (PRD 17 O-6).
+    """Read one persisted agent execution trace.
 
     Requires authentication, the trusted tenant context, and
     ``observability:read``; the path tenant must match the trusted

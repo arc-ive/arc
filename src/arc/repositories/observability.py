@@ -8,9 +8,7 @@ AUTHORITATIVE subsystem tables:
 
 - tool_execution_records  (AI Tools owner)
 - connector_sync_records  (Connectors owner)
-- webhook_events          (Webhooks owner; MAY BE ABSENT while PR #34 is
-                            unmerged — detected via to_regclass and reported
-                            as unavailable instead of being duplicated)
+- webhook_events          (Webhooks owner)
 
 Every tenant-scoped aggregate enforces ``tenant_id`` at the SQL level.
 Passing ``tenant_id=None`` selects the PLATFORM view: strictly tenant-
@@ -239,26 +237,11 @@ class PostgreSQLObservabilityRepository:
             items_fetched=row["items"],
         )
 
-    async def _webhook_source_exists(self, conn) -> bool:
-        """Detect whether the authoritative webhook_events table exists.
-
-        While the Webhooks foundation (PR #34) is unmerged, main has no
-        such table. Observability reports the source as UNAVAILABLE rather
-        than creating any duplicate or replacement structure; once PR #34
-        merges, aggregation starts consuming it without redesign.
-        """
-        row = await conn.fetchrow(
-            "SELECT to_regclass($1) AS relation", self.WEBHOOK_SOURCE_RELATION
-        )
-        return row["relation"] is not None
-
     async def webhook_event_activity(
         self, tenant_id: Optional[str], hours: int
     ) -> WebhookEventActivityMetrics:
-        """Aggregate authoritative webhook events when the source exists."""
+        """Aggregate webhook events."""
         async with self.db._connection_pool.acquire() as conn:
-            if not await self._webhook_source_exists(conn):
-                return WebhookEventActivityMetrics(available=False)
             row = await conn.fetchrow(
                 f"""
                 SELECT COUNT(*) AS total,
@@ -271,7 +254,6 @@ class PostgreSQLObservabilityRepository:
                 hours,
             )
         return WebhookEventActivityMetrics(
-            available=True,
             total_events=row["total"],
             distinct_event_types=row["distinct_types"],
             total_payload_bytes=row["payload_bytes"],
@@ -312,7 +294,7 @@ class PostgreSQLObservabilityRepository:
         )
 
     # ------------------------------------------------------------------
-    # Agent execution trace (PRD 17 O-6)
+    # Agent execution trace
     # ------------------------------------------------------------------
     async def create_agent_run_record(self, record: AgentRunRecord) -> AgentRunRecord:
         """Persist one agent execution trace (best-effort callers only).
@@ -499,7 +481,7 @@ class PostgreSQLObservabilityRepository:
         )
 
     # ------------------------------------------------------------------
-    # Escalation count (PRD 17 O-7)
+    # Escalation count
     # ------------------------------------------------------------------
     async def escalation_count(self, tenant_id: Optional[str], hours: int) -> int:
         """Count human escalations (approved + rejected approvals).
@@ -530,7 +512,7 @@ class PostgreSQLObservabilityRepository:
             return False
 
     # ------------------------------------------------------------------
-    # LLM usage telemetry (V2-ADR-024, TRD 13, Issue #141)
+    # LLM usage telemetry (V2-ADR-024, Issue #141)
     # ------------------------------------------------------------------
     async def create_llm_usage_record(self, record: LlmUsageRecord) -> None:
         """Persist one LLM usage telemetry record (best-effort callers only)."""
