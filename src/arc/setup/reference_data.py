@@ -14,9 +14,8 @@ Reference environment:
 - 2 knowledge documents per tenant
 - 1 skill per tenant
 
-Application roles (ApplicationRole) are configured separately via the
-``APPLICATION_ROLE_ASSIGNMENTS`` environment variable and are NOT seeded
-here. See ``.env.example`` for the required configuration.
+Each membership is seeded with its application role; the platform
+administrator carries the platform flag. An existing row is never changed.
 
 This module is imported by ``Application._seed_bootstrap_data()`` and
 executed at application startup. It must never be exposed through an API.
@@ -66,10 +65,10 @@ _PLATFORM_ADMIN = {
     "id": "ref-platform-admin",
     "email": "platform-admin@arc-reference.example.com",
     "username": "Platform Administrator",
+    "is_platform_admin": True,
 }
 
-# Tenant users: (user_id_suffix, email, username, membership_role, application_role_hint)
-# application_role_hint is for documentation only; actual assignment is via env var.
+# Tenant users: (user_id_suffix, email, membership_role, application_role)
 _TENANT_USERS = [
     ("company-admin", "company-admin", "owner", "company_administrator"),
     ("ops-user", "ops-user", "member", "operations_user"),
@@ -168,12 +167,13 @@ def _insert_tenant_sql(tenant: dict) -> str:
 
 def _insert_user_sql(user: dict) -> str:
     return f"""
-    INSERT INTO users (id, email, username, status, created_at, updated_at)
+    INSERT INTO users (id, email, username, status, is_platform_admin, created_at, updated_at)
     SELECT
         '{user["id"]}',
         '{user["email"]}',
         '{user["username"]}',
         'active',
+        {user.get("is_platform_admin", False)},
         NOW(),
         NOW()
     WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = '{user["id"]}')
@@ -182,12 +182,14 @@ def _insert_user_sql(user: dict) -> str:
 
 def _insert_membership_sql(membership: dict) -> str:
     return f"""
-    INSERT INTO memberships (id, user_id, tenant_id, role, created_at, updated_at)
+    INSERT INTO memberships
+        (id, user_id, tenant_id, role, application_role, created_at, updated_at)
     SELECT
         '{membership["id"]}',
         '{membership["user_id"]}',
         '{membership["tenant_id"]}',
         '{membership["role"]}',
+        '{membership["application_role"]}',
         NOW(),
         NOW()
     WHERE NOT EXISTS (
@@ -314,7 +316,7 @@ async def seed_reference_data(conn: asyncpg.Connection, knowledge_service=None) 
     # 3. Tenant users and memberships
     for tenant in _TENANTS:
         tenant_slug = tenant["id"].replace("ref-", "")
-        for suffix, email_suffix, membership_role, _app_role in _TENANT_USERS:
+        for suffix, email_suffix, membership_role, application_role in _TENANT_USERS:
             user_id = f"ref-{tenant_slug}-{suffix}"
             user = {
                 "id": user_id,
@@ -328,6 +330,7 @@ async def seed_reference_data(conn: asyncpg.Connection, knowledge_service=None) 
                 "user_id": user_id,
                 "tenant_id": tenant["id"],
                 "role": membership_role,
+                "application_role": application_role,
             }
             await conn.execute(_insert_membership_sql(membership))
 

@@ -4,8 +4,7 @@ from starlette.concurrency import run_in_threadpool
 
 from arc.db.connection import NotFoundError
 from arc.domain.models import Job, KnowledgeSource, TenantContext
-from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE
-from arc.security.dependencies import get_authorization_service
+from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE, AuthorizationService
 from arc.security.models import AuthenticatedPrincipal, Permission
 from arc.services.connector_sync import ConnectorSyncError
 from arc.services.document_extraction import (
@@ -73,7 +72,8 @@ async def _member_context(tenant_contexts, job: Job, permission: Permission) -> 
     except (NotFoundError, TenantSuspendedError, ValueError):
         raise DoNotRetry("not_permitted")
     principal = AuthenticatedPrincipal(user_id=context.user_id)
-    if not get_authorization_service().has_permission(principal, permission):
+    authorization = AuthorizationService({context.user_id: context.application_role})
+    if not authorization.has_permission(principal, permission):
         raise DoNotRetry("not_permitted")
     return context
 

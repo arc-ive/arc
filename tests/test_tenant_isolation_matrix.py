@@ -398,3 +398,20 @@ class TestMembershipIsolation:
 
         response = client.get(f"/tenants/{tenant_b.id}/users", headers=_auth(token_a))
         assert response.status_code == 403
+
+    async def test_cannot_change_a_role_in_another_tenant(
+        self, client, repositories, make_token, authorization_override
+    ):
+        tenant_a, token_a, tenant_b, token_b = await _two_tenants(
+            client, repositories, make_token, authorization_override
+        )
+        victim = await _user(repositories, tenant_b.id)
+
+        response = client.put(
+            f"/tenants/{tenant_b.id}/memberships/{victim.id}",
+            headers=_auth(token_a),
+            json={"application_role": "company_administrator"},
+        )
+        assert response.status_code == 403
+        membership = await repositories[2].get_by_user_and_tenant(victim.id, tenant_b.id)
+        assert membership.application_role is ApplicationRole.EMPLOYEE

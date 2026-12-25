@@ -11,6 +11,7 @@ import pytest
 
 from arc.api.context import app_context
 from arc.domain.models import Membership, Tenant, User
+from arc.main import app
 from arc.repositories.jobs import PostgreSQLJobRepository
 from arc.security.models import ApplicationRole
 from arc.services.jobs import DoNotRetry, JobService
@@ -204,8 +205,6 @@ async def test_stop_releases_an_unfinished_job(db, clean_jobs, tenants):
 def test_the_app_shuts_down_cleanly_with_a_job_running(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from arc.main import app
-
     monkeypatch.setattr(JobService, "start", _START_WORKER)
     started = []
 
@@ -330,6 +329,32 @@ async def test_a_removed_members_job_does_not_run(
             "SELECT count(*) FROM knowledge_documents WHERE tenant_id = $1", tenant.id
         )
     assert stored == 0
+
+
+@pytest.mark.parametrize(
+    "role,outcome",
+    [
+        (ApplicationRole.COMPANY_ADMINISTRATOR, ("succeeded", None)),
+        (ApplicationRole.EMPLOYEE, ("failed", "not_permitted")),
+    ],
+)
+async def test_the_stored_role_decides_when_the_job_runs(
+    client, db, clean_jobs, seeded, make_token, authorization_override, role, outcome
+):
+    tenant, user, membership = seeded
+    authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
+    headers = {"Authorization": f"Bearer {make_token(user.id)}"}
+    job_id = _upload(client, tenant.id, headers).json()["job_id"]
+    async with db._connection_pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE memberships SET application_role = $2 WHERE id = $1", membership.id, role.value
+        )
+    # Without the override the worker reads the role from the database.
+    app.dependency_overrides.clear()
+    run_jobs(client)
+
+    job = await PostgreSQLJobRepository(db).get(tenant.id, job_id)
+    assert (job.status, job.error_kind) == outcome
 
 
 async def test_a_sync_runs_as_a_job_and_a_failed_one_can_be_retried(

@@ -79,10 +79,6 @@ async def main() -> None:
         print(f"  Connector configs:  {connector_count}")
         print(f"  Knowledge docs:     {knowledge_count}")
         print(f"  Skills:             {skill_count}")
-        print()
-        print("Application role assignments must be configured via")
-        print("the APPLICATION_ROLE_ASSIGNMENTS environment variable.")
-        print("See .env.example for the required format.")
 
     finally:
         await conn.close()

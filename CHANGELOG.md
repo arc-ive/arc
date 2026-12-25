@@ -10,6 +10,12 @@ ARC moves from a team project to a single maintainer.
   companies are created only in development.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
 
+### Changed: roles
+
+- Roles are stored per company and changed on the People screen. `APPLICATION_ROLE_ASSIGNMENTS` is gone: set
+  `PLATFORM_ADMIN_EMAIL` for the first platform administrator. After upgrading, every existing member other than the demo
+  people is an employee until someone sets their role.
+
 ### Fixed
 
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.

@@ -412,7 +412,7 @@ async def test_upload_applies_the_configured_ocr_page_limit(monkeypatch):
 
     monkeypatch.setenv("OCR_MAX_PAGES", "3")
     monkeypatch.setattr(job_handlers, "extract", extract)
-    monkeypatch.setattr(job_handlers, "get_authorization_service", MagicMock())
+    monkeypatch.setattr(job_handlers, "AuthorizationService", MagicMock())
     tenant_contexts = SimpleNamespace(create_tenant_context=AsyncMock(return_value=_context("t")))
     jobs = MagicMock()
     jobs.repository.get_upload = AsyncMock(
