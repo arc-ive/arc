@@ -27,8 +27,8 @@ function Isolation() {
         ))}
       </ul>
       <p>
-        Every query asks for one company only. The server fills that in from your membership, never from the
-        request, so the other files are not hidden from you. They are never found.
+        Every query asks for one company only, and Postgres checks it again. The server takes the company from your
+        membership, never from the request. So the other files are not hidden from you. They are never found.
       </p>
     </div>
   )

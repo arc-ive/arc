@@ -179,10 +179,10 @@ h1 { font-size: min(5.3vw, 11.4svh, 6.6rem); line-height: 1.07; }
 .ticket-order { font: 400 1.35em/1.2 var(--site-display); margin-bottom: 0.3em; }
 .plane .ticket { position: absolute; left: -12em; top: 0; width: 12.4em; white-space: nowrap; opacity: 0; will-change: transform; }
 
-/* A stamp hits, it does not float in. */
+/* A stamp hits, it does not float in. It hangs over the edge, so the sentence beside it stays readable. */
 .stamp {
-  position: absolute; z-index: 3; right: 0.5em; top: 1.9em; padding: 0.3em 0.55em 0.36em;
-  font: 400 2em/1 var(--site-display); color: var(--site-blue);
+  position: absolute; z-index: 3; right: -1em; top: 2.5em; padding: 0.3em 0.55em 0.36em;
+  font: 400 1.6em/1 var(--site-display); color: var(--site-blue);
   border: 0.14em solid; transform: rotate(-9deg) scale(1.9); opacity: 0;
   transition: transform 0.12s, opacity 0.08s;
 }
