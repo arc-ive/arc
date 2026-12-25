@@ -29,6 +29,9 @@ ARC moves from a team project to a single maintainer.
 
 ### Changed
 
+- Connector syncs and file uploads run in the background and survive a restart. Both now answer `202` with a `job_id`
+  instead of the result; follow it at `GET /tenants/{id}/jobs/{job_id}`. The web app shows progress, the last sync and why
+  something failed.
 - New README, contributor guide, code of conduct, security policy and documentation. They replace the team-era documents.
 - API code is split into one module per area under `src/arc/api/routes/`. No endpoint changed.
 - The observability summaries no longer return `webhooks.available` and `webhook_source_available`. They were always true.

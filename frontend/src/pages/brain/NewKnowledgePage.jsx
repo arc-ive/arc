@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import {
   createKnowledge,
   uploadKnowledge,
   KNOWLEDGE_SOURCES,
 } from '../../api/endpoints/knowledge.js'
+import { getJob } from '../../api/endpoints/jobs.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
 import { sourceLabels } from '../../lib/sources.js'
@@ -46,6 +47,30 @@ export function NewKnowledgePage() {
   // A chosen file replaces the typed content entirely. Keeping both
   // would leave the page ambiguous about which one is the document.
   const [file, setFile] = useState(null)
+  // An upload is read and indexed in the background; this is the job doing it.
+  const [jobId, setJobId] = useState(null)
+
+  const openDocument = (documentId) => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.knowledge(tenantId) })
+    navigate(`/app/t/${encodeURIComponent(tenantId)}/knowledge/${documentId}`)
+  }
+
+  const job = useQuery({
+    queryKey: queryKeys.job(tenantId, jobId),
+    queryFn: () => getJob(tenantId, jobId),
+    enabled: Boolean(jobId),
+    refetchInterval: (query) =>
+      ['succeeded', 'failed'].includes(query.state.data?.status) ? false : 1000,
+  })
+  const jobStatus = job.data?.status
+  const documentId = job.data?.result?.document_id
+  const processing = Boolean(jobId) && !job.isError && !['succeeded', 'failed'].includes(jobStatus)
+
+  useEffect(() => {
+    if (documentId) openDocument(documentId)
+    // openDocument changes on every render; only a new document should navigate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentId])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -63,10 +88,7 @@ export function NewKnowledgePage() {
             content: form.content,
             version: Number(form.version) || 1,
           }),
-    onSuccess: (doc) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.knowledge(tenantId) })
-      navigate(`/app/t/${encodeURIComponent(tenantId)}/knowledge/${doc.id}`)
-    },
+    onSuccess: (data) => (data.job_id ? setJobId(data.job_id) : openDocument(data.id)),
     onError: (err) => setErrors({ api: errorMessage(err) }),
   })
 
@@ -91,9 +113,14 @@ export function NewKnowledgePage() {
     const next = validate()
     setErrors(next)
     if (Object.keys(next).length === 0) {
+      setJobId(null)
       mutation.mutate()
     }
   }
+
+  const busy = mutation.isPending || processing
+  const jobError =
+    jobStatus === 'failed' ? job.data.error : job.isError ? errorMessage(job.error) : null
 
   const backTo = `/app/t/${encodeURIComponent(tenantId)}/knowledge`
   const words = form.content.trim() ? form.content.trim().split(/\s+/).length : 0
@@ -125,7 +152,7 @@ export function NewKnowledgePage() {
             required
             value={form.source}
             onChange={(e) => setForm({ ...form, source: e.target.value })}
-            disabled={mutation.isPending}
+            disabled={busy}
           >
             {KNOWLEDGE_SOURCES.map((s) => (
               <option key={s} value={s}>
@@ -145,7 +172,7 @@ export function NewKnowledgePage() {
               value={form.version}
               onChange={(e) => setForm({ ...form, version: e.target.value })}
               error={errors.version}
-              disabled={mutation.isPending}
+              disabled={busy}
               hint="1 or higher."
             />
           )}
@@ -157,7 +184,7 @@ export function NewKnowledgePage() {
             value={form.provenance}
             onChange={(e) => setForm({ ...form, provenance: e.target.value })}
             error={errors.provenance}
-            disabled={mutation.isPending}
+            disabled={busy}
             hint={
               file
                 ? "Optional for an upload — the filename is used when this is blank. It becomes the document's identity, and it is what a reader sees cited in an answer."
@@ -181,7 +208,7 @@ export function NewKnowledgePage() {
               <button
                 type="button"
                 onClick={() => setFile(null)}
-                disabled={mutation.isPending}
+                disabled={busy}
                 className="rounded text-[13px] text-fg-muted underline underline-offset-2 transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
               >
                 Remove
@@ -204,7 +231,7 @@ export function NewKnowledgePage() {
               value={form.content}
               onChange={(e) => setForm({ ...form, content: e.target.value })}
               error={errors.content}
-              disabled={mutation.isPending}
+              disabled={busy}
               textareaClassName="font-mono text-[13.5px] leading-relaxed"
             />
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
@@ -214,7 +241,7 @@ export function NewKnowledgePage() {
                   type="file"
                   className="sr-only"
                   accept=".txt,.md,.markdown,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  disabled={mutation.isPending}
+                  disabled={busy}
                   onChange={(e) => {
                     const chosen = e.target.files?.[0]
                     if (chosen) setFile(chosen)
@@ -232,9 +259,18 @@ export function NewKnowledgePage() {
           </div>
         )}
 
-        {errors.api && (
+        {processing && (
+          <p role="status" className="mt-6 text-[14px] text-fg-subtle">
+            {jobStatus === 'running'
+              ? 'Reading and indexing the file…'
+              : 'The file is waiting to be read…'}{' '}
+            You can leave this page, it carries on.
+          </p>
+        )}
+
+        {(errors.api || jobError) && (
           <div className="mt-6">
-            <InlineError>{errors.api}</InlineError>
+            <InlineError>{errors.api || jobError}</InlineError>
           </div>
         )}
 
@@ -244,11 +280,11 @@ export function NewKnowledgePage() {
             onClick={() => navigate(backTo)}
             disabled={mutation.isPending}
           >
-            Cancel
+            {processing ? 'Close' : 'Cancel'}
           </Button>
           <Button
             type="submit"
-            isLoading={mutation.isPending}
+            isLoading={busy}
             loadingText="Creating…"
           >
             Create document

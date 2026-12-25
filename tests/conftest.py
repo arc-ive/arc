@@ -22,6 +22,7 @@ from arc.security.authorization import AuthorizationService
 from arc.security.dependencies import get_authorization_service
 from arc.security.jwt import JwtService
 from arc.security.settings import SecuritySettings, get_security_settings
+from arc.services.jobs import JobService
 
 TEST_JWT_SECRET = "test-jwt-secret-0123456789-abcdef"
 
@@ -176,6 +177,28 @@ def _skip_demo_seeding():
     """Demo companies are most of the cost of an app start; tests that need them seed explicitly."""
     with patch.object(Application, "_seed_reference_data", AsyncMock()):
         yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_background_worker():
+    """Tests run queued jobs themselves with ``run_jobs``, so none finishes mid-assertion."""
+    with patch.object(JobService, "start", lambda self: None):
+        yield
+
+
+def run_jobs(client) -> None:
+    """Run every job that is due, inside the app, until none are left."""
+    from arc.api.context import app_context
+
+    async def drain():
+        jobs = app_context.job_service
+        while job := await jobs.claim():
+            await jobs.execute(job)
+
+    # The worker asks the same authorization service the test gave the API.
+    override = app.dependency_overrides.get(get_authorization_service, get_authorization_service)
+    with patch("arc.services.job_handlers.get_authorization_service", override):
+        client.portal.call(drain)
 
 
 @pytest.fixture
