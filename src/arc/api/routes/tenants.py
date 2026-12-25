@@ -96,7 +96,7 @@ async def get_authenticated_profile(
     return {
         "user_id": principal.user_id,
         "email": user.email if user else None,
-        "display_name": user.display_name if user else None,
+        "display_name": (user.display_name or user.username) if user else None,
         "avatar_url": user.avatar_url if user else None,
         "role": role.value if role else None,
         "permissions": permissions_of(role),

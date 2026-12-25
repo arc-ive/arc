@@ -27,7 +27,7 @@ import { documentTitle } from './knowledge.js'
  * their raw value as the label rather than being dropped — losing a source
  * silently would be worse than showing an ugly one.
  */
-export function parseCitation(citation, tenantId) {
+export function parseCitation(citation, tenantId, titles = {}) {
   const raw = String(citation ?? '').trim()
   if (!raw) return null
 
@@ -38,10 +38,13 @@ export function parseCitation(citation, tenantId) {
   return {
     documentId,
     chunkIndex,
-    // Document ids are tenant-prefixed ("ref-acme-technologies-employee-
-    // handbook"). Repeating the workspace name inside every source label,
-    // on a page that already names the workspace in the sidebar, is noise.
-    label: documentTitle({ id: stripTenantPrefix(documentId, tenantId) }),
+    // Without a title the id has to do. Reference ids are tenant-prefixed
+    // ("ref-acme-technologies-employee-handbook"), and repeating the
+    // workspace name inside every source label is noise.
+    label: documentTitle({
+      id: stripTenantPrefix(documentId, tenantId),
+      provenance: titles[documentId],
+    }),
     raw,
   }
 }
@@ -60,11 +63,11 @@ function stripTenantPrefix(documentId, tenantId) {
  * list of documents, not the list of slices, so repeats collapse and the
  * numbering counts documents.
  */
-export function parseCitations(citations = [], tenantId) {
+export function parseCitations(citations = [], tenantId, titles) {
   const seen = new Map()
 
   for (const citation of citations) {
-    const parsed = parseCitation(citation, tenantId)
+    const parsed = parseCitation(citation, tenantId, titles)
     if (!parsed) continue
     const existing = seen.get(parsed.documentId)
     if (existing) {

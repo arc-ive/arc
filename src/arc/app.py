@@ -18,6 +18,7 @@ from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
 from arc.repositories.skill_execution import PostgreSQLSkillExecutionRecordRepository
+from arc.repositories.skill_extraction import PostgreSQLSkillExtractionRepository
 from arc.repositories.skills import PostgreSQLSkillRepository
 from arc.repositories.tenancy import (
     PostgreSQLMembershipRepository,
@@ -26,7 +27,7 @@ from arc.repositories.tenancy import (
 )
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
-from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE
+from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE, SKILL_CREATE
 from arc.security.encryption import EncryptionError, EncryptionService
 from arc.services.agent import AgentExecutionService
 from arc.services.approvals import HumanApprovalService
@@ -47,11 +48,13 @@ from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.job_handlers import (
     APPROVAL_SWEEP_JOB,
     CONNECTOR_SYNC_JOB,
+    EXTRACTION_JOB,
     PRUNE_JOB,
     REINDEX_JOB,
     UPLOAD_JOB,
     WEBHOOK_SWEEP_JOB,
     connector_sync_handler,
+    extraction_handler,
     upload_handler,
 )
 from arc.services.jobs import JobService
@@ -63,6 +66,7 @@ from arc.services.ocr import build_ocr_provider
 from arc.services.pii import PiiGuardService
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
+from arc.services.skill_extraction import SkillExtractionService
 from arc.services.skills import SkillService
 from arc.services.tools import ToolExecutionService, build_platform_tool_registry
 from arc.services.webhook_config import WebhookEndpointStore, validate_webhook_endpoints
@@ -169,6 +173,7 @@ class Application:
             "knowledge_chunk": PostgreSQLKnowledgeChunkRepository(self.db),
             "skill": PostgreSQLSkillRepository(self.db),
             "skill_execution_record": PostgreSQLSkillExecutionRecordRepository(self.db),
+            "skill_extraction": PostgreSQLSkillExtractionRepository(self.db),
             "tool_execution": PostgreSQLToolExecutionRepository(self.db),
             "webhook_events": PostgreSQLWebhookEventRepository(self.db),
             "observability": PostgreSQLObservabilityRepository(self.db),
@@ -290,6 +295,9 @@ class Application:
             knowledge_repo=self.repositories["knowledge"],
         )
 
+        # A changed document flags the skills that quote it.
+        self.services["knowledge_service"].skill_service = self.services["skill_service"]
+
         # Initialize the skill execution engine (delegates ALL actions to
         # the tool service above).
         self.services["skill_execution_service"] = SkillExecutionService(
@@ -356,6 +364,17 @@ class Application:
             pii_guard=pii_guard,
             run_repo=self.repositories["observability"],
             encryption_service=self.services["tool_service"].encryption_service,
+        )
+
+        self.services["skill_extraction_service"] = SkillExtractionService(
+            repository=self.repositories["skill_extraction"],
+            knowledge_service=self.services["knowledge_service"],
+            skill_service=self.services["skill_service"],
+            retrieval_service=retrieval_service,
+            tool_registry=self.services["tool_service"].registry,
+            llm_provider=build_llm_provider(get_llm_settings()),
+            pii_guard=pii_guard,
+            observability_service=observability_service,
         )
 
         # Initialize connector synchronization (provider integrations):
@@ -454,6 +473,12 @@ class Application:
             ),
             permission=KNOWLEDGE_CREATE,
             retryable=False,
+        )
+
+        jobs.register(
+            EXTRACTION_JOB,
+            extraction_handler(tenant_contexts, self.services["skill_extraction_service"]),
+            permission=SKILL_CREATE,
         )
 
         async def expire_approvals(job):

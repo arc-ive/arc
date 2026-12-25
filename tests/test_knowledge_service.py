@@ -104,7 +104,13 @@ class FakeKnowledgeRepository:
         return document
 
     async def update_document_with_chunks(
-        self, document, chunks, embeddings, expected_version=None, expected_updated_at=None
+        self,
+        document,
+        chunks,
+        embeddings,
+        expected_version=None,
+        expected_updated_at=None,
+        changed_by=None,
     ) -> KnowledgeDocument:
         stored = self.by_id.get(document.id)
         if stored is None or stored.tenant_id != document.tenant_id:

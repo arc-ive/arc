@@ -231,6 +231,18 @@ class TestOpenRouterProviderComplete:
         assert result == "ok"
         assert call_count == 2
 
+    def test_complete_json_asks_for_room_for_a_long_reply(self):
+        sent = {}
+
+        def handler(request):
+            sent.update(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": None}}]})
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        provider = OpenRouterProvider(api_key="k", model="m", client=client)
+        assert provider.complete_json("prompt") == ""
+        assert (sent["max_tokens"], sent["temperature"]) == (8000, 0)
+
     def test_complete_sends_correct_request(self):
         captured = {}
 

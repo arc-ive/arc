@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
-import { CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react'
+import { useLocation, useParams } from 'react-router-dom'
+import { AgentResult } from './AgentResult.jsx'
+import { StatusBadge } from './AgentStatusBadge.jsx'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { getAgentRun, listAgentRuns, runAgent } from '../../api/endpoints/agent.js'
 import { queryKeys } from '../../api/queryKeys.js'
@@ -11,7 +12,6 @@ import { cn } from '../../lib/cn.js'
 import { errorMessage } from '../../api/errors.js'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card, CardContent } from '../../components/ui/Card.jsx'
-import { Badge } from '../../components/ui/Badge.jsx'
 import { Textarea } from '../../components/ui/Textarea.jsx'
 import { Spinner } from '../../components/ui/Spinner.jsx'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
@@ -28,26 +28,6 @@ import { LoadMore } from '../../components/ui/LoadMore.jsx'
  * gated independently: an employee may start a run without being able to
  * read the tenant's run history.
  */
-
-const STATUS_STYLE = {
-  succeeded: { variant: 'emerald', icon: CheckCircle2, label: 'Succeeded' },
-  failed: { variant: 'danger', icon: XCircle, label: 'Failed' },
-  approval_required: { variant: 'warning', icon: ShieldAlert, label: 'Approval required' },
-  max_steps_reached: { variant: 'neutral', icon: Clock, label: 'Max steps reached' },
-}
-
-function StatusBadge({ status }) {
-  const style = STATUS_STYLE[status] ?? { variant: 'neutral', icon: Clock, label: status ?? 'Unknown' }
-  const Icon = style.icon
-  return (
-    <Badge variant={style.variant}>
-      <span className="flex items-center gap-1">
-        <Icon className="size-3" />
-        {style.label}
-      </span>
-    </Badge>
-  )
-}
 
 function RunSteps({ steps }) {
   if (!steps || steps.length === 0) {
@@ -84,7 +64,7 @@ function RunSteps({ steps }) {
               )}
               {step.status && <StatusBadge status={step.status} />}
             </div>
-            {step.error_kind && (
+            {step.error_kind && step.status !== 'refused' && (
               <p className="measure mt-1.5 text-[13px] leading-relaxed text-fg-muted">
                 {runFailureReason(step.error_kind)}
               </p>
@@ -137,7 +117,13 @@ function RunCard({ run, tenantId, canReadHistory }) {
           </div>
         </div>
 
-        {run.error_kind && (
+        {run.status === 'needs_input' && (
+          <p className="measure mt-3 text-[13.5px] leading-relaxed text-fg-subtle">
+            The agent asked a question. It is not saved, so start the goal again to answer it.
+          </p>
+        )}
+
+        {run.error_kind && run.status !== 'refused' && (
           <p className="measure mt-3 text-[13.5px] leading-relaxed text-fg-subtle">
             {runFailureReason(run.error_kind)}
           </p>
@@ -169,6 +155,8 @@ export function AgentRunsPage() {
   const { can } = useCapabilities()
   const queryClient = useQueryClient()
   const [goal, setGoal] = useState('')
+  // The run being followed. The approvals page hands one over when the agent asks something.
+  const [current, setCurrent] = useState(useLocation().state?.run ?? null)
 
   const canExecute = can('agent:execute')
   const canReadHistory = can('observability:read')
@@ -181,7 +169,8 @@ export function AgentRunsPage() {
 
   const startMutation = useMutation({
     mutationFn: () => runAgent(tenantId, { goal: goal.trim() }),
-    onSuccess: () => {
+    onSuccess: (run) => {
+      setCurrent(run)
       setGoal('')
       queryClient.invalidateQueries({ queryKey: queryKeys.agentRuns(tenantId) })
     },
@@ -238,20 +227,7 @@ export function AgentRunsPage() {
               </div>
             )}
 
-            {startMutation.isSuccess && startMutation.data && (
-              <div className="mt-3 rounded-lg border border-line/80 bg-surface p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] text-fg-subtle">Run started</span>
-                  <StatusBadge status={startMutation.data.status} />
-                </div>
-                {startMutation.data.error_kind && (
-                  <p className="mt-1 text-[13px] text-danger">
-                    {runFailureReason(startMutation.data.error_kind)}
-                  </p>
-                )}
-                <RunSteps steps={startMutation.data.steps} />
-              </div>
-            )}
+            {current && <AgentResult key={current.id} run={current} onChange={setCurrent} />}
           </CardContent>
         </Card>
       )}

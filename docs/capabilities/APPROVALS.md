@@ -31,7 +31,7 @@ consumed with materially different arguments.
 
 Two separate concepts, which V2-ADR-011 says must not be merged:
 
-- **Skill-level approval** — `skill.approval_required` stops a Skill.
+- **An approval step in a skill** — a person must agree before the run goes on.
 - **Tool-level approval** — `REQUIRE_HUMAN_APPROVAL` execution policy
   stops one tool call.
 

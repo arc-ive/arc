@@ -292,6 +292,9 @@ _current_llm_failed_usage: ContextVar[Optional[LlmUsageReport]] = ContextVar(
 _OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 _WORKERS_AI_DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
 _OPENROUTER_DEFAULT_TIMEOUT = httpx.Timeout(60.0)
+# Background work: a long structured reply from a small model can take minutes.
+_EXTRACTION_TIMEOUT = httpx.Timeout(180.0)
+_EXTRACTION_MAX_TOKENS = 8000
 _DEFAULT_MAX_RETRIES = 3
 _DEFAULT_BASE_DELAY = 0.5
 _DEFAULT_MAX_DELAY = 4.0
@@ -464,7 +467,12 @@ class OpenRouterProvider:
             )
         return choices[0]["message"]["content"]
 
-    def _post(self, messages: list[dict[str, str]], **kwargs: Any) -> str:
+    def _post(
+        self,
+        messages: list[dict[str, str]],
+        timeout: Optional[httpx.Timeout] = None,
+        **kwargs: Any,
+    ) -> str:
         """POST to the chat completions endpoint with bounded retry.
 
         Transient failures (429, 5xx, timeouts, connection errors, empty
@@ -509,7 +517,7 @@ class OpenRouterProvider:
         }
 
         owned_client = self._client is None
-        client = self._client or httpx.Client(timeout=self._timeout)
+        client = self._client or httpx.Client(timeout=timeout or self._timeout)
         last_error: Optional[Exception] = None
         last_error_kind: Optional[str] = None
         max_attempts = 1 + self._max_retries
@@ -634,6 +642,20 @@ class OpenRouterProvider:
         if not answer or not answer.strip():
             raise LlmError(f"{self._provider} returned an empty answer")
         return answer
+
+    def complete_json(self, prompt: str) -> str:
+        """Return a long, steady reply to a prompt that asks for JSON. The caller parses it.
+
+        ``max_tokens`` is explicit because Workers AI models may stop after 256 by default.
+        Their JSON mode does not list the small free models, so it is not requested.
+        """
+        reply = self._post(
+            [{"role": "user", "content": prompt}],
+            timeout=_EXTRACTION_TIMEOUT,
+            max_tokens=_EXTRACTION_MAX_TOKENS,
+            temperature=0,
+        )
+        return reply or ""
 
     # -- ToolProposingLlm ---------------------------------------------------
 

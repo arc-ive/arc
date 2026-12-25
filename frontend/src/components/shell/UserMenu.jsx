@@ -2,12 +2,15 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LogOut, UserCircle2 } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth.js'
+import { useMe } from '../../auth/useMe.js'
 import { useDismissable } from '../../lib/useDismissable.js'
 import { cn } from '../../lib/cn.js'
 import { Avatar } from '../ui/Avatar.jsx'
 
 export function UserMenu() {
   const { principal, signOut } = useAuth()
+  const me = useMe()
+  const name = me.data?.display_name || me.data?.email || principal?.sub
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -32,9 +35,9 @@ export function UserMenu() {
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400',
         )}
       >
-        <Avatar name={principal?.sub} size="sm" />
+        <Avatar name={name} size="sm" />
         <span className="hidden max-w-28 truncate text-[13px] font-medium text-fg-subtle sm:block">
-          {principal?.sub}
+          {name}
         </span>
       </button>
 
@@ -45,10 +48,10 @@ export function UserMenu() {
           className="absolute right-0 top-11 z-40 w-60 overflow-hidden rounded-xl border border-line bg-raised shadow-overlay animate-scale-in"
         >
           <div className="flex items-center gap-2.5 border-b border-line/70 px-3.5 py-3">
-            <Avatar name={principal?.sub} />
+            <Avatar name={name} />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium text-fg">
-                {principal?.sub}
+                {name}
               </p>
               <p className="text-[11px] text-fg-muted">
                 {'Signed in via session'}

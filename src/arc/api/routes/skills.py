@@ -21,6 +21,7 @@ from arc.security.authorization import (
     SKILL_UPDATE,
 )
 from arc.security.dependencies import require_tenant_permission
+from arc.services.skill_sources import unsupported_numbers
 from arc.services.skills import SkillService
 
 router = APIRouter()
@@ -64,6 +65,7 @@ def _detail(skill: Skill, service: SkillService) -> Dict[str, Any]:
             "created_by": draft.created_by,
             "created_at": draft.created_at.isoformat(),
             "problems": service.problems(draft.definition),
+            "hints": unsupported_numbers(draft.definition),
         },
     }
 

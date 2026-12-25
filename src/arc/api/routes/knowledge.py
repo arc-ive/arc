@@ -6,6 +6,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Path,
     Query,
     Request,
     UploadFile,
@@ -151,7 +152,7 @@ async def search_knowledge(
 def _intelligence_answer_response(answer: IntelligenceAnswer) -> Dict[str, Any]:
     """Serialize an IntelligenceAnswer for API responses.
 
-    Only the answer text, citation references, and retrieval metadata are
+    Only the answer text, citations with their titles, and retrieval metadata are
     exposed. The LLM's raw prompt is never exposed, and no security
     internals (prompt construction, provider identity, error details) are
     included.
@@ -163,6 +164,7 @@ def _intelligence_answer_response(answer: IntelligenceAnswer) -> Dict[str, Any]:
         "query": answer.query,
         "answer": answer.answer,
         "citations": answer.citations,
+        "titles": answer.titles,
         "retrieval_method": answer.retrieval_method.value,
         "context_used": answer.context_used,
         "tool_executions": answer.tool_executions,
@@ -530,6 +532,49 @@ async def list_knowledge_documents(
         context, params.limit, params.offset
     )
     return paginate([_knowledge_document_payload(d) for d in documents], total, params)
+
+
+@router.get(
+    "/tenants/{tenant_id}/documents/{document_id}/versions",
+    responses=AUTHENTICATED_ERROR_RESPONSES,
+)
+async def list_document_versions(
+    tenant_id: str,
+    document_id: str,
+    limit: Optional[int] = Query(default=None),
+    offset: Optional[int] = Query(default=None),
+    context: TenantContext = Depends(require_tenant_permission(KNOWLEDGE_READ)),
+    knowledge_service: KnowledgeService = Depends(lambda: app_context.knowledge_service),
+) -> Dict[str, Any]:
+    """List the versions of a document, newest first, without their text."""
+    _require_path_tenant_matches_context(tenant_id, context)
+    params = PaginationParams.from_query(limit, offset)
+    try:
+        versions, total = await knowledge_service.list_versions(
+            context, document_id, params.limit, params.offset
+        )
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    return paginate(versions, total, params)
+
+
+@router.get(
+    "/tenants/{tenant_id}/documents/{document_id}/versions/{version}",
+    responses=AUTHENTICATED_ERROR_RESPONSES,
+)
+async def get_document_version(
+    tenant_id: str,
+    document_id: str,
+    version: int = Path(ge=1, le=2**31 - 1),
+    context: TenantContext = Depends(require_tenant_permission(KNOWLEDGE_READ)),
+    knowledge_service: KnowledgeService = Depends(lambda: app_context.knowledge_service),
+) -> Dict[str, Any]:
+    """Read the masked text of one version of a document."""
+    _require_path_tenant_matches_context(tenant_id, context)
+    try:
+        return await knowledge_service.get_version(context, document_id, version)
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Document version not found")
 
 
 # Read granularity for capped uploads. Small enough that an oversized

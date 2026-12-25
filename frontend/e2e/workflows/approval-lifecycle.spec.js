@@ -1,49 +1,26 @@
 // Phase 3A: approval lifecycle end to end.
-// Requester (ops-user) triggers a gated tool via the Skills UI → pending
-// approval → decider (company-admin) approves in the approvals queue →
-// requester resumes via API → executes → replay refused. Reject path too.
-// Four-eyes is real: requester and decider are different principals in
-// isolated browser contexts.
+// Requester (ops-user) runs a skill with a gated tool → pending approval → decider
+// (company-admin) approves in the queue → requester continues → replay refused. Reject path too.
+// Four-eyes is real: requester and decider are different principals in isolated browser contexts.
 import { test, expect } from '@playwright/test'
 import { watchBrowserHealth, expectHealthyBrowser } from '../helpers/browser-health.js'
 import { apiUrl, csrfHeaders } from '../helpers/api.js'
 import { requesterContext, deciderContext } from '../helpers/two-users.js'
+import { publishToolSkill } from '../helpers/skills.js'
 
 const TENANT_ID = 'ref-acme-technologies'
 
-async function createGatedSkill(api, headers, stamp) {
-  // Created as company-admin: ops-user holds skill:execute but not
-  // skill:create, mirroring the real separation of duties.
-  const response = await api.post(`${apiUrl()}/tenants/${TENANT_ID}/skills`, {
-    headers,
-    data: {
-      name: `E2E Approval Skill ${stamp}`,
-      purpose: 'E2E approval lifecycle',
-      allowed_tools: ['grant_temporary_access'],
-    },
-  })
-  expect(response.ok(), `skill create failed: ${await response.text()}`).toBeTruthy()
-  return (await response.json()).id
-}
-
-async function triggerApproval(page, skillId, stamp, justification) {
-  await page.goto(`/app/t/${TENANT_ID}/skills`)
-  await page.getByTitle(new RegExp(`Execute.*${stamp}`)).click()
-  const toolCalls = page.getByPlaceholder(/"tool_name"/)
-  await expect(toolCalls).toBeVisible()
-  await toolCalls.clear()
-  await toolCalls.fill(
-    `[{"tool_name": "grant_temporary_access", "input": {"justification": "${justification}"}}]`,
-  )
+async function triggerApproval(page, skillId, justification) {
+  await page.goto(`/app/t/${TENANT_ID}/skills/${skillId}`)
+  await page.getByLabel('Justification').fill(justification)
   const submitted = page.waitForResponse(
     (response) =>
-      response.url().includes(`/skills/${skillId}/execute`) && response.request().method() === 'POST',
+      response.url().includes(`/skills/${skillId}/runs`) && response.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Execute', exact: true }).click()
-  const result = await (await submitted).json()
-  expect(result.status).toBe('approval_required')
-  expect(result.approval_id, 'approval id returned').toBeTruthy()
-  return result.approval_id
+  await page.getByRole('button', { name: 'Run procedure' }).click()
+  const run = await (await submitted).json()
+  expect(run.status).toBe('approval_required')
+  return run.id
 }
 
 test('approve → resume executes → replay refused; reject path refused', async ({ browser }) => {
@@ -62,10 +39,18 @@ test('approve → resume executes → replay refused; reject path refused', asyn
   const deciderApi = decider.request
   const headers = await csrfHeaders(requester)
   const deciderHeaders = await csrfHeaders(decider)
-  const skillId = await createGatedSkill(deciderApi, deciderHeaders, STAMP)
+  // Created as company-admin: ops-user runs skills but cannot publish them.
+  const skillId = await publishToolSkill(deciderApi, deciderHeaders, TENANT_ID, {
+    name: `E2E Approval Skill ${STAMP}`,
+    tool: 'grant_temporary_access',
+    input: { justification: '{inputs.justification}' },
+    inputs: [{ name: 'justification', label: 'Justification' }],
+  })
+  const resumeRun = (runId) =>
+    requesterApi.post(`${apiUrl()}/tenants/${TENANT_ID}/skill-runs/${runId}/resume`, { headers })
 
   // 1. Requester triggers gated tool through the real UI.
-  const approvalId = await triggerApproval(requesterPage, skillId, STAMP, JUSTIFICATION)
+  const runId = await triggerApproval(requesterPage, skillId, JUSTIFICATION)
 
   // 2. Decider sees the pending approval with its metadata.
   await deciderPage.goto(`/app/t/${TENANT_ID}/approvals`)
@@ -80,62 +65,17 @@ test('approve → resume executes → replay refused; reject path refused', asyn
   })
   await expect(row.getByText('approved', { exact: true })).toBeVisible()
 
-  // 4. Requester resumes via API → executes.
-  const resume = await requesterApi.post(
-    `${apiUrl()}/tenants/${TENANT_ID}/skills/${skillId}/resume`,
-    {
-      headers,
-      data: {
-        approval_id: approvalId,
-        tool_calls: [
-          {
-            tool_name: 'grant_temporary_access',
-            input: { justification: JUSTIFICATION },
-          },
-        ],
-        satisfied_preconditions: [],
-      },
-    },
-  )
+  // 4. Requester continues → executes.
+  const resume = await resumeRun(runId)
   expect(resume.ok(), `resume failed: ${await resume.text()}`).toBeTruthy()
   expect((await resume.json()).status).toBe('succeeded')
 
-  // 5. Replay of the consumed approval is refused with zero re-execution.
-  const replay = await requesterApi.post(
-    `${apiUrl()}/tenants/${TENANT_ID}/skills/${skillId}/resume`,
-    {
-      headers,
-      data: {
-        approval_id: approvalId,
-        tool_calls: [
-          {
-            tool_name: 'grant_temporary_access',
-            input: { justification: JUSTIFICATION },
-          },
-        ],
-        satisfied_preconditions: [],
-      },
-    },
-  )
-  expect(replay.ok(), `replay call failed: ${await replay.text()}`).toBeTruthy()
-  expect((await replay.json()).status).toBe('failed')
+  // 5. A finished run cannot be continued again.
+  expect((await resumeRun(runId)).status()).toBe(409)
 
-  // 6. Reject path: second approval, decider rejects, resume refused.
+  // 6. Reject path: second approval, decider rejects, the run ends refused.
   const justification2 = `e2e reject ${STAMP}`
-  const trigger2 = await requesterApi.post(
-    `${apiUrl()}/tenants/${TENANT_ID}/skills/${skillId}/execute`,
-    {
-      headers,
-      data: {
-        tool_calls: [
-          { tool_name: 'grant_temporary_access', input: { justification: justification2 } },
-        ],
-        satisfied_preconditions: [],
-      },
-    },
-  )
-  const approvalId2 = (await trigger2.json()).approval_id
-  expect(approvalId2, 'second approval id').toBeTruthy()
+  const runId2 = await triggerApproval(requesterPage, skillId, justification2)
 
   await deciderPage.goto(`/app/t/${TENANT_ID}/approvals`)
   const row2 = deciderPage.locator('li', { hasText: justification2 })
@@ -146,20 +86,7 @@ test('approve → resume executes → replay refused; reject path refused', asyn
   })
   await expect(row2.getByText('rejected', { exact: true })).toBeVisible()
 
-  const resumeRejected = await requesterApi.post(
-    `${apiUrl()}/tenants/${TENANT_ID}/skills/${skillId}/resume`,
-    {
-      headers,
-      data: {
-        approval_id: approvalId2,
-        tool_calls: [
-          { tool_name: 'grant_temporary_access', input: { justification: justification2 } },
-        ],
-        satisfied_preconditions: [],
-      },
-    },
-  )
-  expect((await resumeRejected.json()).status).toBe('failed')
+  expect((await (await resumeRun(runId2)).json()).status).toBe('refused')
 
   await expectHealthyBrowser(health)
   await requester.close()

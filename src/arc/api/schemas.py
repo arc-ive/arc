@@ -12,7 +12,7 @@ declared required, and required strings carry ``min_length=1`` because the
 domain models reject empty strings in ``__post_init__``.
 """
 
-from typing import Any, Dict, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import (
     BaseModel,
@@ -251,6 +251,20 @@ class KnowledgeUpdateRequest(BaseModel):
     provenance: Optional[str] = Field(default=None, min_length=1)
     content: Optional[str] = Field(default=None, min_length=1)
     status: Optional[KnowledgeStatus] = None
+
+
+class SkillExtractionRequest(BaseModel):
+    """Body of ``POST /tenants/{tenant_id}/skill-extractions``."""
+
+    document_ids: List[Annotated[str, Field(min_length=1, max_length=255)]] = Field(
+        min_length=1, max_length=20
+    )
+
+
+class ConflictResolveRequest(BaseModel):
+    """Body of ``POST /tenants/{tenant_id}/skill-conflicts/{conflict_id}/resolve``."""
+
+    note: str = Field(min_length=1, max_length=2000)
 
 
 class IntelligenceQueryRequest(BaseModel):
