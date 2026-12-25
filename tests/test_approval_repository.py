@@ -560,6 +560,7 @@ class TestMalformedRowHandling:
             "decided_by_user_id": None,
             "consumed_at": None,
             "skill_id": None,
+            "waiting_run": None,
         }
         row.update(overrides)
         return row

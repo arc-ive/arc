@@ -10,7 +10,8 @@ import os
 
 import pytest
 
-from arc.services.llm import OpenRouterProvider, _validate_skill_proposal, _validate_tool_proposal
+from arc.domain.models import AgentDecision
+from arc.services.llm import OpenRouterProvider, _validate_tool_proposal
 
 from .conftest import EVAL_FREE_MODEL
 from .golden_datasets import structured_output_model_fixtures
@@ -74,7 +75,7 @@ def test_model_skill_proposal_structure(fixture):
     if fixture["expected_valid"] is True:
         assert result is not None
         assert isinstance(result, dict)
-        assert _validate_skill_proposal(result)
+        assert AgentDecision.parse(result) is not None
     elif fixture["expected_valid"] is None:
         assert result is None
 

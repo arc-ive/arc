@@ -7,8 +7,8 @@ existing ``SkillExecutionService`` and adds ONLY orchestration:
     LLM decision (untrusted)
         | strict AgentDecision.parse (fail closed)
         v tenant-scoped Skill catalog containment
-        v SkillExecutionService.execute   <- the single action boundary
-        v observe structured SkillExecutionResult
+        v SkillExecutionService.run       <- the single action boundary
+        v observe the structured SkillRun
         v stop / chain within MAX_AGENT_STEPS
 
 Security invariants:
@@ -16,7 +16,7 @@ Security invariants:
 - **No tool access of any kind.** The Agent holds no ``ToolRegistry``,
   no handlers, and no ``ToolExecutionService`` reference. Every action
   it can ever cause flows through ``SkillExecutionService``, which alone
-  enforces ``Skill.allowed_tools``, per-tool RBAC, execution policy,
+  runs only the tools of the published definition, with per-tool RBAC, execution policy,
   input validation, human-approval policy, and tenant-scoped auditing.
 - **Untrusted decisions fail closed.** Model output is data, never a
   grant: strict domain parsing rejects any deviation (no coercion), the
@@ -60,8 +60,10 @@ from arc.domain.models import (
     AgentRunStatus,
     AgentStepOutcome,
     SkillExecutionStatus,
+    SkillStatus,
     TenantContext,
 )
+from arc.repositories.skills import SkillStateError
 from arc.security.authorization import AuthorizationService
 from arc.security.models import AuthenticatedPrincipal
 from arc.services.llm import (
@@ -198,10 +200,19 @@ class AgentExecutionService:
 
         # Trusted, tenant-scoped catalog. The snapshot given to the model
         # deliberately contains no tenant identifiers.
-        catalog = await self.skill_service.list_skills(context)
-        catalog_by_id = {skill.id: skill for skill in catalog}
+        catalog_by_id = {
+            skill.id: skill
+            for skill in await self.skill_service.list_skills(context)
+            if skill.published is not None and skill.status is SkillStatus.ACTIVE
+        }
         snapshot = [
-            {"id": skill.id, "name": skill.name, "status": skill.status.value} for skill in catalog
+            {
+                "id": skill.id,
+                "name": skill.name,
+                "purpose": skill.purpose,
+                "inputs": [item.model_dump() for item in skill.published.definition.inputs],
+            }
+            for skill in catalog_by_id.values()
         ]
 
         masked_goal = (await run_in_threadpool(self.pii_guard.sanitize, goal)).sanitized_text
@@ -295,16 +306,15 @@ class AgentExecutionService:
                 return result
 
             try:
-                executed = await self.skill_execution_service.execute(
+                executed = await self.skill_execution_service.run(
                     context,
                     principal,
                     decision.skill_id,
-                    decision.tool_calls,
-                    decision.satisfied_preconditions,
+                    decision.inputs,
                     authorization,
                     agent_run_id=run_id,
                 )
-            except NotFoundError:
+            except (NotFoundError, SkillStateError):
                 # Deleted between listing and execution: indistinguishable
                 # from unavailable, and nothing executed.
                 result = self._failed_at_decision_boundary(
@@ -317,9 +327,7 @@ class AgentExecutionService:
                 await self._persist_trace(result, started_at)
                 return result
             except ValueError:
-                # Deep proposal validation is owned by the execution
-                # engine; its rejection means the decision was unusable.
-                # Nothing executed.
+                # The values do not fit the Skill's inputs. Nothing ran.
                 result = self._failed_at_decision_boundary(
                     context,
                     goal,
@@ -330,13 +338,19 @@ class AgentExecutionService:
                 await self._persist_trace(result, started_at)
                 return result
 
+            # A refusal and a pause carry no error kind of their own.
+            outcome = (
+                None
+                if executed.status is SkillExecutionStatus.SUCCEEDED
+                else executed.error_kind or executed.status.value
+            )
             completed.append(
                 AgentStepOutcome(
                     sequence=sequence,
                     skill_id=executed.skill_id,
                     skill_name=executed.skill_name,
                     status=executed.status,
-                    error_kind=executed.error_kind,
+                    error_kind=outcome,
                 )
             )
 
@@ -348,7 +362,7 @@ class AgentExecutionService:
                     context,
                     goal,
                     AgentRunStatus.APPROVAL_REQUIRED,
-                    executed.error_kind,
+                    outcome,
                     completed,
                     run_id=run_id,
                 )
@@ -362,7 +376,7 @@ class AgentExecutionService:
                     context,
                     goal,
                     AgentRunStatus.FAILED,
-                    executed.error_kind,
+                    outcome,
                     completed,
                     run_id=run_id,
                 )

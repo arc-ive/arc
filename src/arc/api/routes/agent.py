@@ -9,7 +9,8 @@ from fastapi import (
 )
 
 from arc.api.context import app_context
-from arc.api.routes.common import _require_path_tenant_matches_context, _resume_skill_run
+from arc.api.routes.common import _require_path_tenant_matches_context, skill_errors
+from arc.api.routes.skill_runs import run_payload
 from arc.api.schemas import (
     AUTHENTICATED_ERROR_RESPONSES,
     AgentResumeRequest,
@@ -163,15 +164,12 @@ async def resume_agent_execution(
     authorization: AuthorizationService = Depends(get_authorization_service),
     execution_service: SkillExecutionService = Depends(lambda: app_context.skill_execution_service),
 ) -> Dict[str, Any]:
-    """Resume the caller's own stopped run after human approval.
+    """Continue the caller's own Agent run after its approval was decided.
 
-    Same contract as the Skill resume endpoint, without needing the
-    ``skill_id``. The LLM is not consulted again: the stored run is
-    continued. Whether tool calls count as made through the Agent also
-    comes from that record, not from the use of this endpoint.
-
-    Requires ``agent:execute`` and a trusted X-10 tenant context.
+    Whether tool calls count as made through the Agent comes from the stored run.
     """
-    return await _resume_skill_run(
-        context, principal, authorization, execution_service, body, body.skill_id
-    )
+    with skill_errors():
+        run = await execution_service.resume_for_agent(
+            context, principal, body.run_id, authorization
+        )
+    return run_payload(run)

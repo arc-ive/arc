@@ -39,17 +39,8 @@ def _result(status=AgentRunStatus.SUCCEEDED, **overrides) -> AgentExecutionResul
 
 class TestAgentDecisionParsing:
     def test_valid_decision_parses(self):
-        decision = AgentDecision.parse(
-            {
-                "skill_id": "skill-1",
-                "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
-                "satisfied_preconditions": ["health_degraded"],
-            }
-        )
-        assert decision is not None
-        assert decision.skill_id == "skill-1"
-        assert decision.tool_calls == [{"tool_name": "check_service_health", "input": {}}]
-        assert decision.satisfied_preconditions == ["health_degraded"]
+        decision = AgentDecision.parse({"skill_id": "skill-1", "inputs": {"order": "A-1"}})
+        assert (decision.skill_id, decision.inputs) == ("skill-1", {"order": "A-1"})
 
     @pytest.mark.parametrize(
         "raw",
@@ -58,37 +49,15 @@ class TestAgentDecisionParsing:
             "skill-1",
             42,
             {},
-            {"skill_id": "s", "tool_calls": []},
-            {"skill_id": "s", "satisfied_preconditions": []},
-            {"tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "s",
-                "tool_calls": [],
-                "satisfied_preconditions": [],
-                "reason": "injected",
-            },
-            {"skill_id": "", "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "   ",
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [],
-            },
-            {"skill_id": 7, "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "x" * 256,
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [],
-            },
-            {"skill_id": "s", "tool_calls": {}, "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": ["call"], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [None], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": "ok"},
-            {
-                "skill_id": "s",
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [42],
-            },
+            {"skill_id": "s"},
+            {"inputs": {}},
+            {"skill_id": "", "inputs": {}},
+            {"skill_id": "   ", "inputs": {}},
+            {"skill_id": 7, "inputs": {}},
+            {"skill_id": "x" * 256, "inputs": {}},
+            {"skill_id": "s", "inputs": []},
+            {"skill_id": "s", "inputs": None},
+            {"skill_id": "s", "inputs": {}, "tool_calls": [{"tool_name": "t"}]},
         ],
     )
     def test_malformed_decisions_fail_closed_to_none(self, raw):

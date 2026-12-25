@@ -283,17 +283,19 @@ class Application:
 
         # Initialize skill service
         self.services["skill_service"] = SkillService(
-            self.repositories["skill"], pii_guard=pii_guard
+            self.repositories["skill"],
+            pii_guard=pii_guard,
+            tool_registry=self.services["tool_service"].registry,
+            knowledge_repo=self.repositories["knowledge"],
         )
 
         # Initialize the skill execution engine (delegates ALL actions to
-        # the tool service above). The skill execution record repository
-        # is wired here (Issue #208) so every terminal outcome persists
-        # a skill_execution_records row for audit/observability.
+        # the tool service above).
         self.services["skill_execution_service"] = SkillExecutionService(
             skill_service=self.services["skill_service"],
             tool_service=self.services["tool_service"],
-            record_repo=self.repositories["skill_execution_record"],
+            run_repo=self.repositories["skill_execution_record"],
+            pii_guard=pii_guard,
             capability_service=self.services["capability_service"],
         )
 
@@ -317,8 +319,6 @@ class Application:
             self.services["tool_service"].encryption_service = EncryptionService()
         except EncryptionError:
             self.services["tool_service"].encryption_service = None
-        # Wire approval service to skill execution service for
-        # skill-level resume verification (V2-ADR-011)
         self.services["skill_execution_service"].approval_service = self.services[
             "human_approval_service"
         ]

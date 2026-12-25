@@ -37,6 +37,7 @@ REQUIRED_TABLES = frozenset(
         "knowledge_documents",
         "knowledge_chunks",
         "skills",
+        "skill_versions",
         "tool_execution_records",
         "connector_sync_records",
         "connector_credentials",

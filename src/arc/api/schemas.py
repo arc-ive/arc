@@ -12,13 +12,12 @@ declared required, and required strings carry ``min_length=1`` because the
 domain models reject empty strings in ``__post_init__``.
 """
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, Literal, Optional
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictBool,
     StrictInt,
     field_validator,
     model_validator,
@@ -28,10 +27,10 @@ from arc.domain.models import (
     ConnectorProvider,
     KnowledgeSource,
     KnowledgeStatus,
-    SkillRiskLevel,
     SkillStatus,
     UserRole,
 )
+from arc.domain.skill_definition import SkillDefinition
 from arc.security.models import ApplicationRole
 
 #: The roles a company route may assign. Platform administrator is not one of them.
@@ -157,87 +156,42 @@ class DevMembershipCreateRequest(BaseModel):
 
 
 class SkillCreateRequest(BaseModel):
-    """Body of ``POST /tenants/{tenant_id}/skills``.
+    """Body of ``POST /tenants/{tenant_id}/skills``."""
 
-    Field defaults mirror ``Skill``'s own dataclass defaults, so a minimal
-    request produces the same Skill it did before this model existed.
-    """
-
-    name: str = Field(min_length=1)
-    purpose: str = Field(min_length=1)
-    version: str = Field(default="1", min_length=1)
-    inputs: List[str] = Field(default_factory=list)
-    preconditions: List[str] = Field(default_factory=list)
-    steps: List[str] = Field(default_factory=list)
-    constraints: List[str] = Field(default_factory=list)
-    allowed_tools: List[str] = Field(default_factory=list)
-    # StrictBool mirrors Skill.__post_init__, which requires a real bool.
-    approval_required: StrictBool = False
-    expected_output: Optional[str] = None
-    failure_behavior: Optional[str] = None
-    provenance: Optional[str] = None
-    risk: Optional[SkillRiskLevel] = None
-    status: SkillStatus = SkillStatus.ACTIVE
+    name: str = Field(min_length=1, max_length=255)
+    purpose: str = Field(min_length=1, max_length=2000)
+    definition: SkillDefinition
 
 
-class SkillUpdateRequest(BaseModel):
-    """Body of ``PUT /tenants/{tenant_id}/skills/{skill_id}``.
+class SkillDraftRequest(BaseModel):
+    """Body of ``PUT .../skills/{skill_id}/draft``. An omitted name or purpose stays."""
 
-    Every field is optional; an omitted key keeps the stored value.
-    """
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    purpose: Optional[str] = Field(default=None, min_length=1, max_length=2000)
+    definition: SkillDefinition
 
-    name: Optional[str] = Field(default=None, min_length=1)
-    purpose: Optional[str] = Field(default=None, min_length=1)
-    version: Optional[str] = Field(default=None, min_length=1)
-    inputs: Optional[List[str]] = None
-    preconditions: Optional[List[str]] = None
-    steps: Optional[List[str]] = None
-    constraints: Optional[List[str]] = None
-    allowed_tools: Optional[List[str]] = None
-    approval_required: Optional[StrictBool] = None
-    expected_output: Optional[str] = None
-    failure_behavior: Optional[str] = None
-    provenance: Optional[str] = None
-    risk: Optional[SkillRiskLevel] = None
-    status: Optional[SkillStatus] = None
 
-    @model_validator(mode="after")
-    def _check_nulls(self):
-        _reject_explicit_nulls(self, ("name", "purpose", "version", "status"))
-        return self
+class ReviewNoteRequest(BaseModel):
+    """Body of the publish, reject and dismiss endpoints."""
+
+    note: Optional[str] = Field(default=None, max_length=2000)
+
+
+class SkillStatusRequest(BaseModel):
+    """Body of ``PUT .../skills/{skill_id}/status``."""
+
+    status: SkillStatus
+
+
+class SkillRunRequest(BaseModel):
+    """Body of ``POST .../skills/{skill_id}/runs``. The Skill's definition checks the values."""
+
+    inputs: Dict[str, Any] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
-# Skill and agent execution
+# Agent
 # ---------------------------------------------------------------------------
-
-
-class SkillExecuteRequest(BaseModel):
-    """Body of ``POST /tenants/{tenant_id}/skills/{skill_id}/execute``.
-
-    Deliberately loose: the handler only ever required the body to be a JSON
-    object, and ``SkillExecutionService`` owns validation of the tool calls
-    themselves. Typing them here would tighten the contract, not describe it.
-    """
-
-    tool_calls: Optional[Any] = None
-    satisfied_preconditions: Any = Field(default_factory=list)
-    skill_inputs: Any = None
-
-
-class SkillResumeRequest(BaseModel):
-    """Body of ``POST /tenants/{tenant_id}/skills/{skill_id}/resume``.
-
-    ``approval_id`` alone is enough: the server stored the stopped run and
-    decides where it continues. The other fields only re-send the original
-    request, for a deployment without an encryption key, and are refused
-    unless they match it.
-    """
-
-    approval_id: str = Field(min_length=1)
-    tool_calls: Optional[List[Any]] = Field(default=None, min_length=1)
-    satisfied_preconditions: Any = Field(default_factory=list)
-    skill_inputs: Any = None
 
 
 class AgentRunRequest(BaseModel):
@@ -258,14 +212,14 @@ class AgentRunRequest(BaseModel):
     goal: Optional[Any] = None
 
 
-class AgentResumeRequest(SkillResumeRequest):
+class AgentResumeRequest(BaseModel):
     """Body of ``POST /agent/runs/resume``.
 
     See ``AgentRunRequest`` on why ``tenant_id``'s constraint is unreachable.
     """
 
     tenant_id: str = Field(min_length=1)
-    skill_id: Optional[str] = Field(default=None, min_length=1)
+    run_id: str = Field(min_length=1)
 
 
 # ---------------------------------------------------------------------------
@@ -364,9 +318,10 @@ __all__ = [
     "MembershipRoleRequest",
     "DevMembershipCreateRequest",
     "SkillCreateRequest",
-    "SkillUpdateRequest",
-    "SkillExecuteRequest",
-    "SkillResumeRequest",
+    "SkillDraftRequest",
+    "ReviewNoteRequest",
+    "SkillStatusRequest",
+    "SkillRunRequest",
     "AgentRunRequest",
     "AgentResumeRequest",
     "KnowledgeCreateRequest",

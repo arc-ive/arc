@@ -656,21 +656,9 @@ class OpenRouterProvider:
     def propose_skill(
         self, goal: str, catalog: Sequence[Mapping[str, Any]] = ()
     ) -> Optional[Mapping[str, Any]]:
-        """Return raw untrusted decision output for ``goal``, or ``None``.
-
-        Performs structural validation matching ``AgentDecision.parse``: a
-        valid skill decision must be a JSON object with exactly the keys
-        ``skill_id`` (non-empty string), ``tool_calls`` (list), and
-        ``satisfied_preconditions`` (list). Extra or missing keys return
-        ``None``. The domain layer retains full strict validation
-        including element-type checks and length limits.
-        """
+        """Return raw untrusted decision output for ``goal``, or ``None``."""
         prompt = _build_skill_proposal_prompt(goal, list(catalog))
-        raw = self._post([{"role": "user", "content": prompt}])
-        parsed = _parse_json_response(raw)
-        if parsed is not None and not _validate_skill_proposal(parsed):
-            return None
-        return parsed
+        return _parse_json_response(self._post([{"role": "user", "content": prompt}]))
 
 
 class _RateLimited(LlmRetryableError):
@@ -754,32 +742,6 @@ def _validate_tool_proposal(raw: Mapping[str, Any]) -> bool:
     return True
 
 
-_SKILL_PROPOSAL_KEYS = frozenset({"skill_id", "tool_calls", "satisfied_preconditions"})
-
-
-def _validate_skill_proposal(raw: Mapping[str, Any]) -> bool:
-    """Structural check for a skill decision matching ``AgentDecision.parse``.
-
-    A valid decision must have exactly the keys ``skill_id`` (non-empty
-    string), ``tool_calls`` (list), and ``satisfied_preconditions`` (list).
-    Extra or missing keys are rejected. The domain layer
-    (``AgentDecision.parse``) retains full strict validation including
-    element-type checks and length limits.
-    """
-    if set(raw.keys()) != _SKILL_PROPOSAL_KEYS:
-        return False
-    skill_id = raw.get("skill_id")
-    tool_calls = raw.get("tool_calls")
-    preconditions = raw.get("satisfied_preconditions")
-    if not isinstance(skill_id, str) or not skill_id.strip():
-        return False
-    if not isinstance(tool_calls, list):
-        return False
-    if not isinstance(preconditions, list):
-        return False
-    return True
-
-
 def _build_tool_proposal_prompt(query: str, catalog: Sequence[Mapping[str, Any]] = ()) -> str:
     """Build a prompt that asks the LLM to propose a tool action.
 
@@ -816,25 +778,15 @@ def _build_tool_proposal_prompt(query: str, catalog: Sequence[Mapping[str, Any]]
 
 
 def _build_skill_proposal_prompt(goal: str, catalog: list[Mapping[str, Any]]) -> str:
-    """Build a prompt that asks the LLM to select a Skill from the catalog.
-
-    The prompt asks for the exact keys expected by ``_validate_skill_proposal``
-    and ``AgentDecision.parse``: ``skill_id``, ``tool_calls``, and
-    ``satisfied_preconditions``.
-    """
-    catalog_text = json.dumps(catalog, indent=2) if catalog else "[]"
+    """Ask for one Skill of the catalog and its input values."""
     return (
-        "You are an AI agent that selects the next bounded step (Skill) "
-        "to accomplish a goal.\n"
-        "Given the goal and the available Skill catalog below, decide "
-        "whether a Skill should be executed.\n"
-        "If yes, return EXACTLY a JSON object with keys:\n"
-        "  - 'skill_id': the Skill's id from the catalog\n"
-        "  - 'tool_calls': list of tool call objects the Skill should invoke\n"
-        "  - 'satisfied_preconditions': list of precondition strings that are met\n"
-        "If no Skill is appropriate, return exactly the string NONE.\n\n"
+        "You choose the next step to reach a goal: one Skill from the list below.\n"
+        "Return EXACTLY a JSON object with the keys:\n"
+        "  - 'skill_id': the id of the Skill\n"
+        "  - 'inputs': an object with a value for each of its inputs, taken from the goal\n"
+        "If no Skill fits, return exactly the string NONE.\n\n"
         f"Goal: {goal}\n\n"
-        f"Available Skills:\n{catalog_text}\n\n"
+        f"Skills:\n{json.dumps(catalog, indent=2)}\n\n"
         "Response (JSON object or NONE):"
     )
 

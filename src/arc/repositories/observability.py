@@ -198,7 +198,8 @@ class PostgreSQLObservabilityRepository:
                        COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
                        COUNT(*) FILTER (WHERE status = 'failed') AS failed,
                        COUNT(*) FILTER (WHERE status = 'approval_required') AS approval_required,
-                       COUNT(*) FILTER (WHERE status = 'denied') AS denied
+                       COUNT(*) FILTER (WHERE status = 'denied') AS denied,
+                       COUNT(*) FILTER (WHERE status = 'refused') AS refused
                 FROM skill_execution_records
                 WHERE {self._scope_clause()}
                 """,
@@ -211,6 +212,7 @@ class PostgreSQLObservabilityRepository:
             failed=row["failed"],
             approval_required=row["approval_required"],
             denied=row["denied"],
+            refused=row["refused"],
         )
 
     async def connector_sync_activity(

@@ -839,13 +839,7 @@ class TestWebhookProcessingIntegration:
                     "action": {
                         "type": "skill",
                         "skill_id": "github-issue-processor",
-                        "tool_calls": [
-                            {
-                                "tool_name": "create_task",
-                                "input": {"title": "Issue from webhook", "project": "acme"},
-                            }
-                        ],
-                        "satisfied_conditions": ["user_authenticated"],
+                        "inputs": {"title": "Issue from webhook"},
                     },
                 }
             }
