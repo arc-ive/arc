@@ -55,7 +55,8 @@ All of them are `200` responses. `400` means the inputs do not fit, `409` that t
   that needs an approval ends as `failed` (`resume_unavailable`) before anybody is asked.
 - An approval is bound to the exact values, needs a second person and works once. An approval step directly before a tool
   that needs approval asks one question, not two. See [approvals](APPROVALS.md).
-- Each run stores what happened at each step. Personal data is masked in it.
+- Each run stores the inputs it used and what happened at each step. Personal data is masked in it; the person who starts or
+  continues a run sees the real values in the response.
 
 ## What a skill cannot do
 
@@ -75,6 +76,7 @@ All of them are `200` responses. `400` means the inputs do not fit, `409` that t
 ## Known limits
 
 - Three tools exist: `post_channel_message` posts to Slack, `grant_temporary_access` and `check_service_health` are
-  simulated. More follow with the connectors.
+  simulated. More follow with the connectors. A development start adds a simulated `open_task`, for the five demo skills in
+  [`src/arc/setup/demo_skills.py`](../../src/arc/setup/demo_skills.py).
 - A run that a webhook started and that waits for an approval cannot be continued yet, because nobody started it.
 - "Or" is written as several cases or steps. There is no loop over a list.

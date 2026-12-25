@@ -29,15 +29,15 @@ consumed with materially different arguments.
 
 ## 2. Why approvals exist
 
-Two separate concepts, which V2-ADR-011 says must not be merged:
+Two things can ask for an approval:
 
-- **An approval step in a skill** — a person must agree before the run goes on.
-- **Tool-level approval** — `REQUIRE_HUMAN_APPROVAL` execution policy
-  stops one tool call.
+- **An `approval` step in a skill**: the company's rule says a person must
+  agree before the procedure goes on.
+- **A tool** whose execution policy is `REQUIRE_HUMAN_APPROVAL`: the
+  platform asks before this one call, whatever the skill says.
 
-They answer different questions ("should this procedure run at all?" vs
-"should this specific action be taken?"), and collapsing them would make
-a low-risk Skill containing a high-risk Tool look safe.
+A skill cannot switch off the second. When an approval step stands
+directly before such a tool, the person is asked once.
 
 V2-ADR-012 is the other half: **approval is not authorization**.
 Authorization is revalidated at execution time. An approval never

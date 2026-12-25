@@ -103,6 +103,8 @@ class TestToolCatalog:
             "check_service_health",
             "grant_temporary_access",
             "post_channel_message",
+            # Simulated, for the demo skills: registered in development only.
+            "open_task",
         }
         tool = next(t for t in tools if t["name"] == "check_service_health")
         assert tool["version"] == "1"

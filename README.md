@@ -76,6 +76,10 @@ cd frontend && npm ci && npm run dev
 The first build downloads a language model of about 400 MB. Open the web app and pick a demo person: development mode
 creates four demo companies and signs you in without a password, so never expose it beyond your own machine.
 
+**Run a procedure.** Acme Technologies starts with five published skills: hardware refund, pricing exception, client
+escalation, employee onboarding and engineering incident. Open Skills, or read their rules in
+[`demo/knowledge`](demo/knowledge).
+
 **Give a demo company something to know** (seven policies and guides; needs Python 3.10+, no packages):
 
 ```bash
@@ -149,7 +153,7 @@ request ─► agent (at most 3 steps) ─► skill ─► tool gate ─► tool
 
 The backend is one FastAPI application on Postgres with pgvector, and the web app is React. A skill can call three tools
 today. `post_channel_message` really posts to Slack; `grant_temporary_access` and `check_service_health` are simulated,
-and exist to exercise the approval path. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI
+and exist to exercise the approval path. In development there is also a simulated `open_task` for the demo skills. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI
 boundaries and the known limits.
 
 ## Evaluation
@@ -161,6 +165,9 @@ boundaries and the known limits.
   A model 430 MB smaller found 77 and was rejected ([report](docs/evaluation/PII_SPACY_MODEL.md)).
 - **Retrieval thresholds:** ARC ships no default relevance floor, because a good value depends on the documents
   ([how to measure yours](docs/evaluation/RELEVANCE_FLOOR.md)).
+- **Procedures:** 21 cases check what the five demo skills decide: done, refused with the right reason, approval needed,
+  exception applied. The same cases as plain sentences run against a real model with
+  `CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_AI_TOKEN=... pytest -s tests/evaluation/test_demo_skills.py`.
 - **Not measured yet:** the quality of answers and agent decisions with a real language model. No claim is made about it.
 
 ## Repository layout

@@ -47,6 +47,10 @@ document ids -> job -> split at headings -> model: which procedures? -> model: r
 Agent (at most 3 steps) -> SkillExecutionService -> ToolExecutionService -> tool
 ```
 
+- The agent masks the goal, shows the model each runnable skill with its inputs, and gets back a skill with values, a question or "finished". Code checks that text and numbers stand in the person's words or an earlier result; a date, a choice or a yes needs words quoted from there. What is missing is asked, never guessed. Real values replace the placeholders only in the inputs of a skill.
+- `SkillExecutionService` runs the published version step by step: it compares values and fills texts, and never evaluates code. The run is stored as failed before the first step, so a crash never looks like success.
+- A run that waits for a person keeps its values encrypted, and exactly one request can continue it.
+
 `ToolExecutionService` is the only place an action happens. It checks permission, policy, approval and input, then executes and writes the audit record. An approval is bound to a digest of the exact arguments, needs a second person and works once. See [capabilities](capabilities/).
 
 ## Work outside a request

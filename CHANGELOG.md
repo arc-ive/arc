@@ -13,11 +13,14 @@ ARC moves from a team project to a single maintainer.
 - Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
   database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
   `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
+- Presidio no longer writes the text it is cleaning into the log when `LOG_LEVEL` is `DEBUG`.
 
 ### Added
 
 - Skills are typed data that ARC runs itself: inputs, checks, decisions, approvals, tool calls, outputs and final conditions.
   Before, a caller had to send the tool calls and vouch for the preconditions.
+- Five demo skills with their source documents in a development start, and an evaluation of what they decide.
+- A run and each step of an agent run show the input values that were used, with personal data masked in the stored copy.
 - Skills have versions, a draft and a published one. A waiting run continues with the version it started with.
 - The agent asks for a missing value instead of guessing, and continues after an answer or an approval. Its model sees
   placeholders instead of personal data.

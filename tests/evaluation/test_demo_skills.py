@@ -1,7 +1,12 @@
 """The five demo processes decide right, from their input values and from plain sentences.
 
 The first two groups run in CI without a model. The last one sends the sentences to the
-configured model and prints a score table: ``pytest -s -m evaluation_real_llm <this file>``.
+model and prints a score table. It is skipped without credentials:
+
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_AI_TOKEN=... [LLM_MODEL=...] \
+    pytest tests/evaluation/test_demo_skills.py -s
+
+``OPENROUTER_API_KEY`` works too.
 """
 
 import os
@@ -26,7 +31,6 @@ from arc.services.approvals import HumanApprovalService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import (
     DeterministicLlmProvider,
-    OpenRouterProvider,
     build_llm_provider,
     get_llm_settings,
 )
@@ -41,6 +45,7 @@ from .skill_cases import SKILL_CASES
 
 EMPLOYEE = AuthorizationService({"employee": ApplicationRole.EMPLOYEE})
 OPERATIONS = AuthorizationService({"employee": ApplicationRole.OPERATIONS_USER})
+CLOUDFLARE = os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_AI_TOKEN")
 
 cases = pytest.mark.parametrize("case", SKILL_CASES, ids=lambda case: case.id)
 
@@ -174,15 +179,15 @@ async def test_the_sentence_says_enough_for_an_honest_model(demo, case):
     assert case.reason in (run.reason or "")
 
 
-@pytest.mark.evaluation_real_llm
-async def test_plain_sentences_with_a_real_model(demo, capsys):
+@pytest.mark.skipif(
+    not (CLOUDFLARE or os.getenv("OPENROUTER_API_KEY")), reason="needs credentials of a real model"
+)
+async def test_plain_sentences_with_a_real_model(demo, capsys, monkeypatch):
     """Prints how often the model gets it right. Only an unsafe outcome fails the test."""
-    if os.getenv("LLM_PROVIDER", "deterministic") != "deterministic":
-        provider = build_llm_provider(get_llm_settings())
-    else:
-        provider = OpenRouterProvider(
-            api_key=os.environ["OPENROUTER_API_KEY"], model=EVAL_FREE_MODEL
-        )
+    monkeypatch.setenv("LLM_PROVIDER", "workers_ai" if CLOUDFLARE else "openrouter")
+    if not CLOUDFLARE and not os.getenv("LLM_MODEL"):
+        monkeypatch.setenv("LLM_MODEL", EVAL_FREE_MODEL)
+    provider = build_llm_provider(get_llm_settings())
     agent = demo.agent(provider)
     rows, unsafe = [], []
     for case in SKILL_CASES:
