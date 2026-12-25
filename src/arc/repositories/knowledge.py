@@ -38,6 +38,18 @@ _DOCUMENT_COLUMNS = (
     "status, content, external_id, created_at, updated_at"
 )
 
+_VERSIONS = """
+    SELECT version, changed_at, changed_by, content FROM knowledge_document_versions
+    WHERE document_id = $1 AND tenant_id = $2
+    UNION ALL
+    SELECT version, CASE version WHEN 1 THEN created_at ELSE updated_at END, NULL, content
+    FROM knowledge_documents d
+    WHERE id = $1 AND tenant_id = $2 AND NOT EXISTS (
+        SELECT 1 FROM knowledge_document_versions v
+        WHERE v.document_id = d.id AND v.version = d.version
+    )
+"""
+
 
 class PostgreSQLKnowledgeRepository:
     """PostgreSQL implementation of the KnowledgeRepository contract."""
@@ -188,6 +200,7 @@ class PostgreSQLKnowledgeRepository:
         embeddings: List[List[float]],
         expected_version: Optional[int] = None,
         expected_updated_at: Optional[datetime] = None,
+        changed_by: Optional[str] = None,
     ) -> KnowledgeDocument:
         """Apply an accepted content change to an existing logical document.
 
@@ -203,6 +216,8 @@ class PostgreSQLKnowledgeRepository:
         zero rows, which raises ``ConcurrentUpdateError`` instead of
         silently overwriting the newer write. ``updated_at`` also catches
         metadata-only writes, which do not bump the version.
+
+        The text that is replaced and the new one are kept as versions.
         """
         if len(chunks) != len(embeddings):
             raise ValueError("chunks and embeddings must have the same length")
@@ -211,6 +226,30 @@ class PostgreSQLKnowledgeRepository:
 
         async with self.db.transaction() as conn:
             try:
+                # Before the update, while the old text is still there. Re-indexing the
+                # same text is not a change.
+                await conn.execute(
+                    """
+                    WITH old AS (
+                        SELECT version, content,
+                               CASE version WHEN 1 THEN created_at ELSE updated_at END AS changed_at
+                        FROM knowledge_documents
+                        WHERE id = $1 AND tenant_id = $2 AND content <> $4
+                    )
+                    INSERT INTO knowledge_document_versions
+                        (document_id, tenant_id, version, content, changed_at, changed_by)
+                    SELECT $1::varchar, $2::varchar, version, content, changed_at, NULL FROM old
+                    UNION ALL
+                    SELECT $1, $2, $3::integer, $4::text, $5::timestamptz, $6::varchar FROM old
+                    ON CONFLICT (document_id, version) DO NOTHING
+                    """,
+                    document.id,
+                    document.tenant_id,
+                    document.version,
+                    document.content,
+                    document.updated_at,
+                    changed_by,
+                )
                 status = await conn.execute(
                     """
                     UPDATE knowledge_documents
@@ -258,6 +297,39 @@ class PostgreSQLKnowledgeRepository:
                     f"for tenant {document.tenant_id}"
                 ) from e
         return document
+
+    async def list_versions(
+        self, document_id: str, tenant_id: str, limit: int, offset: int
+    ) -> tuple:
+        """Versions of a document, newest first, and the total count.
+
+        A document that never changed has no stored version, so the current text is added.
+        """
+        async with self.db.transaction() as conn:
+            total = await conn.fetchval(
+                f"SELECT COUNT(*) FROM ({_VERSIONS}) v", document_id, tenant_id
+            )
+            rows = await conn.fetch(
+                f"SELECT version, changed_at, changed_by FROM ({_VERSIONS}) v "
+                "ORDER BY version DESC LIMIT $3 OFFSET $4",
+                document_id,
+                tenant_id,
+                limit,
+                offset,
+            )
+        return [dict(row) for row in rows], total
+
+    async def get_version(self, document_id: str, tenant_id: str, version: int) -> dict:
+        async with self.db.transaction() as conn:
+            row = await conn.fetchrow(
+                f"SELECT * FROM ({_VERSIONS}) v WHERE version = $3",
+                document_id,
+                tenant_id,
+                version,
+            )
+        if row is None:
+            raise NotFoundError("Document version not found")
+        return dict(row)
 
     async def update_document_metadata(
         self, document: KnowledgeDocument, expected_updated_at: Optional[datetime] = None

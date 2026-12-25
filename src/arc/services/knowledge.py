@@ -36,6 +36,7 @@ from arc.domain.models import (
 from arc.repositories import KnowledgeRepository
 from arc.services.pii import PiiGuardService
 from arc.services.retrieval import RetrievalService
+from arc.services.skill_sources import definitions_of, quote_stands, sources_of
 
 # Bounded optimistic-locking retries for concurrent re-ingestion
 # (Issue #234). Each failed attempt implies another writer committed
@@ -54,10 +55,42 @@ class KnowledgeService:
         knowledge_repo: KnowledgeRepository,
         pii_guard: Optional[PiiGuardService] = None,
         indexer: Optional[RetrievalService] = None,
+        skill_service=None,
     ):
         self.knowledge_repo = knowledge_repo
         self.pii_guard = pii_guard if pii_guard is not None else PiiGuardService()
         self.indexer = indexer
+        # Set by the application: skills are built after knowledge.
+        self.skill_service = skill_service
+
+    async def _flag_skills(
+        self, context: TenantContext, document: KnowledgeDocument, new_text: Optional[str]
+    ) -> None:
+        """Ask a person to look at each skill whose quoted words are about to disappear.
+
+        Runs before the write: if flagging fails nothing changed and the caller can try
+        again, while a repeated write of the same text would never flag anything.
+        """
+        if self.skill_service is None:
+            return
+        if new_text is None:
+            reason = f"The document {document.provenance} was removed or archived."
+        else:
+            reason = f"Words this skill quotes are no longer in {document.provenance}."
+        for skill in await self.skill_service.skills_citing(context, document.id):
+            quotes = {
+                source.quote
+                for definition in definitions_of(skill)
+                for source in sources_of(definition)
+                if source.document_id == document.id
+            }
+            if new_text is None or any(
+                quote_stands(quote, document.content) and not quote_stands(quote, new_text)
+                for quote in quotes
+            ):
+                await self.skill_service.flag_for_review(
+                    context, skill.id, reason=reason, document_id=document.id
+                )
 
     async def ingest_document(
         self,
@@ -216,6 +249,8 @@ class KnowledgeService:
                 chunks, embeddings = prepared.chunks, prepared.embeddings
             else:
                 chunks, embeddings = [], []
+            if existing.content != sanitized_text:
+                await self._flag_skills(context, existing, sanitized_text)
             try:
                 return await self.knowledge_repo.update_document_with_chunks(
                     updated,
@@ -223,6 +258,7 @@ class KnowledgeService:
                     embeddings,
                     expected_version=existing.version,
                     expected_updated_at=existing.updated_at,
+                    changed_by=context.user_id,
                 )
             except ConcurrentUpdateError:
                 # Another writer committed first: re-resolve and re-decide
@@ -315,7 +351,21 @@ class KnowledgeService:
         database ON DELETE CASCADE.  Raises ``NotFoundError`` when the
         document does not exist in the given tenant.
         """
+        document = await self.knowledge_repo.get_by_id(document_id, context.tenant_id)
+        await self._flag_skills(context, document, None)
         await self.knowledge_repo.delete_by_id(document_id, context.tenant_id)
+
+    async def list_versions(
+        self, context: TenantContext, document_id: str, limit: int, offset: int
+    ) -> tuple:
+        """Versions of a document, newest first, and the total count."""
+        await self.knowledge_repo.get_by_id(document_id, context.tenant_id)
+        return await self.knowledge_repo.list_versions(
+            document_id, context.tenant_id, limit, offset
+        )
+
+    async def get_version(self, context: TenantContext, document_id: str, version: int) -> dict:
+        return await self.knowledge_repo.get_version(document_id, context.tenant_id, version)
 
     async def update_document(
         self,
@@ -384,18 +434,23 @@ class KnowledgeService:
                 created_at=existing.created_at,
                 updated_at=datetime.now(timezone.utc),
             )
+            archived = existing.status != new_status == KnowledgeStatus.ARCHIVED
             try:
                 if not content_changed:
+                    if archived:
+                        await self._flag_skills(context, existing, None)
                     return await self.knowledge_repo.update_document_metadata(
                         updated, expected_updated_at=existing.updated_at
                     )
                 prepared = await self._prepare_or_none(context, updated)
+                await self._flag_skills(context, existing, None if archived else new_content)
                 return await self.knowledge_repo.update_document_with_chunks(
                     updated,
                     prepared.chunks if prepared is not None else [],
                     prepared.embeddings if prepared is not None else [],
                     expected_version=existing.version,
                     expected_updated_at=existing.updated_at,
+                    changed_by=context.user_id,
                 )
             except ConcurrentUpdateError:
                 continue

@@ -12,6 +12,7 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 
 - `TenantContext` is built by the server from the membership table. A tenant id in a path must match it; one in a body is never trusted.
 - Membership role (owner, member, viewer) and application role (what you may do) are separate. The application role is stored on each membership, so it differs per company; platform administrator is a flag on the user. Permissions live in `security/authorization.py` and deny by default.
+- Postgres repeats the tenant check. The app connects as the role `arc_app`, and row-level security shows it the rows of one tenant, every tenant (platform scope: platform routes, sign-in, startup, the job worker) or, by default, none. The scope lives in `db/scope.py` and is applied each time a connection leaves the pool. Migrations run as the table owner, which is not restricted.
 - Services are wired by hand in `src/arc/app.py`. At start the app applies the files in `src/arc/db/migrations/` that a database does not have yet, each in its own transaction.
 
 ## From document to answer
@@ -24,6 +25,21 @@ question -> mask PII -> vector + full-text search, fused -> relevance floor -> A
 `ApprovedContext` is the only thing a model sees: masked content and citation references, no tenant ids, scores or permissions. With nothing relevant the model is not called.
 
 A question and an agent goal are masked by the same guard as documents before a model or the embedder sees them; the person gets their own words back. Answers and embeddings come from one of: a local fake (development), Cloudflare Workers AI, or OpenRouter with OpenAI embeddings. Vectors have 1024 numbers. A job that runs at start and every hour indexes any document that has no chunks from the current embedding model. A used-up AI allowance answers `429` with the reset time, and an agent run ends with `agent_ai_limit_reached`.
+
+## From document to skill
+
+```text
+document ids -> job -> split at headings -> model: which procedures? -> model: rules of one procedure (simple JSON)
+  -> code: check every quote, compile to SkillDefinition -> draft -> compare with other skills and documents
+```
+
+- The document and the model are both untrusted. The model only fills in data; the company, the tool catalog and publishing are outside its reach. All prompts are in `services/skill_extraction_prompts.py`.
+- `services/skill_compiler.py` turns the simple JSON into the skill format. A reply that does not fit gets one repair with the error.
+- A rule whose quote is not in the stored text (only whitespace may differ) is dropped and counted, never repaired. If other rules need it, if nothing is left, or if an action would lose its check or approval, no draft is saved and the job result says why (`problems`).
+- Tickets and messages are read as one set. A pattern needs quotes from three of them, and its title says it was observed, not written.
+- An existing skill with the same name or mostly the same quotes gets a new draft version. A person's draft is never overwritten. Document versions already read are skipped, so asking again is free, and a job that hits the daily AI limit goes on where it stopped.
+- `KnowledgeService` is the one place that notices a source change: before a document changes, is archived or is deleted, it flags each skill whose quoted words disappear. The earlier text stays in `knowledge_document_versions`.
+- Contradictions: a cheap check (shared words, different numbers or a "not") picks at most eight pairs, one model call judges them, and `skill_conflicts` keeps both quotes until a person resolves it.
 
 ## From intent to action
 
@@ -56,5 +72,7 @@ Model, embedding, PII and key-fetch calls are blocking libraries, so they always
 
 ## Known limits
 
-- Isolation is enforced by application code only; Postgres row-level security is not on yet.
+- Under row-level security Postgres filters with an index only for leakproof operators such as `=` and `<`, not `@@` or `->>`. Migration 0002 shows two ways around it.
+- Row-level security catches a query that forgot its tenant filter. It does not contain SQL injection, because the connection that runs a query can also change its scope.
+- The scope belongs to a database session, so a connection pooler in front of Postgres must use session mode.
 - Rate limits are counted per process, so run one API process until that changes.

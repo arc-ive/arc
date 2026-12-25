@@ -3,6 +3,7 @@
 from typing import List, Tuple
 
 from arc.db.connection import NotFoundError
+from arc.db.scope import platform_scope
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.repositories import MembershipRepository, TenantRepository, UserRepository
 from arc.security.models import ApplicationRole
@@ -122,7 +123,9 @@ class UserService:
         application_role: ApplicationRole = ApplicationRole.EMPLOYEE,
     ) -> Membership:
         """Associate a user with a tenant."""
-        if not await self.user_repo.exists(user_id):
+        with platform_scope():  # not a member yet, so invisible to the tenant
+            user_exists = await self.user_repo.exists(user_id)
+        if not user_exists:
             raise ValueError(f"User with id {user_id} does not exist")
 
         if not await self.tenant_repo.exists(tenant_id):

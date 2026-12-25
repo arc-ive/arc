@@ -23,7 +23,7 @@ Status is what the code does today, not what is planned.
 
 | # | Module | Today | Missing |
 |---|---|---|---|
-| 1 | Multi-tenant platform | Tenants, memberships, isolation in every query, usage per tenant | Row-level security in Postgres, billing |
+| 1 | Multi-tenant platform | Tenants, memberships, isolation in every query and again in Postgres (row-level security), usage per tenant | Billing |
 | 2 | Enterprise SSO | Google sign-in, sessions, five roles stored per tenant | SAML, generic OIDC, SCIM |
 | 3 | Connector pack | GitHub, Slack and Linear read sync; Slack posting | Salesforce, HubSpot, Google Workspace, scheduled and incremental sync |
 | 4 | Secure RAG | Upload, hybrid search, citations, tenant filter | Permissions per document, audit log of questions, measured quality with real models |
@@ -34,7 +34,7 @@ Status is what the code does today, not what is planned.
 | 9 | Incident response | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Nothing | Self-serve setup, checklist, time to first value |
-| 12 | Company Brain | Document knowledge, hand-written skills, bounded agent, approvals | Extraction of processes and rules, executable skill logic, conflict and staleness detection, history |
+| 12 | Company Brain | Document knowledge and its versions, draft skills extracted with exact quotes, conflict and staleness detection, hand-written skills, bounded agent, approvals | Executable skill logic, measured extraction quality with real models |
 | 13 | Public case study | Nothing | Runbook: architecture, integrations, failures, lessons, metrics |
 
 ## Rules that do not bend

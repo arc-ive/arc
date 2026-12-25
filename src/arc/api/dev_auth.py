@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from arc.api.auth_routes import _set_csrf_cookie, _set_session_cookie
 from arc.api.schemas import AUTHENTICATED_ERROR_RESPONSES
 from arc.db.connection import NotFoundError
+from arc.db.scope import platform_scope
 from arc.security.session import SessionService
 
 logger = logging.getLogger(__name__)
@@ -250,7 +251,8 @@ async def dev_login(
     # Look up the user in the database (must exist from reference data seeding)
     db = request.app.state.db
     try:
-        user = await db.get_user(user_id)
+        with platform_scope():
+            user = await db.get_user(user_id)
     except NotFoundError:
         logger.error(
             "dev_auth_login_error user_id=%s reason=user_not_in_database",

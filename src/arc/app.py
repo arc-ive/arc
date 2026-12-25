@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from arc.db.connection import ArcDatabase
+from arc.db.scope import platform_scope
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
 from arc.repositories.capabilities import PostgreSQLCapabilityRepository
 from arc.repositories.connector_credentials import (
@@ -17,6 +18,7 @@ from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
 from arc.repositories.skill_execution import PostgreSQLSkillExecutionRecordRepository
+from arc.repositories.skill_extraction import PostgreSQLSkillExtractionRepository
 from arc.repositories.skills import PostgreSQLSkillRepository
 from arc.repositories.tenancy import (
     PostgreSQLMembershipRepository,
@@ -25,7 +27,7 @@ from arc.repositories.tenancy import (
 )
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
-from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE
+from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE, SKILL_CREATE
 from arc.security.encryption import EncryptionError, EncryptionService
 from arc.services.agent import AgentExecutionService
 from arc.services.approvals import HumanApprovalService
@@ -46,11 +48,13 @@ from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.job_handlers import (
     APPROVAL_SWEEP_JOB,
     CONNECTOR_SYNC_JOB,
+    EXTRACTION_JOB,
     PRUNE_JOB,
     REINDEX_JOB,
     UPLOAD_JOB,
     WEBHOOK_SWEEP_JOB,
     connector_sync_handler,
+    extraction_handler,
     upload_handler,
 )
 from arc.services.jobs import JobService
@@ -62,6 +66,7 @@ from arc.services.ocr import build_ocr_provider
 from arc.services.pii import PiiGuardService
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
+from arc.services.skill_extraction import SkillExtractionService
 from arc.services.skills import SkillService
 from arc.services.tools import ToolExecutionService, build_platform_tool_registry
 from arc.services.webhook_config import WebhookEndpointStore, validate_webhook_endpoints
@@ -151,11 +156,10 @@ class Application:
         )
 
         # Initialize database
-        self.db = ArcDatabase(database_url)
-        await self.db.connect()
-
-        # Before any query that touches application tables.
+        self.db = ArcDatabase(database_url, row_level_security=True)
+        # First, because the pool connects as a role that the migrations create.
         await self.db.ensure_schema()
+        await self.db.connect()
 
         # Initialize repositories
         self.repositories = {
@@ -168,6 +172,7 @@ class Application:
             "knowledge_chunk": PostgreSQLKnowledgeChunkRepository(self.db),
             "skill": PostgreSQLSkillRepository(self.db),
             "skill_execution_record": PostgreSQLSkillExecutionRecordRepository(self.db),
+            "skill_extraction": PostgreSQLSkillExtractionRepository(self.db),
             "tool_execution": PostgreSQLToolExecutionRepository(self.db),
             "webhook_events": PostgreSQLWebhookEventRepository(self.db),
             "observability": PostgreSQLObservabilityRepository(self.db),
@@ -216,9 +221,10 @@ class Application:
         )
         self.services["retrieval_service"] = retrieval_service
         # Chunks stored before models were recorded are taken to be from the configured one.
-        await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
-            retrieval_service.embedding_model
-        )
+        with platform_scope():
+            await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
+                retrieval_service.embedding_model
+            )
         # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
         get_pricing_config()
         self.services["knowledge_service"] = KnowledgeService(
@@ -284,6 +290,10 @@ class Application:
         self.services["skill_service"] = SkillService(
             self.repositories["skill"], pii_guard=pii_guard
         )
+
+        # A changed document flags the skills that quote it, where skills keep their sources.
+        if hasattr(self.services["skill_service"], "skills_citing"):
+            self.services["knowledge_service"].skill_service = self.services["skill_service"]
 
         # Initialize the skill execution engine (delegates ALL actions to
         # the tool service above). The skill execution record repository
@@ -354,6 +364,17 @@ class Application:
             pii_guard=pii_guard,
         )
 
+        self.services["skill_extraction_service"] = SkillExtractionService(
+            repository=self.repositories["skill_extraction"],
+            knowledge_service=self.services["knowledge_service"],
+            skill_service=self.services["skill_service"],
+            retrieval_service=retrieval_service,
+            tool_registry=self.services["tool_service"].registry,
+            llm_provider=build_llm_provider(get_llm_settings()),
+            pii_guard=pii_guard,
+            observability_service=observability_service,
+        )
+
         # Initialize connector synchronization (provider integrations):
         # the provider catalog is code-defined (GitHub, Slack, Linear per
         # ADR-002); simulated mode uses the deterministic controlled/fake
@@ -407,14 +428,16 @@ class Application:
 
         # Demo companies and users belong in development only. Idempotent.
         if is_development():
-            await self._seed_reference_data()
+            with platform_scope():
+                await self._seed_reference_data()
 
         # The first platform administrator. Google sign-in then links them by email.
         admin_email = os.getenv("PLATFORM_ADMIN_EMAIL", "").strip()
         if admin_email:
             if "@" not in admin_email:
                 raise RuntimeError("PLATFORM_ADMIN_EMAIL is not an email address")
-            await self.db.ensure_platform_admin(admin_email)
+            with platform_scope():
+                await self.db.ensure_platform_admin(admin_email)
 
         # Register services in app context
         from arc.api.context import app_context
@@ -450,6 +473,12 @@ class Application:
             retryable=False,
         )
 
+        jobs.register(
+            EXTRACTION_JOB,
+            extraction_handler(tenant_contexts, self.services["skill_extraction_service"]),
+            permission=SKILL_CREATE,
+        )
+
         async def expire_approvals(job):
             await self.services["human_approval_service"].sweep_expired_approvals()
 
@@ -470,7 +499,8 @@ class Application:
             (WEBHOOK_SWEEP_JOB, retry_webhooks, WEBHOOK_SWEEP_SECONDS),
         ):
             jobs.register(kind, handler, retryable=False)
-            await jobs.enqueue(kind, tenant_id=None, repeat_seconds=seconds)
+            with platform_scope():
+                await jobs.enqueue(kind, tenant_id=None, repeat_seconds=seconds)
 
     async def _seed_reference_data(self) -> None:
         """Idempotent reference data provisioning.
