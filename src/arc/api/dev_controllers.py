@@ -19,7 +19,7 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Depends
 
-from arc.api.controllers import app_context
+from arc.api.context import app_context
 from arc.api.schemas import AUTHENTICATED_ERROR_RESPONSES, DevMembershipCreateRequest
 from arc.security.authorization import MEMBERSHIP_CREATE
 from arc.security.dependencies import require_permission

@@ -1,8 +1,8 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
-export async function listSkills(tenantId) {
-  const response = await client.get(`/tenants/${encodeURIComponent(tenantId)}/skills`)
-  return response.data.items
+export function listSkills(tenantId, page) {
+  return getPage(`/tenants/${encodeURIComponent(tenantId)}/skills`, page)
 }
 
 export async function getSkill(tenantId, skillId) {
@@ -32,6 +32,14 @@ export async function deleteSkill(tenantId, skillId) {
   await client.delete(
     `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}`,
   )
+}
+
+export async function resumeSkill(tenantId, skillId, approvalId) {
+  const response = await client.post(
+    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}/resume`,
+    { approval_id: approvalId },
+  )
+  return response.data
 }
 
 export async function executeSkill(tenantId, skillId, body) {

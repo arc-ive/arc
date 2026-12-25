@@ -2,8 +2,8 @@
  * Why an agent run ended, in words a reader can act on.
  *
  * `error_kind` is the backend's own identifier. The page was rendering it
- * verbatim — "Reason: agent_decision_unavailable" — which ARC_UX_SPEC.md §1
- * rules out, and which tells an operator nothing about what to do next.
+ * verbatim — "Reason: agent_decision_unavailable" — an internal identifier
+ * which tells an operator nothing about what to do next.
  *
  * The sentences below come from the services that emit each kind, not from
  * guesses. `agent_decision_unavailable` in particular is documented in

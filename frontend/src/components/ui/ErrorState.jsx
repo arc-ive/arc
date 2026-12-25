@@ -16,7 +16,7 @@ export function ErrorState({
   if (apiError) {
     if (apiError.isForbidden) Icon = ShieldX
     if (apiError.isNetwork) Icon = WifiOff
-    // Issue #225: a 404 is a distinct outcome, not a generic failure.
+    // A 404 is a distinct outcome, not a generic failure.
     if (apiError.isNotFound) Icon = FileQuestion
   }
 
@@ -47,28 +47,6 @@ export function ErrorState({
           </Button>
         </div>
       )}
-    </div>
-  )
-}
-
-export function ForbiddenState({ message, className }) {
-  return (
-    <div
-      className={cn(
-        'flex flex-col items-center justify-center gap-3 py-16 text-center',
-        className,
-      )}
-    >
-      <div className="flex shrink-0 items-center text-fg-muted">
-        <ShieldX className="size-5" />
-      </div>
-      <h3 className="text-sm font-semibold text-fg">
-        Permission denied
-      </h3>
-      <p className="max-w-sm text-[13px] leading-relaxed text-fg-muted">
-        {message ??
-          'Your role does not grant access to this resource. Contact a platform administrator if you believe this is a mistake.'}
-      </p>
     </div>
   )
 }

@@ -5,7 +5,7 @@ X-10 and extracts the tenant boundary from it.  The service never queries
 tenancy tables, never authenticates users, and never authorizes callers.
 
 The Skill body is a typed domain model; the exact serialization format
-remains open (ADR-001, TRD 37).
+remains open (ADR-001).
 
 The critical security boundary is the PII guard on textual Skill fields:
 
@@ -23,7 +23,7 @@ Presidio-backed guard is used across the application. If sanitization
 fails, the service fails closed: no Skill is persisted and a
 PiiGuardError is raised.
 
-Skill-level validation (TRD 25):
+Skill-level validation:
 - ``preconditions_met`` — invalid preconditions prevent execution.
 - ``is_tool_allowed`` — unauthorized tools cannot be called.
 These are validation helpers only; no execution engine is implemented.
@@ -158,7 +158,7 @@ class SkillService:
 
         A Skill with no preconditions is satisfied. This is the
         Skill-level gate that prevents execution when preconditions are
-        not met (TRD 25). It performs no execution.
+        not met. It performs no execution.
         """
         satisfied = set(satisfied_conditions)
         return all(precondition in satisfied for precondition in skill.preconditions)
@@ -176,8 +176,8 @@ class SkillService:
     def is_tool_allowed(self, skill: Skill, tool_name: str) -> bool:
         """Return whether a tool is within the Skill's allowed tools.
 
-        A Skill with no allowed_tools allows nothing. This is the
-        Skill-level gate that prevents calling unauthorized tools
-        (TRD 25). It performs no execution.
+         A Skill with no allowed_tools allows nothing. This is the
+         Skill-level gate that prevents calling unauthorized tools
+        . It performs no execution.
         """
         return tool_name in skill.allowed_tools

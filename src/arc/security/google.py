@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 from arc.db.connection import ArcDatabase
 from arc.domain.models import User
@@ -69,8 +70,6 @@ class GoogleOIDCService:
     def __init__(self, config: GoogleConfig, db: ArcDatabase):
         self._config = config
         self._db = db
-        self._jwks_cache: Optional[dict] = None
-        self._jwks_cache_timestamp: float = 0
 
     def build_authorization_url(self, state: str, nonce: str) -> str:
         """Build the Google OAuth2 authorization URL.
@@ -145,7 +144,7 @@ class GoogleOIDCService:
 
             # Get Google's public keys
             jwks_client = PyJWKClient(GOOGLE_JWKS_URI)
-            signing_key = jwks_client.get_signing_key_from_jwt(id_token)
+            signing_key = await run_in_threadpool(jwks_client.get_signing_key_from_jwt, id_token)
 
             # Decode and verify
             payload = pyjwt.decode(

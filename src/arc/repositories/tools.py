@@ -7,7 +7,7 @@ includes a ``tenant_id`` condition so that cross-tenant access is
 impossible at the SQL level.
 
 Records store only safe, sanitized summaries produced by the tool
-execution service (TRD 14.2): secrets, credentials, raw sensitive
+execution service: secrets, credentials, raw sensitive
 payloads, and internal stack traces must never reach this table.
 """
 

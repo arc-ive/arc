@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -8,7 +8,10 @@ const mockListTools = vi.fn()
 const mockExecuteTool = vi.fn()
 
 vi.mock('../../api/endpoints/tools.js', () => ({
-  listTools: (...a) => mockListTools(...a),
+  listTools: async (...a) => {
+    const items = await mockListTools(...a)
+    return { items, total: items.length, page: 1, page_size: 100 }
+  },
   executeTool: (...a) => mockExecuteTool(...a),
 }))
 
@@ -49,10 +52,12 @@ async function openDialogAndExecute() {
   renderPage()
   await screen.findByText(/Grant temporary access/i)
   await user.click(screen.getAllByRole('button', { name: /^execute$/i })[0])
-  // The dialog renders BEFORE the tool list in the tree, so once it is
-  // open its submit button is the first "Execute", not the last. Clicking
-  // the last one just reopens the dialog and executes nothing.
-  await user.click(screen.getAllByRole('button', { name: /^execute$/i })[0])
+  // Scoped to the dialog: the list row behind it has an "Execute" too.
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Execute Tool' })).getByRole('button', {
+      name: /^execute$/i,
+    }),
+  )
   return user
 }
 

@@ -3,8 +3,7 @@
 Unified Intelligence is the single intelligence layer (ADR-001): Company
 Brain provides retrieval, the Agent capability reasons over the approved
 context. This slice implements secure knowledge reasoning plus the V1
-bounded tool-calling contract of ADR-004 (PRD 12/14/15/26, TRD
-8/10/12/14/39):
+bounded tool-calling contract of ADR-004:
 
     Authenticated request
         ↓
@@ -29,7 +28,7 @@ Security invariants:
 - The LLM receives ONLY sanitized content and citation references from
   the approved context, plus a bounded untrusted observation AFTER an
   application-authorized execution. The LLM is NOT the authorization
-  system (TRD 10.3): a proposal is a request, never a grant — the model
+  system: a proposal is a request, never a grant — the model
   cannot choose tenants/principals, grant permissions, bypass schemas or
   policies, or trigger arbitrary execution.
 - Single execution choke point: proposals execute ONLY through the
@@ -69,6 +68,7 @@ from arc.services.llm import (
     ToolProposingLlm,
     _current_llm_failed_usage,
     _current_llm_usage,
+    call_llm,
 )
 from arc.services.llm_pricing import build_llm_usage_record
 from arc.services.retrieval import RetrievalService
@@ -274,7 +274,8 @@ class UnifiedIntelligenceService:
         tool_executions: List[dict] = []
         if self._tool_calling_enabled(principal, authorization):
             try:
-                raw_proposal = self.llm_provider.propose_tool(
+                raw_proposal = await call_llm(
+                    self.llm_provider.propose_tool,
                     query,
                     [item.content for item in approved.items],
                     self._proposable_catalog(),
@@ -299,7 +300,7 @@ class UnifiedIntelligenceService:
 
         prompt = self._build_prompt(approved, query, observation, self._context_budget)
         try:
-            answer = self.llm_provider.complete(prompt)
+            answer = await call_llm(self.llm_provider.complete, prompt)
         except Exception:
             await self._record_usage(
                 context, None, LLM_CALL_TYPE_COMPLETE, approved.request_id, succeeded=False
@@ -325,7 +326,7 @@ class UnifiedIntelligenceService:
 
         Name, description and input schema only. Risk level, required
         permissions and execution policy are authorization state and must
-        never reach a prompt (TRD 10.3): telling the model which tools are
+        never reach a prompt: telling the model which tools are
         gated invites it to reason about authorization, which is Arc's
         job and not the model's. The model proposes; Arc decides.
 
@@ -353,7 +354,7 @@ class UnifiedIntelligenceService:
         last failed attempt's snapshot (a later attempt may fail
         without provider usage data).  Deterministic provider with no
         usage report creates no record.  Persistence failure is logged
-        and never raised (TRD 24).
+        and never raised.
         """
         if self.observability_service is None:
             return
@@ -438,7 +439,7 @@ class UnifiedIntelligenceService:
         scores, repository details, or authorization state are included:
         the LLM must reason over the approved knowledge itself.
 
-        Per TRD 10 the prompt structurally separates:
+        the prompt structurally separates:
 
         - **System instructions** – the first line defining the assistant
           role and response constraints.

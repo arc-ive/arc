@@ -44,13 +44,13 @@ class FakeApprovalRepository:
             raise NotFoundError(f"Approval {approval_id} not found")
         return row
 
-    async def list_for_tenant(self, tenant_id, limit=100):
-        return [r for r in self.rows.values() if r.tenant_id == tenant_id]
-
-    async def find_open(self, tenant_id, tool_name, tool_version, arguments_digest):
+    async def find_open(
+        self, tenant_id, requester_user_id, tool_name, tool_version, arguments_digest
+    ):
         for row in self.rows.values():
             if (
                 row.tenant_id == tenant_id
+                and row.requester_user_id == requester_user_id
                 and row.tool_name == tool_name
                 and row.tool_version == tool_version
                 and row.arguments_digest == arguments_digest
@@ -82,10 +82,19 @@ class FakeApprovalRepository:
         )
         return True
 
-    async def consume(self, approval_id, tenant_id, tool_name, tool_version, arguments_digest):
+    async def consume(
+        self,
+        approval_id,
+        tenant_id,
+        requester_user_id,
+        tool_name,
+        tool_version,
+        arguments_digest,
+    ):
         row = await self.get_by_id(approval_id, tenant_id)
         if (
             row.status == ApprovalStatus.APPROVED
+            and row.requester_user_id == requester_user_id
             and row.tool_name == tool_name
             and row.tool_version == tool_version
             and row.arguments_digest == arguments_digest
@@ -290,37 +299,6 @@ async def test_unknown_id_raises_not_found():
 
 
 @pytest.mark.asyncio
-async def test_listing_filters_by_effective_status():
-    service, repo = _service()
-    expired_id = await service.record_required_approval(
-        tenant_id="tenant-1",
-        requester_user_id="user-1",
-        tool_name="restart_service",
-        tool_version="1",
-        risk_level="high",
-        input_summary="{}",
-        arguments_digest=_DIGEST,
-    )
-    service._test_advance(25.0)  # first request ages past its TTL
-    fresh_id = await service.record_required_approval(
-        tenant_id="tenant-1",
-        requester_user_id="user-1",
-        tool_name="send_notification",
-        tool_version="1",
-        risk_level="medium",
-        input_summary="{}",
-        arguments_digest="e" * 64,
-    )
-    listing = await service.list_requests(_context())
-    by_status = {r.id: r.status for r in listing}
-    assert by_status[expired_id] == ApprovalStatus.EXPIRED
-    assert by_status[fresh_id] == ApprovalStatus.PENDING
-
-    pending_only = await service.list_requests(_context(), ApprovalStatus.PENDING)
-    assert [r.id for r in pending_only] == [fresh_id]
-
-
-@pytest.mark.asyncio
 async def test_service_never_touches_tool_execution():
     """The approval service surface exposes no execution capability."""
     public_methods = {
@@ -424,6 +402,28 @@ async def test_requester_can_consume_approved_request_by_another():
     assert consumed.status == ApprovalStatus.CONSUMED
 
 
+@pytest.mark.asyncio
+async def test_only_the_requester_can_consume():
+    """Another permitted user cannot spend someone else's approval."""
+    service, _ = _service()
+    approval_id = await service.record_required_approval(
+        tenant_id="tenant-1",
+        requester_user_id="someone-else",
+        tool_name="restart_service",
+        tool_version="1",
+        risk_level="high",
+        input_summary="{}",
+        arguments_digest=_DIGEST,
+    )
+    await service.decide_request(
+        _context("tenant-1"), "approver-1", approval_id, ApprovalStatus.APPROVED
+    )
+    with pytest.raises(ApprovalBindingError):
+        await service.consume_approval(
+            _context("tenant-1"), approval_id, "restart_service", "1", _DIGEST
+        )
+
+
 class CorruptApprovalRepository(FakeApprovalRepository):
     """Fake whose reads surface a corrupt persisted row (Issue #239)."""
 
@@ -432,12 +432,9 @@ class CorruptApprovalRepository(FakeApprovalRepository):
 
         raise CorruptDataError(f"Stored approval request '{approval_id}' violates an invariant")
 
-    async def list_for_tenant(self, tenant_id, limit=100):
-        from arc.db.connection import CorruptDataError
-
-        raise CorruptDataError("Stored approval request violates an invariant")
-
-    async def list_for_tenant_paginated(self, tenant_id, limit, offset, requester_user_id=None):
+    async def list_for_tenant_paginated(
+        self, tenant_id, limit, offset, requester_user_id=None, status=None
+    ):
         from arc.db.connection import CorruptDataError
 
         raise CorruptDataError("Stored approval request violates an invariant")
@@ -457,8 +454,6 @@ async def test_corrupt_row_on_list_surfaces_controlled_error():
     from arc.services.approvals import ApprovalCorruptError
 
     service, _ = _service(CorruptApprovalRepository())
-    with pytest.raises(ApprovalCorruptError):
-        await service.list_requests(_context("tenant-1"))
     with pytest.raises(ApprovalCorruptError):
         await service.list_requests_paginated(_context("tenant-1"), 10, 0)
 

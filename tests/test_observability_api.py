@@ -194,9 +194,16 @@ class TestTenantBoundary:
         )
         assert (
             client.get(
-                _summary_url(tenant.id) + "?hours=999", headers={"Authorization": f"Bearer {token}"}
+                _summary_url(tenant.id) + "?hours=721", headers={"Authorization": f"Bearer {token}"}
             ).status_code
             == 422
+        )
+        # The UI offers 30 days.
+        assert (
+            client.get(
+                _summary_url(tenant.id) + "?hours=720", headers={"Authorization": f"Bearer {token}"}
+            ).status_code
+            == 200
         )
 
     async def test_cross_tenant_approval_counts_never_leak(
@@ -268,7 +275,6 @@ class TestResponseContentSafety:
         }
         assert set(body["connectors"]) == {"total_syncs", "successful", "failed", "items_fetched"}
         assert set(body["webhooks"]) == {
-            "available",
             "total_events",
             "distinct_event_types",
             "total_payload_bytes",
@@ -537,7 +543,7 @@ class TestQueryTenantAttributionIntegrity:
 
 
 # ------------------------------------------------------------------
-# Agent execution trace endpoints (PRD 17 O-6)
+# Agent execution trace endpoints
 # ------------------------------------------------------------------
 
 

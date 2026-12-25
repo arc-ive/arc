@@ -1,4 +1,4 @@
-"""Request-telemetry middleware (PRD 17, TRD 17/28/31; approved design).
+"""Request-telemetry middleware (approved design).
 
 Responsibilities (Observability-owned correlation infrastructure):
 

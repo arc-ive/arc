@@ -76,7 +76,7 @@ class RecordingRepository:
 
     async def webhook_event_activity(self, tenant_id, hours):
         return WebhookEventActivityMetrics(
-            available=True, total_events=9, distinct_event_types=2, total_payload_bytes=300
+            total_events=9, distinct_event_types=2, total_payload_bytes=300
         )
 
     async def approval_activity(self, tenant_id, hours):
@@ -185,7 +185,7 @@ def test_window_bounds_enforced():
     with pytest.raises(ValueError):
         service._validated_window(0)
     with pytest.raises(ValueError):
-        service._validated_window(169)
+        service._validated_window(721)
     with pytest.raises(ValueError):
         service._validated_window("24")
 
@@ -204,7 +204,7 @@ async def test_tenant_summary_assembles_aggregates_only():
     }
     assert summary["tools"]["denied"] == 1
     assert summary["connectors"]["items_fetched"] == 42
-    assert summary["webhooks"]["available"] is True
+    assert summary["webhooks"]["total_events"] == 9
     assert summary["approvals"]["total"] == 3
     assert summary["approvals"]["pending"] == 1
     assert summary["approvals"]["consumed"] == 0
@@ -228,7 +228,6 @@ async def test_platform_summary_is_strictly_tenant_agnostic():
         "connector_syncs_total",
         "connector_failures_total",
         "webhook_events_total",
-        "webhook_source_available",
         "approval_activity_total",
         "approval_failures_total",
         "escalation_count_total",
@@ -239,18 +238,6 @@ async def test_platform_summary_is_strictly_tenant_agnostic():
     serialized = str(summary)
     assert "tenant_id" not in serialized
     assert "tenant-" not in serialized
-
-
-@pytest.mark.asyncio
-async def test_unavailable_webhook_source_reports_zeroes_not_fabrication():
-    class AbsentWebhookRepo(RecordingRepository):
-        async def webhook_event_activity(self, tenant_id, hours):
-            return WebhookEventActivityMetrics(available=False)
-
-    service = ObservabilityService(repository=AbsentWebhookRepo())
-    platform = await service.get_platform_summary(24)
-    assert platform["webhook_source_available"] is False
-    assert platform["webhook_events_total"] == 0
 
 
 class HealthRepository:
@@ -330,7 +317,7 @@ async def test_probe_catches_unexpected_exceptions(monkeypatch):
 
 
 # ------------------------------------------------------------------
-# Agent execution trace (PRD 17 O-6)
+# Agent execution trace
 # ------------------------------------------------------------------
 
 

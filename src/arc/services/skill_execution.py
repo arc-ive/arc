@@ -1,10 +1,9 @@
 """Skill execution engine for Arc (controlled, deterministic, secure).
 
-Implements the execution half of the Skills Engine (PRD 13, TRD 13/25,
-ADR-001): a declared Skill becomes an executable workflow whose ONLY
-action path is the existing ``ToolExecutionService``. This service is the
-controlled boundary a future AI Agent will orchestrate; the Agent must
-never bypass it, and it never bypasses the tool layer.
+Implements the execution half of the Skills Engine (ADR-001): a declared
+Skill becomes an executable workflow whose ONLY action path is the
+existing ``ToolExecutionService``. The Agent must never bypass this
+service, and it never bypasses the tool layer.
 
 Execution flow (fail closed at every gate)::
 
@@ -21,9 +20,9 @@ Execution flow (fail closed at every gate)::
         |
         v
     Skill.approval_required?                   yes -> APPROVAL_REQUIRED
-        |                                            (fail closed; the Human
-        |                                             Intervention capability
-        |                                             is not implemented)
+        |                                            (an approval for exactly
+        |                                             this run is requested,
+        |                                             resume() spends it)
         v
     for each proposed tool call (in order):
         allowed by Skill.allowed_tools?         no  -> DENIED/disallowed_tool
@@ -67,9 +66,13 @@ Security invariants:
 - Failures stop the workflow. No automatic retry, no partial-success
   invention: a failed or denied step terminates the execution and is
   reported in the structured result.
+- **Resume position is server state.** A run that stops on an approval
+  stores where it stopped in its own record. ``resume()`` starts from
+  that record only, so a caller can neither skip steps nor claim steps
+  that never ran.
 
-Persistence note (V2-ADR-014, Issue #208): every ``execute()`` call
-produces exactly one ``skill_execution_records`` row — created after
+Persistence note (V2-ADR-014, Issue #208): every ``execute()`` or
+``resume()`` call produces exactly one ``skill_execution_records`` row — created after
 skill resolution and updated with the terminal state via ``_finalize``.
 All terminal outcomes persist (succeeded/denied/failed/
 approval_required/precondition_failed, including capability-disabled).
@@ -78,15 +81,15 @@ Tool-level audit rows ARE additionally persisted for every executed call
 by ``ToolExecutionService``.
 """
 
+import base64
+import hashlib
+import json
 import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
-from pydantic import ValidationError
-
 from arc.domain.models import (
-    ApprovalStatus,
     Skill,
     SkillExecutionRecord,
     SkillExecutionResult,
@@ -95,17 +98,12 @@ from arc.domain.models import (
     SkillStatus,
     TenantContext,
     ToolExecutionStatus,
+    ToolRiskLevel,
 )
 from arc.repositories import SkillExecutionRecordRepository
 from arc.security.authorization import AuthorizationService
 from arc.security.models import AuthenticatedPrincipal
-from arc.services.approvals import (
-    ApprovalBindingError,
-    ApprovalConsumedError,
-    ApprovalError,
-    ApprovalExpiredError,
-    ApprovalStateError,
-)
+from arc.services.approvals import ApprovalError, ApprovalNotFoundError
 from arc.services.skills import SkillService
 from arc.services.tools import (
     ToolDeniedError,
@@ -114,7 +112,7 @@ from arc.services.tools import (
     ToolExecutionService,
     ToolNotFoundError,
     ToolValidationError,
-    approval_arguments_digest,
+    _summarize,
 )
 
 # Upper bound on proposed tool calls per execution. A Skill execution is
@@ -145,7 +143,7 @@ class SkillExecutionService:
     """Controlled Skill execution on top of the existing foundations.
 
     Composes the existing ``SkillService`` (tenant-scoped resolution and
-    the TRD 25 validation primitives) with the existing
+    the validation primitives) with the existing
     ``ToolExecutionService`` (the platform action boundary). The engine
     adds ONLY orchestration: ordering, gating, and structured outcomes.
     """
@@ -174,9 +172,6 @@ class SkillExecutionService:
         authorization: AuthorizationService,
         *,
         skill_inputs: Optional[Dict[str, str]] = None,
-        approval_id: Optional[str] = None,
-        resume_from_step: Optional[int] = None,
-        previous_steps: Optional[List[SkillExecutionStepOutcome]] = None,
         agent_run_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
     ) -> SkillExecutionResult:
@@ -204,20 +199,11 @@ class SkillExecutionService:
             authorization: the application ``AuthorizationService``,
                 passed through to ``ToolExecutionService`` unchanged so
                 per-tool authorization uses the single centralized matrix.
-            approval_id: when provided, must be a valid approved
-                approval authorising exactly the resumed tool call (the
-                one at ``resume_from_step``). It is verified against the
-                approval subsystem and never trusted blindly; the
-                approval is atomically consumed (by this service for
-                ``ALLOW`` tools, by ToolExecutionService otherwise).
-            resume_from_step: zero-based index of the tool call to
-                resume from after a prior approval gate. Must be used
-                together with ``approval_id`` and ``previous_steps``.
-            previous_steps: completed steps from the prior execution
-                attempt. These are included in the result without
-                re-execution.
-            agent_run_id: optional identifier linking this skill
-                execution to a parent agent run (V2-ADR-014).
+            agent_run_id: identifier of the parent agent run
+                (V2-ADR-014). Set ONLY by ``AgentExecutionService``: it
+                also marks the tool calls as made through the Agent,
+                which relaxes ``tool:execute``, so request data must
+                never reach it.
             idempotency_key: when provided, passed through to
                 ToolExecutionService to prevent duplicate handler
                 invocations for the same logical operation (V2-ADR-019).
@@ -240,18 +226,99 @@ class SkillExecutionService:
             ValueError: invalid tenant context or malformed request
                 metadata (never a controlled outcome).
         """
+        return await self._run(
+            context,
+            principal,
+            skill_id,
+            tool_calls,
+            satisfied_conditions,
+            authorization,
+            skill_inputs=skill_inputs,
+            agent_run_id=agent_run_id,
+            idempotency_key=idempotency_key,
+        )
+
+    async def resume(
+        self,
+        context: TenantContext,
+        principal: AuthenticatedPrincipal,
+        approval_id: str,
+        authorization: AuthorizationService,
+        *,
+        skill_id: Optional[str] = None,
+        tool_calls: Optional[List[Dict[str, Any]]] = None,
+        satisfied_conditions: Iterable[str] = (),
+        skill_inputs: Optional[Dict[str, str]] = None,
+    ) -> SkillExecutionResult:
+        """Continue the caller's own run that stopped on ``approval_id``.
+
+        Everything that decides what runs next comes from the stored
+        record: the skill, the position, the completed steps and whether
+        an Agent started the run. The calls themselves are recovered from
+        the record too. A caller may re-send them (the only way without
+        an encryption key), but they must match the stored digest.
+
+        Raises:
+            ApprovalNotFoundError: the caller has no run stopped on this
+                approval (unknown, cross-tenant, someone else's).
+            NotFoundError: the Skill was deleted meanwhile.
+            ValueError: invalid tenant context or malformed metadata, or
+                the stored calls cannot be recovered and were not re-sent.
+        """
+        if context is None or not context.is_valid:
+            raise ValueError("Invalid tenant context")
+        record = None
+        if self.record_repo is not None:
+            record = await self.record_repo.find_paused(
+                context.tenant_id, context.user_id, approval_id, skill_id
+            )
+        if record is None:
+            raise ApprovalNotFoundError("No skill run is waiting on this approval")
+        paused = json.loads(record.metadata_json)
+
+        if tool_calls is None:
+            try:
+                stored = json.loads(
+                    self.tool_service.encryption_service.decrypt(base64.b64decode(paused["run"]))
+                )
+            except Exception as exc:
+                raise ValueError("Stored tool calls could not be recovered; resend them") from exc
+            tool_calls = stored["tool_calls"]
+            satisfied_conditions = stored["satisfied_conditions"]
+            skill_inputs = stored["skill_inputs"]
+
+        return await self._run(
+            context,
+            principal,
+            record.skill_id,
+            tool_calls,
+            satisfied_conditions,
+            authorization,
+            skill_inputs=skill_inputs,
+            agent_run_id=record.agent_run_id,
+            paused=paused,
+        )
+
+    async def _run(
+        self,
+        context: TenantContext,
+        principal: AuthenticatedPrincipal,
+        skill_id: str,
+        tool_calls: List[Dict[str, Any]],
+        satisfied_conditions: Iterable[str],
+        authorization: AuthorizationService,
+        *,
+        skill_inputs: Optional[Dict[str, str]] = None,
+        agent_run_id: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+        paused: Optional[Dict[str, Any]] = None,
+    ) -> SkillExecutionResult:
+        """Run a Skill from the start, or from a stored ``paused`` position."""
         if context is None or not context.is_valid:
             raise ValueError("Invalid tenant context")
 
         self._validate_proposed_calls(tool_calls)
         conditions = self._validated_conditions(satisfied_conditions)
-
-        # Validate resume parameters are consistent.
-        if approval_id is not None or resume_from_step is not None:
-            if approval_id is None or resume_from_step is None:
-                raise ValueError("approval_id and resume_from_step must be provided together")
-            if resume_from_step < 0 or resume_from_step >= len(tool_calls):
-                raise ValueError("resume_from_step out of range")
 
         # Skill resolution comes first: the record carries a FK to the
         # skills table, so an unknown skill (404) cannot produce a row.
@@ -331,11 +398,19 @@ class SkillExecutionService:
                     ),
                 )
 
-            # Skill-level approval_required check: on first execution (no
-            # approval_id), stop before any tool call.  On resume, the
-            # supplied approval is verified against the approval subsystem
-            # (never trusted blindly) before any tool call runs.
-            if skill.approval_required and approval_id is None:
+            run = {
+                "tool_calls": tool_calls,
+                "satisfied_conditions": conditions,
+                "skill_inputs": provided_inputs,
+            }
+            run_digest = self._run_digest(skill, run)
+            skill_approval_name = f"skill:{skill.name}"[:255]
+
+            if paused is None and skill.approval_required:
+                approval_id = await self._request_skill_approval(
+                    context, principal, skill, skill_approval_name, run, run_digest
+                )
+                self._store_position(record, approval_id, "skill", 0, [], run, run_digest)
                 return await self._finalize(
                     record,
                     self._build_result(
@@ -344,12 +419,17 @@ class SkillExecutionService:
                         SkillExecutionStatus.APPROVAL_REQUIRED,
                         error_kind=_ERROR_APPROVAL_REQUIRED,
                         steps=[],
+                        approval_id=approval_id,
                     ),
                 )
-            if skill.approval_required and approval_id is not None:
+
+            start = 0
+            completed: List[SkillExecutionStepOutcome] = []
+            tool_approval_id = None
+            if paused is not None:
                 try:
-                    await self._verify_resume_approval(
-                        context, skill, approval_id, tool_calls, resume_from_step
+                    await self._accept_resume(
+                        context, skill, skill_approval_name, tool_calls, run_digest, paused
                     )
                 except ApprovalError as exc:
                     logger.warning(
@@ -368,14 +448,21 @@ class SkillExecutionService:
                             steps=[],
                         ),
                     )
+                start = paused["step"]
+                # Outputs are never stored, so earlier steps report an empty one.
+                completed = [
+                    SkillExecutionStepOutcome(
+                        sequence=sequence,
+                        tool_name=tool_name,
+                        status=ToolExecutionStatus.SUCCESS,
+                        tool_version=tool_version,
+                        output={},
+                    )
+                    for sequence, (tool_name, tool_version) in enumerate(paused["completed"])
+                ]
+                if paused["gate"] == "tool":
+                    tool_approval_id = paused["approval_id"]
 
-            # Collect completed steps: either from a fresh run or from the
-            # prior attempt when resuming.
-            completed: List[SkillExecutionStepOutcome] = list(previous_steps or [])
-
-            # Determine which tool calls to execute. When resuming, skip
-            # calls before resume_from_step (they already succeeded).
-            start = resume_from_step if resume_from_step is not None else 0
             for sequence in range(start, len(tool_calls)):
                 call = tool_calls[sequence]
                 tool_name = call["tool_name"]
@@ -399,7 +486,7 @@ class SkillExecutionService:
                 # Gates 2..N — delegated to ToolExecutionService.
                 # When resuming the approval-gated step, pass the approval_id
                 # so the tool service atomically consumes it before executing.
-                call_approval_id = approval_id if sequence == start and approval_id else None
+                call_approval_id = tool_approval_id if sequence == start else None
                 # Per-step idempotency key: when a webhook-level key is
                 # provided, append the step index to distinguish individual
                 # tool invocations within the same event.
@@ -415,11 +502,15 @@ class SkillExecutionService:
                         authorization,
                         approval_id=call_approval_id,
                         idempotency_key=step_idempotency_key,
+                        via_agent=agent_run_id is not None,
                     )
                 except ToolDeniedError as exc:
                     # If the tool service created a new approval (REQUIRE_HUMAN_APPROVAL
                     # policy on a later tool call), propagate the approval_id upward.
                     if exc.approval_id is not None:
+                        self._store_position(
+                            record, exc.approval_id, "tool", sequence, completed, run, run_digest
+                        )
                         return await self._finalize(
                             record,
                             self._approval_required_result(
@@ -518,69 +609,122 @@ class SkillExecutionService:
 
     # -- internals -----------------------------------------------------
 
-    async def _verify_resume_approval(
+    @staticmethod
+    def _run_digest(skill: Skill, run: Dict[str, Any]) -> str:
+        """Bind an approval or a stored position to one exact run of one Skill version."""
+        # A Skill can start requiring approval without a new version, and a
+        # run stopped before that has not passed the new gate.
+        binding = {
+            "skill_id": skill.id,
+            "skill_version": skill.version,
+            "approval_required": skill.approval_required,
+        }
+        return hashlib.sha256(
+            json.dumps(
+                {**binding, **run},
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+
+    async def _request_skill_approval(
+        self,
+        context: TenantContext,
+        principal: AuthenticatedPrincipal,
+        skill: Skill,
+        approval_name: str,
+        run: Dict[str, Any],
+        run_digest: str,
+    ) -> Optional[str]:
+        """Ask a second person to approve this exact run of the Skill.
+
+        Separate from any tool approval: a gated tool inside the Skill
+        still asks for its own. The ``skill:`` name can never match a
+        registered tool, so neither approval can be spent as the other.
+        """
+        if self.approval_service is None:
+            return None
+        # Summarized per call so a long first input cannot hide a later call.
+        summary = "; ".join(
+            f"{call['tool_name'][:255]} {_summarize(call.get('input', {}))}"
+            for call in run["tool_calls"]
+        )
+        if run["skill_inputs"]:
+            summary = f"{summary}; skill inputs {_summarize(run['skill_inputs'])}"
+        return await self.approval_service.record_required_approval(
+            tenant_id=context.tenant_id,
+            requester_user_id=principal.user_id,
+            tool_name=approval_name,
+            tool_version=skill.version,
+            risk_level=(skill.risk or ToolRiskLevel.HIGH).value,
+            input_summary=summary,
+            arguments_digest=run_digest,
+        )
+
+    def _store_position(
+        self,
+        record: SkillExecutionRecord,
+        approval_id: Optional[str],
+        gate: str,
+        step: int,
+        completed: List[SkillExecutionStepOutcome],
+        run: Dict[str, Any],
+        run_digest: str,
+    ) -> None:
+        """Put everything ``resume()`` needs on the record of a paused run."""
+        if approval_id is None:
+            return
+        position = {
+            "approval_id": approval_id,
+            "gate": gate,
+            "step": step,
+            "completed": [[done.tool_name, done.tool_version] for done in completed],
+            "run_digest": run_digest,
+        }
+        # Raw inputs are only ever stored encrypted. Without a key the caller re-sends them.
+        encryption_service = self.tool_service.encryption_service
+        if encryption_service is not None:
+            try:
+                ciphertext, _ = encryption_service.encrypt(json.dumps(run, default=str))
+                position["run"] = base64.b64encode(ciphertext).decode("ascii")
+            except Exception:
+                logger.warning("skill_run_input_not_stored record_id=%s", record.id)
+        record.metadata_json = json.dumps(position)
+
+    async def _accept_resume(
         self,
         context: TenantContext,
         skill: Skill,
-        approval_id: str,
+        approval_name: str,
         tool_calls: List[Dict[str, Any]],
-        resume_from_step: int,
+        run_digest: str,
+        paused: Dict[str, Any],
     ) -> None:
-        """Verify a skill-level resume approval.
+        """Refuse a resume unless its approval still covers this exact run.
 
-        A non-``None`` ``approval_id`` is never proof of approval: the
-        approval is resolved tenant-scoped through the approval
-        subsystem, must be in ``APPROVED`` state, and must bind the
-        exact resumed tool call (name, version, arguments digest).
-        Consumption stays with ``ToolExecutionService`` for tools that
-        require human approval; for ``ALLOW`` tools (which ignore the
-        approval) this method consumes atomically so the approval is
-        still single-use. Raises an :class:`ApprovalError` subclass on
-        any failure; callers must not execute any tool afterwards.
+        A skill approval is consumed here, before any step. A tool
+        approval is consumed by ``ToolExecutionService`` at its step.
+        Raises an :class:`ApprovalError`; callers must not execute any
+        tool afterwards.
         """
         if self.approval_service is None:
-            raise ApprovalStateError("skill approval verification unavailable")
-        # Existence + tenant binding (tenant-scoped lookup). Fabricated,
-        # nonexistent, and cross-tenant IDs raise ApprovalNotFoundError.
-        approval = await self.approval_service.get_request(context, approval_id)
-        if approval.status is not ApprovalStatus.APPROVED:
-            if approval.status is ApprovalStatus.PENDING:
-                raise ApprovalStateError(f"Approval {approval_id} has not been approved yet")
-            if approval.status is ApprovalStatus.CONSUMED:
-                raise ApprovalConsumedError(f"Approval {approval_id} was already consumed")
-            if approval.status is ApprovalStatus.EXPIRED:
-                raise ApprovalExpiredError(f"Approval {approval_id} expired")
-            raise ApprovalStateError(f"Approval {approval_id} is not approved")
-        # Step binding: the approval must authorize the exact resumed
-        # tool call. Recompute the digest with the same canonical
-        # function the tool consumption path uses.
-        call = tool_calls[resume_from_step]
-        tool = self.tool_service.registry.get(call["tool_name"])
-        if tool is None:
-            raise ApprovalBindingError(f"Approval {approval_id} binds an unknown tool")
-        if approval.tool_name != tool.name or approval.tool_version != tool.version:
-            raise ApprovalBindingError(f"Approval {approval_id} does not match the resumed tool")
-        try:
-            digest = approval_arguments_digest(tool, call.get("input", {}))
-        except ValidationError:
-            raise ApprovalBindingError(
-                f"Approval {approval_id} does not match the resumed tool input"
-            )
-        if digest != approval.arguments_digest:
-            raise ApprovalBindingError(
-                f"Approval {approval_id} does not match the resumed tool input"
-            )
-        # Single-use for ALLOW tools: the tool layer ignores the
-        # approval_id for these, so consume here. Tools requiring human
-        # approval are consumed by ToolExecutionService itself.
-        if tool.execution_policy.mode is ToolExecutionPolicyMode.ALLOW:
+            raise ApprovalError("approval verification unavailable")
+        if run_digest != paused["run_digest"]:
+            raise ApprovalError("the run differs from the one that was stopped")
+        if paused["gate"] == "skill":
             await self.approval_service.consume_approval(
-                context,
-                approval_id,
-                tool.name,
-                tool.version,
-                digest,
+                context, paused["approval_id"], approval_name, skill.version, run_digest
             )
+            return
+        # A tool that no longer asks for approval would never consume it, so a
+        # resume could be replayed without end.
+        tool = self.tool_service.registry.get(tool_calls[paused["step"]]["tool_name"])
+        if (
+            tool is None
+            or tool.execution_policy.mode is not ToolExecutionPolicyMode.REQUIRE_HUMAN_APPROVAL
+        ):
+            raise ApprovalError("the stopped step no longer requires approval")
 
     async def _persist_record(self, record: SkillExecutionRecord) -> None:
         """Best-effort record persistence. Failures are logged, not raised."""

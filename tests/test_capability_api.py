@@ -207,6 +207,17 @@ class TestTenantCapabilitiesAPI:
         assert resp.status_code == 200
         assert resp.json()["effective_enabled"] is True
 
+    def test_set_for_unknown_tenant_returns_404(
+        self, client, platform_admin_authorization, make_token
+    ):
+        _, uid = platform_admin_authorization
+        response = client.put(
+            f"/tenants/{_unique('missing')}/capabilities/tool_execution",
+            json={"enabled": True},
+            headers={"Authorization": f"Bearer {make_token(uid)}"},
+        )
+        assert response.status_code == 404
+
     def test_hard_ceiling_enforced(
         self, client, platform_admin_authorization, make_token, real_tenant
     ):

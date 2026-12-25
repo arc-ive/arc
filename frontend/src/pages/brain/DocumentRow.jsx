@@ -30,14 +30,14 @@ import { cn } from '../../lib/cn.js'
  *    is — where this came from.
  *
  *  - THE MATCHING PASSAGE REPLACES THE SCORE. `Similarity: 87.3%` was a
- *    retrieval internal (ARC_UX_SPEC.md §2) that currently renders "0.0%"
+ *    retrieval internal that currently renders "0.0%"
  *    for every result under the local embedding provider. Showing the text
  *    that matched, with the query terms marked, answers "why is this
  *    relevant?" in a way a reader can actually judge.
  *
  * Hierarchy is carried by size and weight rather than colour: the muted
  * token is the contrast floor, so it cannot be darkened to signal "less
- * important" (see the token layer in PR-0).
+ * important" (see the token layer).
  */
 export function DocumentRow({ document, to, query = '', passageCount = 0, index }) {
   const title = documentTitle(document)

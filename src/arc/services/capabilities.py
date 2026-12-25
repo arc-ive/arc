@@ -4,7 +4,7 @@ Central capability resolution: owns the effective-state logic that
 combines platform and tenant configuration. Each execution path calls
 ``is_enabled`` as a pre-check before proceeding.
 
-Effective-state semantics (V2-ADR-004, PRD 6, Issue #212):
+Effective-state semantics (V2-ADR-004, Issue #212):
 
 Platform disabled is a hard ceiling — no tenant override can re-enable.
 Platform enable does NOT implicitly disable tenants with no tenant override.

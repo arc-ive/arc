@@ -255,7 +255,11 @@ class TestWebhookIngestionFlow:
             restore()
 
         assert response.status_code == 400
-        records = await PostgreSQLWebhookEventRepository(db).list_for_tenant(webhook_tenant.id)
+        records = (
+            await PostgreSQLWebhookEventRepository(db).list_for_tenant_paginated(
+                webhook_tenant.id, 50, 0
+            )
+        )[0]
         assert records == []
 
 
@@ -271,7 +275,11 @@ class TestWebhookRecordSafety:
             )
             assert response.status_code == 200
 
-            records = await PostgreSQLWebhookEventRepository(db).list_for_tenant(webhook_tenant.id)
+            records = (
+                await PostgreSQLWebhookEventRepository(db).list_for_tenant_paginated(
+                    webhook_tenant.id, 50, 0
+                )
+            )[0]
         finally:
             restore()
 
@@ -450,13 +458,13 @@ class TestWebhookTenantCascade:
         # The webhook_tenant fixture teardown deletes the tenant; verify the
         # cascade contract directly before that happens.
         repo = PostgreSQLWebhookEventRepository(db)
-        assert len(await repo.list_for_tenant(webhook_tenant.id)) == 1
+        assert (await repo.list_for_tenant_paginated(webhook_tenant.id, 50, 0))[1] == 1
 
         from arc.repositories.tenancy import PostgreSQLTenantRepository
 
         tenants = PostgreSQLTenantRepository(db)
         await tenants.delete(webhook_tenant.id)
-        assert await repo.list_for_tenant(webhook_tenant.id) == []
+        assert (await repo.list_for_tenant_paginated(webhook_tenant.id, 50, 0))[1] == 0
 
 
 class TestBodyCapHardening:
@@ -562,7 +570,11 @@ class TestBodyCapHardening:
         finally:
             restore()
         assert response.status_code == 400
-        records = await PostgreSQLWebhookEventRepository(db).list_for_tenant(webhook_tenant.id)
+        records = (
+            await PostgreSQLWebhookEventRepository(db).list_for_tenant_paginated(
+                webhook_tenant.id, 50, 0
+            )
+        )[0]
         assert records == []
 
     async def test_misleading_large_content_length_hits_fast_path(self, client, webhook_tenant):
@@ -580,7 +592,7 @@ class TestBodyCapHardening:
 
     async def test_capped_reader_stops_consuming_past_limit(self):
         """Direct proof: the reader never pulls chunks beyond the cap."""
-        from arc.api.controllers import _read_capped_body
+        from arc.api.routes.webhooks import _read_capped_body
 
         pulled_chunks: list[int] = []
         chunk = b"a" * 30000  # 3 chunks exceed 65536 cumulative
@@ -600,7 +612,7 @@ class TestBodyCapHardening:
         assert len(pulled_chunks) == 3
 
     async def test_exact_cap_boundary_via_stream_reader_succeeds(self):
-        from arc.api.controllers import _read_capped_body
+        from arc.api.routes.webhooks import _read_capped_body
 
         body = b"b" * MAX_BODY_BYTES
 
@@ -808,7 +820,7 @@ class TestWebhookProcessingIntegration:
         mock_pipeline = AsyncMock()
         mock_pipeline.process = AsyncMock(side_effect=_process_success)
 
-        from arc.api.controllers import app_context as real_ctx
+        from arc.api.context import app_context as real_ctx
 
         original = real_ctx.services._services.get("webhook_pipeline_service")
         real_ctx.services._services["webhook_pipeline_service"] = mock_pipeline
@@ -872,7 +884,11 @@ class TestWebhookProcessingIntegration:
             mock_pipeline.process.assert_awaited_once()
 
             # Verify the event was actually processed in the database
-            records = await PostgreSQLWebhookEventRepository(db).list_for_tenant(webhook_tenant.id)
+            records = (
+                await PostgreSQLWebhookEventRepository(db).list_for_tenant_paginated(
+                    webhook_tenant.id, 50, 0
+                )
+            )[0]
             assert len(records) == 1
             assert records[0].status.value == "processed"
             assert records[0].error_kind is None

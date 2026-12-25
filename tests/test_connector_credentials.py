@@ -1,4 +1,4 @@
-"""Tests for connector credential management (V2-ADR-015, TRD 20, Issue #137).
+"""Tests for connector credential management (V2-ADR-015, Issue #137).
 
 Security invariants under test:
 
@@ -953,7 +953,7 @@ class TestPostgresIntegration:
 class TestMissingEncryptionKey:
     def test_credential_service_property_raises_without_key(self):
         """ApplicationContext.connector_credential_service raises KeyError when unregistered."""
-        from arc.api.controllers import ApplicationContext
+        from arc.api.context import ApplicationContext
 
         ctx = ApplicationContext()
         with pytest.raises(KeyError):
@@ -963,7 +963,7 @@ class TestMissingEncryptionKey:
         self, client, seeded, make_token, authorization_override
     ):
         """API returns 503 when CONNECTOR_ENCRYPTION_KEY is not configured."""
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
         from arc.security.models import ApplicationRole
 
         tenant, user, _ = seeded

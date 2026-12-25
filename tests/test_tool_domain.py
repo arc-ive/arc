@@ -2,7 +2,7 @@
 
 Covers the tenant-scoped ``ToolExecutionRecord`` audit model and the
 ``ToolRiskLevel`` / ``ToolExecutionStatus`` / ``ToolAuthorizationOutcome``
-enums (PRD 15, TRD 14.2). The audit contract is explicit: who
+enums. The audit contract is explicit: who
 (``user_id``), which tenant, which tool and version, the authorization
 decision, the risk level, the status, and the execution identifier.
 """
@@ -41,12 +41,12 @@ def _record(**overrides) -> ToolExecutionRecord:
 
 
 def test_risk_level_values():
-    """The documented risk taxonomy has exactly three levels (PRD 15)."""
+    """The documented risk taxonomy has exactly three levels."""
     assert {level.value for level in ToolRiskLevel} == {"low", "medium", "high"}
 
 
 def test_execution_status_values():
-    """A record has exactly one terminal status (TRD 14.2)."""
+    """A record has exactly one terminal status."""
     assert {status.value for status in ToolExecutionStatus} == {"success", "failed"}
 
 

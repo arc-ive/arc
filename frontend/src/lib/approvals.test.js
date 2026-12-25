@@ -4,7 +4,7 @@ import { toolLabel, formatSummary } from './approvals.js'
 describe('toolLabel', () => {
   it('turns a registry key into something a person would read', () => {
     // The card heading was rendering `grant_temporary_access` verbatim.
-    // ARC_UX_SPEC.md §2 rules implementation identifiers out of the UI.
+    // Implementation identifiers stay out of the UI.
     expect(toolLabel('grant_temporary_access')).toBe('Grant temporary access')
   })
 

@@ -1,0 +1,36 @@
+# Changelog
+
+## Unreleased
+
+ARC moves from a team project to a single maintainer.
+
+### Security
+
+- ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
+  companies are created only in development.
+- `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
+
+### Fixed
+
+- Model, embedding, PII and sign-in key calls no longer block other requests while they run.
+- A dead-lettered webhook event no longer stops the application from starting.
+- Approvals: the status filter and count cover every request, an expired request no longer blocks a new one, two people can
+  ask for the same action, and a run paused on an approval resumes where the server recorded it.
+- Employees can use the agent's low-risk tools. Gated tools still need the full permission.
+- The language model is loaded once per process instead of once per service.
+- Connectors: one bad record no longer stops a sync, issues of two GitHub repositories no longer overwrite each other, Slack
+  finds channels past the first page, and the Linear query is valid. GitHub issues get a new id on
+  the next sync, and the copy under the old id is archived.
+- Knowledge: two people editing a document at once no longer lose a change, and search fills its result limit in small tenants.
+- Webhooks: events stuck in `received` are recovered, failures a retry cannot fix go straight to `dead_letter`, and an operator
+  can replay them.
+- Web app: dialogs keep focus while typing, lists load past the first page, buttons follow the caller's permissions, and
+  creating a skill, searching and suspending a tenant give clear feedback.
+
+### Changed
+
+- New README, contributor guide, code of conduct, security policy and documentation. They replace the team-era documents.
+- API code is split into one module per area under `src/arc/api/routes/`. No endpoint changed.
+- The observability summaries no longer return `webhooks.available` and `webhook_source_available`. They were always true.
+- `python -m arc.setup.init` is gone. The app creates its own schema when it starts.
+- Outdated frontend packages with known vulnerabilities are updated.

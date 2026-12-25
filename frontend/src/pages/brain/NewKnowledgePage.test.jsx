@@ -45,7 +45,7 @@ const pdf = () =>
     type: 'application/pdf',
   })
 
-describe('NewKnowledgePage upload (issue #299)', () => {
+describe('NewKnowledgePage upload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCreateKnowledge.mockResolvedValue({ id: 'doc-1' })

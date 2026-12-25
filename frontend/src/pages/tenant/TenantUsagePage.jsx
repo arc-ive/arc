@@ -6,6 +6,7 @@ import { BarChart3 } from 'lucide-react'
 import { getTenantUsageSummary } from '../../api/endpoints/observability.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
+import { isQueryFailed, isQueryLoading, STALLED_MESSAGE } from '../../api/queryState.js'
 import { cn } from '../../lib/cn.js'
 import { Card } from '../../components/ui/Card.jsx'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
@@ -17,7 +18,7 @@ const PERIODS = [
   { label: '30d', hours: 720 },
 ]
 
-// Issue #223: a metric the backend reports as 0 is a real measurement and
+// A metric the backend reports as 0 is a real measurement and
 // must read as 0. Only a value the backend did not supply is unavailable,
 // and it says so explicitly rather than claiming the metric is "not
 // tracked" when the platform does in fact track it.
@@ -67,7 +68,7 @@ function FigureGroup({ title, children }) {
  * One figure on a rule.
  *
  * An unreported metric does not get a measurement's typographic weight —
- * Issue #223's distinction, carried by type rather than only by wording.
+ * That distinction is carried by type rather than only by wording.
  */
 function Figure({ label, value, hint, unavailableHint = 'Not reported for this window' }) {
   const measured = value !== null && value !== undefined
@@ -144,17 +145,18 @@ export function TenantUsagePage() {
         </div>
       </section>
 
-      {usage.isError && (
+      {isQueryFailed(usage) && (
         <Card>
           <ErrorState
             title="Could not load usage metrics"
-            message={errorMessage(usage.error)}
+            message={usage.error ? errorMessage(usage.error) : STALLED_MESSAGE}
             onRetry={() => usage.refetch()}
+            error={usage.error}
           />
         </Card>
       )}
 
-      {usage.isPending && (
+      {isQueryLoading(usage) && (
         <div className="grid gap-x-16 gap-y-10 sm:grid-cols-2">
           {Array.from({ length: 4 }).map((_, g) => (
             <div key={g}>

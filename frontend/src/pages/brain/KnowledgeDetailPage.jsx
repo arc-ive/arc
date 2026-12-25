@@ -19,6 +19,8 @@ import { Select } from '../../components/ui/Select.jsx'
 import { Input } from '../../components/ui/Input.jsx'
 import { Section, DataRow } from '../../components/layout/Section.jsx'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
+import { useCapabilities } from '../../auth/capabilities.js'
+import { PERMISSIONS } from '../../auth/permissions.js'
 
 /**
  * One document in the Company Brain.
@@ -42,6 +44,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
 export function KnowledgeDetailPage() {
   const { tenantId, documentId } = useParams()
   const queryClient = useQueryClient()
+  const { can } = useCapabilities()
 
   // `null` means "not editing". Holding the draft itself as the mode flag
   // removes the need to keep two pieces of state agreeing with each other.
@@ -219,9 +222,11 @@ export function KnowledgeDetailPage() {
               </Button>
             </>
           ) : (
-            <Button variant="secondary" size="sm" onClick={startEditing}>
-              Edit
-            </Button>
+            can(PERMISSIONS.KNOWLEDGE_UPDATE) && (
+              <Button variant="secondary" size="sm" onClick={startEditing}>
+                Edit
+              </Button>
+            )
           )}
         </div>
       </header>

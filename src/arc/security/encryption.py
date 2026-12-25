@@ -1,4 +1,4 @@
-"""Authenticated encryption for connector credentials (V2-ADR-015, TRD 20).
+"""Authenticated encryption for connector credentials (V2-ADR-015).
 
 Provides AES-256-GCM encryption for connector credential storage.
 Each encryption operation uses a cryptographically random 12-byte nonce.

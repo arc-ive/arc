@@ -42,6 +42,7 @@ from arc.services.external_actions import ExternalActionService
 from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import build_llm_provider, get_llm_settings
+from arc.services.llm_pricing import get_pricing_config
 from arc.services.observability import ObservabilityService
 from arc.services.ocr import build_ocr_provider
 from arc.services.pii import PiiGuardService
@@ -54,6 +55,35 @@ from arc.services.webhook_ingestion import WebhookIngestionService
 from arc.services.webhook_pipeline import WebhookPipelineService
 
 logger = logging.getLogger(__name__)
+
+# Published in .env.example, so anyone can sign tokens with it.
+_EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
+
+
+def is_development() -> bool:
+    """Only an explicit APP_ENV=development counts; unset means production."""
+    return os.getenv("APP_ENV") == "development"
+
+
+def require_production_config() -> None:
+    """Refuse to start outside development on example secrets or fake providers.
+
+    The fakes invent answers, search results and connector records, and nothing
+    downstream can tell them from real ones.
+    """
+    if is_development():
+        return
+    problems = []
+    if get_llm_settings().provider == "deterministic":
+        problems.append("LLM_PROVIDER is the fake model (use openrouter)")
+    if get_embedding_settings().provider == "deterministic":
+        problems.append("EMBEDDING_PROVIDER is the fake embedder (use openai)")
+    if get_connector_settings().provider_mode == "simulated":
+        problems.append("CONNECTOR_PROVIDER_MODE is simulated (use live)")
+    if os.getenv("JWT_SECRET") == _EXAMPLE_JWT_SECRET:
+        problems.append("JWT_SECRET is the published example value")
+    if problems:
+        raise RuntimeError("Refusing to start outside APP_ENV=development: " + "; ".join(problems))
 
 
 def build_credential_service(repositories) -> ConnectorCredentialService | None:
@@ -92,7 +122,8 @@ class Application:
         if self._is_initialized:
             return
 
-        print("Initializing Arc application...")
+        logger.info("Initializing Arc application")
+        require_production_config()
 
         # Get database URL from environment or use default
         database_url = os.getenv(
@@ -166,6 +197,12 @@ class Application:
             embedding_provider=build_embedding_provider(get_embedding_settings()),
         )
         self.services["retrieval_service"] = retrieval_service
+        # Chunks stored before models were recorded are taken to be from the configured one.
+        await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
+            retrieval_service.embedding_model
+        )
+        # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
+        get_pricing_config()
         pii_guard = PiiGuardService()
         self.services["knowledge_service"] = KnowledgeService(
             self.repositories["knowledge"], pii_guard=pii_guard, indexer=retrieval_service
@@ -177,7 +214,7 @@ class Application:
         # selected from environment configuration (LLM_PROVIDER /
         # LLM_MODEL). Only the deterministic local provider is currently
         # supported; unknown providers fail closed at startup. Production
-        # LLM provider/model selection (OpenRouter primary per TRD 34) is
+        # LLM provider/model selection (OpenRouter primary) is
         # a deferred decision.
         # Initialize AI Tool execution service (platform-owned catalog)
         # BEFORE Unified Intelligence so the ADR-004 V1 contract can reuse
@@ -271,7 +308,7 @@ class Application:
             "human_approval_service"
         ]
 
-        # Initialize observability (PRD 17, TRD 17/28/31): aggregation/
+        # Initialize observability: aggregation/
         # read layer over AUTHORITATIVE subsystem records plus the HTTP
         # telemetry table this layer owns. Telemetry writes are best
         # effort and never fail a business operation; reads fail closed.
@@ -316,15 +353,12 @@ class Application:
             sync_repo=self.repositories["connector_sync"],
             registry=provider_registry,
             credential_store=ConnectorCredentialStore(),
-            knowledge_service=KnowledgeService(
-                self.repositories["knowledge"], indexer=retrieval_service
-            ),
+            knowledge_service=self.services["knowledge_service"],
             connector_credential_service=credential_service,
             capability_service=self.services["capability_service"],
         )
 
-        # Initialize webhook ingestion (Webhooks foundation, PRD 16 /
-        # TRD 16 / ADR-001 webhook security boundary): inbound-only,
+        # Initialize webhook ingestion (ADR-001 webhook security boundary): inbound-only,
         # HMAC-authenticated per environment-configured endpoint. The
         # tenant binding and signing secret come exclusively from the
         # WEBHOOK_INGESTION_ENDPOINTS environment configuration; secrets
@@ -341,8 +375,8 @@ class Application:
             pii_guard=pii_guard,
         )
 
-        # Initialize webhook downstream processing pipeline (Issue #102,
-        # PRD 16). Routes received webhook events through the existing
+        # Initialize webhook downstream processing pipeline (Issue #102).
+        # Routes received webhook events through the existing
         # SkillExecutionService. Shares the same WebhookEndpointStore
         # instance with the ingestion service so configuration is loaded
         # once. PII Guard is shared with KnowledgeService.
@@ -354,18 +388,17 @@ class Application:
             pii_guard=pii_guard,
         )
 
-        # Seed reference data (production-like multi-tenant environment).
-        # Idempotent: uses WHERE NOT EXISTS so re-runs after fresh DB,
-        # existing data, or partial state are all safe.
-        await self._seed_reference_data()
+        # Demo companies and users belong in development only. Idempotent.
+        if is_development():
+            await self._seed_reference_data()
 
         # Register services in app context
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         app_context.register_services(self.services)
 
         self._is_initialized = True
-        print("Application initialized successfully!")
+        logger.info("Application initialized")
 
     async def _seed_reference_data(self) -> None:
         """Idempotent reference data provisioning.

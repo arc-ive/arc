@@ -218,7 +218,7 @@ class TestUnifiedIntelligenceService:
         assert "doc-2-c3" not in prompt
 
     async def test_prompt_structurally_separates_instructions_from_retrieved_content(self):
-        """TRD 10: prompts must structurally distinguish instructions from retrieved content."""
+        """Prompts must structurally distinguish instructions from retrieved content."""
         retrieval = FakeRetrieval(_approved([_item(content="Retrieved document body.")]))
         llm = FakeLlmProvider()
         service = UnifiedIntelligenceService(retrieval, llm)

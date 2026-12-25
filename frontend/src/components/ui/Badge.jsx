@@ -9,7 +9,7 @@ import { cn } from '../../lib/cn.js'
  *
  *  - Nothing enforced that "failed" was always red or "running" always
  *    amber. Each call site picked a colour independently, which is why
- *    ARC_DESIGN_SYSTEM.md §12's status vocabulary had drifted.
+ *    the status vocabulary had drifted.
  *  - `green` actually rendered emerald, so the name lied about the value.
  *  - An unrecognised variant produced an UNSTYLED badge. A `variant="zinc"`
  *    had been shipping in ApprovalsPage; nothing caught it because the

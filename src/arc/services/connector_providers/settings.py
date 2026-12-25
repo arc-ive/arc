@@ -34,7 +34,7 @@ Provider mode boundary
 ----------------------
 
 ``CONNECTOR_PROVIDER_MODE`` selects the adapter set: ``simulated``
-(default) uses the deterministic controlled/fake clients (TRD 33);
+(default) uses the deterministic controlled/fake clients;
 ``live`` uses the httpx adapters against real provider APIs. Simulated is
 the default for a reason: a normal development environment must never
 unexpectedly call GitHub, Slack, or Linear. Live mode is enabled only by

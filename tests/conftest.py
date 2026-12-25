@@ -4,11 +4,13 @@ import base64
 import os
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 
+from arc.app import Application
 from arc.db.connection import ArcDatabase, iter_schema_statements
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.main import app
@@ -30,7 +32,10 @@ TEST_JWT_SECRET = "test-jwt-secret-0123456789-abcdef"
 TEST_DATABASE_URL = "postgresql://arc:arc-dev-password@localhost:5432/arc_test"
 TEST_DATABASE_NAME_SUFFIX = "_test"
 
-DATABASE_URL = os.getenv("DATABASE_URL", TEST_DATABASE_URL)
+# Exported, not only read: the application under test falls back to the
+# development database when DATABASE_URL is unset.
+DATABASE_URL = os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
+os.environ.setdefault("APP_ENV", "development")
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 
@@ -175,6 +180,13 @@ def wrong_secret_token():
     return _make
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _skip_demo_seeding():
+    """Demo companies are most of the cost of an app start; tests that need them seed explicitly."""
+    with patch.object(Application, "_seed_reference_data", AsyncMock()):
+        yield
+
+
 @pytest.fixture
 def client():
     """TestClient that runs the real app lifecycle (startup/shutdown).
@@ -234,6 +246,26 @@ async def _clean_capability_tables():
     async with db._connection_pool.acquire() as conn:
         await conn.execute("TRUNCATE TABLE tenant_capabilities, platform_capabilities CASCADE")
     await db.disconnect()
+
+
+async def approve(db, tenant_id: str, approval_id: str) -> None:
+    """Approve a request as a second person.
+
+    Uses its own service: awaiting the app-owned one would bind to a
+    different event loop.
+    """
+    from arc.domain.models import ApprovalStatus, TenantContext, UserRole
+    from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
+    from arc.services.approvals import HumanApprovalService
+
+    await HumanApprovalService(PostgreSQLApprovalRequestRepository(db)).decide_request(
+        TenantContext(
+            tenant_id=tenant_id, tenant_name="t", user_id="approver-1", role=UserRole.MEMBER
+        ),
+        "approver-1",
+        approval_id,
+        ApprovalStatus.APPROVED,
+    )
 
 
 def unique_id(prefix: str) -> str:

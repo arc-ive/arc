@@ -1,4 +1,4 @@
-"""Background approval expiry sweep (PRD §15).
+"""Background approval expiry sweep.
 
 Provides a periodic asyncio task that transitions stale pending approval
 requests to terminal ``expired`` at the persistence layer.  This is

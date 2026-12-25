@@ -400,7 +400,7 @@ class TestAudit:
         assert len(successes) == 1
 
     async def test_the_audit_record_carries_no_message_body_verbatim_secret(self, harness):
-        """Summaries only (TRD 14.2); the act token never appears anywhere."""
+        """Summaries only; the act token never appears anywhere."""
         approval_id = await harness.request()
         await harness.approve(approval_id)
         await harness.resume(approval_id)
@@ -419,7 +419,7 @@ class TestThroughTheApi:
     browser sends none. That is the only place "Run it now" can be proved
     to work for an action tool.
 
-    In simulated provider mode (the default, TRD 33) the app's Slack
+    In simulated provider mode (the default) the app's Slack
     adapter is the deterministic fake, so the assertion is the same one
     that matters everywhere else: what did it record.
     """
@@ -427,7 +427,7 @@ class TestThroughTheApi:
     @staticmethod
     def _app_slack():
         """The fake Slack adapter the running application is wired to."""
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         service = app_context.services.get("external_action_service")
         assert service is not None, (

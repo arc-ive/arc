@@ -73,11 +73,11 @@ export const platformNav = [
  * is not offered the link.
  */
 /**
- * The five product areas from ARC_UX_SPEC.md §8.
+ * The five product areas.
  *
- * Fourteen flat items became five areas with sub-navigation. §8 asks for
- * primary navigation to be "intentionally small", with detailed
- * capabilities in sub-navigation; ARC_PRODUCT_MODEL.md §4 adds that a
+ * Fourteen flat items became five areas with sub-navigation. Primary
+ * navigation stays intentionally small, with detailed capabilities in
+ * sub-navigation; a
  * backend endpoint does not automatically deserve a top-level slot.
  *
  * Grouping only — no route was renamed. The URLs are stable, so nothing
@@ -93,13 +93,11 @@ export const platformNav = [
  *             you to go elsewhere for the real version is not earning a
  *             navigation slot.
  *
- *   Tools     PRD §13: "Tools are platform-owned executable capabilities."
+ *   Tools     Platform-owned executable capabilities.
  *             The tenant API is GET ~/tools and POST ~/tools/{name}/execute
  *             — no create, update or delete. There is nothing for a tenant
- *             administrator to manage, so §3's "expose tool management only
- *             where an actual workflow requires it" resolves to: not as a
- *             top-level area. The route stays reachable; PR-6 moves it
- *             inside a skill's allowed-tools configuration.
+ *             administrator to manage, so it is not a top-level area. The route
+ *             stays reachable.
  *
  * An area renders only if the user can reach at least one thing inside it,
  * and an area with exactly one visible child renders as a single item
@@ -180,7 +178,7 @@ const HOME_ITEM = { to: 'home', label: 'Home', icon: Home }
  * `can` is the predicate from `useCapabilities()`, which reads the backend's
  * own permission matrix out of `GET /auth/me`. An unresolved profile reports
  * no permissions, so this returns an empty list rather than the full product
- * surface — navigation fails closed (ARC_V2_PRD.md P4).
+ * surface — navigation fails closed.
  */
 function reaches(can, item) {
   // `permissionAnyOf` means "any one of these is a reason to go here".
@@ -233,7 +231,7 @@ export function tenantNavForCapabilities(can) {
  * Surfaces that are reachable and permitted but deliberately not in the
  * sidebar.
  *
- * Tools stays out of the top-level IA — PRD §13 makes tools platform-owned
+ * Tools stays out of the top-level IA — tools are platform-owned
  * and the tenant API has no create/update/delete, so there is nothing to
  * manage there. But it remains a live executable capability, and removing
  * it from navigation should not mean the only way to reach it is typing a

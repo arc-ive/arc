@@ -1,4 +1,4 @@
-"""Structured application logging setup (TRD 28; approved decision).
+"""Structured application logging setup (approved decision).
 
 stdlib logging only — no telemetry infrastructure dependency. Every line
 carries the correlation ID via a filter (never from untrusted input):

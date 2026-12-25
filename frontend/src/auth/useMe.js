@@ -8,8 +8,7 @@ import { useAuth } from './useAuth.js'
  *
  * `webhook_processor` is deliberately absent: it is a synthetic,
  * non-interactive service role for webhook-triggered downstream execution,
- * not a human persona, and must never be presented as one
- * (ARC_PRODUCT_MODEL.md §5).
+ * not a human persona, and must never be presented as one.
  *
  * These are ApplicationRole values. The X-10 tenant membership roles
  * (OWNER / MEMBER / VIEWER) are a separate authorization concept with no

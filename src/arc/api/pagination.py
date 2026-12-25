@@ -1,7 +1,7 @@
 """Shared pagination utilities for Arc list endpoints.
 
 V2-ADR-022: Production list APIs use offset/page pagination.
-V2-TRD §25: Response contract — items, page, page_size, total.
+Response contract — items, page, page_size, total.
 """
 
 from dataclasses import dataclass

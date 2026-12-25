@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth.js'
-import { getPlatformTenants, getUserTenants } from '../../api/endpoints/tenants.js'
+import { getPlatformTenants, getUserTenants, setTenantStatus } from '../../api/endpoints/tenants.js'
 import { getTenantUsers } from '../../api/endpoints/users.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
@@ -13,6 +14,76 @@ import { Avatar } from '../../components/ui/Avatar.jsx'
 import { Section, DataRow } from '../../components/layout/Section.jsx'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
 import { formatDate } from '../../lib/format.js'
+import { Button } from '../../components/ui/Button.jsx'
+import { Dialog } from '../../components/ui/Dialog.jsx'
+import { InlineError } from '../../components/ui/InlineError.jsx'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { useCapabilities } from '../../auth/capabilities.js'
+import { PERMISSIONS } from '../../auth/permissions.js'
+
+/** Suspend or restore, confirmed first: suspension stops the whole workspace. */
+function TenantStatusControl({ tenant }) {
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const suspending = tenant.status === 'active'
+  const action = suspending ? 'Suspend' : 'Restore'
+
+  const mutation = useMutation({
+    mutationFn: () => setTenantStatus(tenant.id, suspending ? 'suspended' : 'active'),
+    onSuccess: async () => {
+      // Awaited so the dialog closes onto the new status, not the old one.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.platformTenants() })
+      setOpen(false)
+    },
+  })
+
+  const close = () => {
+    if (mutation.isPending) return
+    mutation.reset()
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <Button
+        variant={suspending ? 'danger' : 'secondary'}
+        size="sm"
+        onClick={() => setOpen(true)}
+      >
+        {action} tenant
+      </Button>
+      <Dialog
+        open={open}
+        onClose={close}
+        size="sm"
+        title={`${action} ${tenant.name}?`}
+        description={
+          suspending
+            ? 'Nobody will be able to use this workspace until it is restored. No data is deleted.'
+            : 'Members will be able to use this workspace again.'
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={close} disabled={mutation.isPending}>
+              Cancel
+            </Button>
+            <Button
+              variant={suspending ? 'danger' : 'primary'}
+              onClick={() => mutation.mutate()}
+              isLoading={mutation.isPending}
+              loadingText="Saving…"
+            >
+              {action}
+            </Button>
+          </>
+        }
+      >
+        {mutation.isError && <InlineError>{errorMessage(mutation.error)}</InlineError>}
+      </Dialog>
+    </>
+  )
+}
 
 /**
  * One tenant, seen from the platform.
@@ -38,6 +109,7 @@ import { formatDate } from '../../lib/format.js'
 export function PlatformTenantDetailPage() {
   const { tenantId } = useParams()
   const { principal } = useAuth()
+  const { can } = useCapabilities()
 
   const tenants = useQuery({
     queryKey: queryKeys.platformTenants(),
@@ -55,9 +127,9 @@ export function PlatformTenantDetailPage() {
   const tenant = tenants.data?.find((t) => t.id === tenantId)
   const isMember = Boolean(myTenants.data?.some((t) => t.id === tenantId))
 
-  const members = useQuery({
+  const members = usePagedList({
     queryKey: queryKeys.tenantUsers(tenantId),
-    queryFn: () => getTenantUsers(tenantId),
+    queryFn: (page) => getTenantUsers(tenantId, page),
     enabled: Boolean(tenantId) && isMember,
   })
 
@@ -125,6 +197,11 @@ export function PlatformTenantDetailPage() {
                 <span className="font-mono text-[13px]">{tenant.id}</span>
               </DataRow>
             </dl>
+            {can(PERMISSIONS.TENANT_SUSPEND) && (
+              <div className="mt-4">
+                <TenantStatusControl tenant={tenant} />
+              </div>
+            )}
           </Section>
 
           <Section
@@ -147,7 +224,7 @@ export function PlatformTenantDetailPage() {
                 Arc keeps administering the platform separate from reading a
                 customer&rsquo;s data. Listing this workspace&rsquo;s people
                 requires membership of it, which administering the platform
-                does not grant. Provisioning, status and billing are
+                does not grant. Provisioning and status are
                 administered from here; the people inside are not.
               </p>
             )}
@@ -208,6 +285,7 @@ export function PlatformTenantDetailPage() {
                 ))}
               </ul>
             )}
+            {isMember && <LoadMore list={members} />}
           </Section>
         </>
       )}

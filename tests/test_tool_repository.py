@@ -2,7 +2,7 @@
 
 Follows the existing repository test conventions: tenant-scoped SQL,
 cross-tenant impossibility at the SQL level, and FK cascade behavior
-(PRD 15, TRD 14.2). The audit contract (who/tenant/tool/version/
+. The audit contract (who/tenant/tool/version/
 authorization outcome/status/timestamp/execution id) round-trips.
 """
 

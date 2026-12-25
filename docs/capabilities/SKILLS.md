@@ -103,9 +103,10 @@ the tool's own policy still applies. See `APPROVALS.md`.
 
 Every run produces a `skill_execution_records` row carrying the tenant,
 principal, skill id and version, status, error kind and per-step
-outcomes. Persistence is best-effort — a write failure is logged, not
-raised — so the record is an audit aid rather than an authoritative
-ledger.
+outcomes. A run paused on an approval also keeps its resume position
+there, which is why a caller cannot skip or replay steps. Persistence is
+best-effort — a write failure is logged, not raised — so after a failed
+write a paused run cannot be resumed and has to be started again.
 
 ## 7. Tenant boundaries
 

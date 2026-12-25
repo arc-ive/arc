@@ -23,8 +23,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from arc.api.controllers import api_router
 from arc.api.dev_controllers import dev_router
+from arc.api.routes import api_router
 from arc.db.connection import NotFoundError
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.repositories import MembershipRepository, TenantRepository, UserRepository
@@ -63,6 +63,7 @@ def _route_paths(routes) -> set:
             for method in route.methods:
                 if method in HTTP_METHODS:
                     paths.add(f"{method} {route.path}")
+    assert paths, "no routes found: the checks below would pass without checking anything"
     return paths
 
 
@@ -138,7 +139,7 @@ def test_platform_tenant_listing_present_in_production_openapi():
 
 
 def test_public_api_exposes_connector_endpoints():
-    """Connector endpoints (PRD 22) are public API and permission-protected.
+    """Connector endpoints are public API and permission-protected.
 
     The tenant boundary comes from the trusted context and the connector
     permissions; no credential material is accepted or returned.
@@ -150,7 +151,7 @@ def test_public_api_exposes_connector_endpoints():
 
 
 def test_public_api_exposes_webhook_endpoints():
-    """Webhook endpoints (PRD 16) are public API with split authentication.
+    """Webhook endpoints are public API with split authentication.
 
     Ingestion is machine-facing (per-endpoint HMAC signatures, ADR-001
     webhook security boundary); event listing is RBAC-protected
@@ -162,7 +163,7 @@ def test_public_api_exposes_webhook_endpoints():
 
 
 def test_public_api_exposes_observability_endpoints():
-    """Observability endpoints (PRD 17) are public API, RBAC-protected.
+    """Observability endpoints are public API, RBAC-protected.
 
     Tenant usage summaries are tenant-scoped behind ``observability:read``;
     the platform summary and component health are strictly tenant-agnostic

@@ -17,6 +17,7 @@ import { runFailureReason } from '../../lib/agentRuns.js'
 import { relativeTime } from '../../lib/format.js'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
 import { cn } from '../../lib/cn.js'
+import { usePagedList } from '../../lib/usePagedList.js'
 
 /**
  * The workspace home.
@@ -54,43 +55,44 @@ export function TenantOverviewPage() {
 
   useDocumentTitle(tenant?.name)
 
-  const users = useQuery({
+  const users = usePagedList({
     queryKey: queryKeys.tenantUsers(tenantId),
-    queryFn: () => getTenantUsers(tenantId),
+    queryFn: (page) => getTenantUsers(tenantId, page),
     enabled: Boolean(tenantId) && can(PERMISSIONS.TENANT_READ),
   })
-  const knowledge = useQuery({
+  const knowledge = usePagedList({
     queryKey: queryKeys.knowledge(tenantId),
-    queryFn: () => getKnowledge(tenantId),
+    queryFn: (page) => getKnowledge(tenantId, page),
     enabled: Boolean(tenantId) && can(PERMISSIONS.KNOWLEDGE_READ),
   })
-  const approvals = useQuery({
-    queryKey: queryKeys.approvals(tenantId),
-    queryFn: () => listApprovals(tenantId),
+  const approvals = usePagedList({
+    queryKey: queryKeys.approvalsList(tenantId, 'pending'),
+    queryFn: (page) => listApprovals(tenantId, { status: 'pending', ...page }),
     enabled: Boolean(tenantId) && can(PERMISSIONS.APPROVAL_READ),
   })
-  const runs = useQuery({
-    queryKey: queryKeys.agentRuns(tenantId, 5),
-    queryFn: () => listAgentRuns(tenantId, { limit: 5 }),
-    enabled: Boolean(tenantId) && can(PERMISSIONS.AGENT_EXECUTE),
+  // Reading run history needs observability:read, not agent:execute.
+  const runs = usePagedList({
+    queryKey: queryKeys.agentRuns(tenantId),
+    queryFn: (page) => listAgentRuns(tenantId, page),
+    enabled: Boolean(tenantId) && can(PERMISSIONS.OBSERVABILITY_READ),
   })
 
-  const documents = asList(knowledge.data)
-  const members = asList(users.data)
-  const pending = asList(approvals.data).filter((a) => a.status === 'pending')
-  const stopped = asList(runs.data).filter((r) => r.error_kind)
+  const documents = knowledge.data ?? []
+  const pendingCount = approvals.total ?? 0
+  const [nextPending] = approvals.data ?? []
+  const stopped = (runs.data ?? []).filter((r) => r.error_kind)
 
   const recentDocuments = [...documents]
     .sort((a, b) => new Date(b.updated_at ?? 0) - new Date(a.updated_at ?? 0))
     .slice(0, 4)
 
   const attention = [
-    pending.length > 0 && {
+    pendingCount > 0 && {
       key: 'approvals',
-      count: pending.length,
-      label: pending.length === 1 ? 'decision waiting' : 'decisions waiting',
-      detail: pending[0].tool_name
-        ? `${humanise(pending[0].tool_name)}${pending.length > 1 ? ` and ${pending.length - 1} more` : ''}`
+      count: pendingCount,
+      label: pendingCount === 1 ? 'decision waiting' : 'decisions waiting',
+      detail: nextPending?.tool_name
+        ? `${humanise(nextPending.tool_name)}${pendingCount > 1 ? ` and ${pendingCount - 1} more` : ''}`
         : null,
       to: `${tenantPrefix}/approvals`,
       tone: 'warning',
@@ -123,26 +125,26 @@ export function TenantOverviewPage() {
       <dl className="mt-8 grid grid-cols-2 border-y border-line sm:grid-cols-4">
         <Figure
           label="People"
-          value={users.isPending ? null : members.length}
+          value={users.isPending ? null : (users.total ?? '—')}
           to={can(PERMISSIONS.TENANT_READ) ? `${tenantPrefix}/users` : null}
         />
         <Figure
           label="Documents"
-          value={knowledge.isPending ? null : documents.length}
+          value={knowledge.isPending ? null : (knowledge.total ?? '—')}
           to={can(PERMISSIONS.KNOWLEDGE_READ) ? `${tenantPrefix}/knowledge` : null}
         />
         {can(PERMISSIONS.APPROVAL_READ) && (
           <Figure
             label="Awaiting decision"
-            value={approvals.isPending ? null : pending.length}
+            value={approvals.isPending ? null : (approvals.total ?? '—')}
             to={`${tenantPrefix}/approvals`}
-            emphasis={pending.length > 0}
+            emphasis={pendingCount > 0}
           />
         )}
-        {can(PERMISSIONS.AGENT_EXECUTE) && (
+        {can(PERMISSIONS.OBSERVABILITY_READ) && (
           <Figure
             label="Agent runs"
-            value={runs.isPending ? null : asList(runs.data).length}
+            value={runs.isPending ? null : (runs.total ?? '—')}
             to={`${tenantPrefix}/agents`}
           />
         )}
@@ -321,12 +323,6 @@ function Figure({ label, value, to, emphasis = false }) {
       {body}
     </Link>
   )
-}
-
-function asList(data) {
-  if (Array.isArray(data)) return data
-  if (Array.isArray(data?.items)) return data.items
-  return []
 }
 
 /** `grant_temporary_access` reads as an action, not a registry key. */

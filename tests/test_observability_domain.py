@@ -1,4 +1,4 @@
-"""Domain validation tests for Observability telemetry records (TRD 17).
+"""Domain validation tests for Observability telemetry records.
 
 ApiRequestRecord is metadata-only by contract: these tests pin the
 fail-closed validation surface (identifiers, HTTP method allowlist,
@@ -161,14 +161,9 @@ class TestMetricReadModels:
         with pytest.raises(ValueError):
             ConnectorSyncActivityMetrics(total_syncs=1, successful=1, failed=0, items_fetched=-1)
 
-    def test_webhook_metrics_default_to_unavailable_source(self):
-        metrics = WebhookEventActivityMetrics(available=False)
-        assert metrics.available is False
-        assert metrics.total_events == 0
-
     def test_webhook_metrics_negative_counts_rejected(self):
         with pytest.raises(ValueError):
-            WebhookEventActivityMetrics(available=True, total_events=-1)
+            WebhookEventActivityMetrics(total_events=-1)
 
 
 class TestApprovalActivityMetrics:

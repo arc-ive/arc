@@ -187,6 +187,11 @@ ALTER TABLE knowledge_chunks
 CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_search_vector
     ON knowledge_chunks USING gin(search_vector);
 
+-- Model that produced each vector, because vectors of different models are
+-- not comparable. NULL marks rows from before this column existed.
+ALTER TABLE knowledge_chunks
+    ADD COLUMN IF NOT EXISTS embedding_model VARCHAR(255);
+
 CREATE TABLE IF NOT EXISTS connector_sync_records (
     id VARCHAR(255) PRIMARY KEY,
     tenant_id VARCHAR(255) NOT NULL,
@@ -204,7 +209,7 @@ CREATE TABLE IF NOT EXISTS connector_sync_records (
 
 CREATE INDEX IF NOT EXISTS idx_connector_sync_records_tenant_id ON connector_sync_records(tenant_id);
 
--- Tenant-isolated connector credentials (Issue #137, V2-ADR-015, TRD 20):
+-- Tenant-isolated connector credentials (Issue #137, V2-ADR-015):
 -- One encrypted credential per (tenant_id, provider). Credentials are
 -- encrypted at rest using AES-256-GCM with a configured key. The
 -- key_version supports future key rotation. Plaintext credentials are
@@ -278,7 +283,7 @@ ALTER TABLE connector_credential_audit
 
 CREATE INDEX IF NOT EXISTS idx_connector_credential_audit_tenant_id ON connector_credential_audit(tenant_id);
 
--- Webhooks foundation (PRD 16, TRD 16): tenant-scoped records of
+-- Webhooks: tenant-scoped records of
 -- validated inbound webhook events. Records are metadata-only by design:
 -- raw external payloads are untrusted input (ADR-001 webhook security
 -- boundary) and are never persisted. The (tenant_id, event_id)
@@ -301,20 +306,6 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 
 CREATE INDEX IF NOT EXISTS idx_webhook_events_tenant_id ON webhook_events(tenant_id);
 
--- Webhook processing lifecycle (Issue #102): extend status to support
--- downstream processing. The original CHECK constraint only allowed
--- 'received'. Processing adds 'processing', 'processed', and 'failed'.
--- These statements are idempotent and safe for both fresh and existing
--- databases. On a fresh database the original constraint is immediately
--- replaced. On an existing database it drops the old constraint and
--- adds the new one.
-ALTER TABLE webhook_events
-    DROP CONSTRAINT IF EXISTS ck_webhook_events_status;
-
-ALTER TABLE webhook_events
-    ADD CONSTRAINT ck_webhook_events_status
-    CHECK (status IN ('received', 'processing', 'processed', 'failed'));
-
 -- error_kind: safe hardcoded error category for failed processing.
 -- NULL for non-failed events. VARCHAR(100) matches other error_kind
 -- columns in the schema.
@@ -326,7 +317,7 @@ ALTER TABLE webhook_events
 ALTER TABLE webhook_events
     ADD COLUMN IF NOT EXISTS processed_at TIMESTAMP WITH TIME ZONE;
 
--- Webhook retry/backoff pipeline (Issue #136, V2-ADR-019, TRD 22):
+-- Webhook retry/backoff pipeline (Issue #136, V2-ADR-019):
 -- retry_count tracks how many retry attempts have been made.
 -- next_retry_at is set when status = 'retrying' and cleared on retry.
 -- max_retries bounds the total number of retry attempts (default 5).
@@ -340,6 +331,10 @@ ALTER TABLE webhook_events
 
 ALTER TABLE webhook_events
     ADD COLUMN IF NOT EXISTS max_retries INTEGER NOT NULL DEFAULT 5;
+
+-- When processing was last claimed, so stuck detection is not based on arrival time.
+ALTER TABLE webhook_events
+    ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMP WITH TIME ZONE;
 
 -- Extend the status CHECK constraint to include 'retrying' and
 -- 'dead_letter' for bounded retry and dead-letter states.
@@ -358,7 +353,7 @@ CREATE INDEX IF NOT EXISTS idx_webhook_events_retry
 CREATE INDEX IF NOT EXISTS idx_webhook_events_stuck
     ON webhook_events(tenant_id, status, created_at);
 
--- Observability foundation (PRD 17, TRD 17/28/31): metadata-only HTTP
+-- Observability: metadata-only HTTP
 -- telemetry owned by the Observability/API layer. This is NOT a generic
 -- event table and never duplicates subsystem records - tool executions,
 -- connector syncs, and webhook events remain in their authoritative
@@ -368,7 +363,7 @@ CREATE INDEX IF NOT EXISTS idx_webhook_events_stuck
 -- an authenticated tenant route) and NEVER establishes identity or
 -- authorization. route_template stores the normalized route template,
 -- never raw paths or query strings. No bodies, prompts, answers, tokens,
--- secrets, or PII are ever persisted here (TRD 20/28).
+-- secrets, or PII are ever persisted here.
 CREATE TABLE IF NOT EXISTS api_request_records (
     id VARCHAR(255) PRIMARY KEY,
     tenant_id VARCHAR(255),
@@ -442,11 +437,15 @@ CREATE INDEX IF NOT EXISTS idx_approval_requests_created_at
     ON approval_requests(created_at);
 
 -- Race-safe idempotent creation: at most one OPEN (pending) approval per
--- logical binding (tenant, tool, version, digest). Partial index covers
--- only pending rows so decided/expired/consumed rows do not collide.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_approval_requests_open_binding
-    ON approval_requests(tenant_id, tool_name, tool_version, arguments_digest)
+-- logical binding (tenant, requester, tool, version, digest). Partial index
+-- covers only pending rows so decided/expired/consumed rows do not collide.
+-- The requester is part of the key because an approval belongs to whoever
+-- asked for it. The replaced index had no requester and was stricter, so
+-- existing rows can never violate this one.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_approval_requests_open_requester_binding
+    ON approval_requests(tenant_id, requester_user_id, tool_name, tool_version, arguments_digest)
     WHERE status = 'pending';
+DROP INDEX IF EXISTS uq_approval_requests_open_binding;
 
 -- Expiry ordering invariant (Issue #239): expires_at is strictly after
 -- created_at, mirroring the domain model. Follows the DROP IF EXISTS /
@@ -470,7 +469,7 @@ ALTER TABLE approval_requests
 ALTER TABLE approval_requests
     ADD CONSTRAINT ck_approval_requests_expiry CHECK (expires_at > created_at) NOT VALID;
 
--- Agent execution trace (PRD 17 O-6): persisted run-level records.
+-- Agent execution trace: persisted run-level records.
 -- Observability is an aggregation/read layer (not a second source of
 -- truth) and this table IS the authoritative write path for agent runs
 -- because no prior table persisted them.
@@ -531,6 +530,11 @@ CREATE INDEX IF NOT EXISTS idx_skill_execution_records_agent_run_id
     ON skill_execution_records(agent_run_id)
     WHERE agent_run_id IS NOT NULL;
 
+-- A run paused on an approval keeps its resume position in metadata_json,
+-- found again by the approval that stopped it.
+CREATE INDEX IF NOT EXISTS idx_skill_execution_records_approval_id
+    ON skill_execution_records(tenant_id, (metadata_json->>'approval_id'));
+
 -- Server-side session storage for Google OIDC authentication.
 -- Session IDs are opaque, cryptographically random, and stored in an
 -- HttpOnly cookie. The session record maps the session to a user and
@@ -569,7 +573,7 @@ ALTER TABLE sessions ALTER COLUMN csrf_token SET NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);
 
--- LLM usage telemetry (V2-ADR-024, TRD 13, Issue #141).
+-- LLM usage telemetry (V2-ADR-024, Issue #141).
 -- One row per production LLM API call. Metadata-only: never stores raw
 -- prompts, responses, or content. cost_usd is NULL when pricing is
 -- unavailable or required token data is missing (never partial).
@@ -636,7 +640,7 @@ CREATE TABLE IF NOT EXISTS tenant_capabilities (
 CREATE INDEX IF NOT EXISTS idx_tenant_capabilities_tenant_id
     ON tenant_capabilities(tenant_id);
 
--- Missing foreign key constraint (Issue #188, TRD 26, V2-ADR-028).
+-- Missing foreign key constraint (Issue #188, V2-ADR-028).
 --
 -- tenant_capabilities.capability_id referenced platform_capabilities with
 -- nothing enforcing that the capability exists, so removing a capability left

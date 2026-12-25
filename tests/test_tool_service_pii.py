@@ -505,7 +505,7 @@ async def test_application_wiring_injects_pii_guard_into_tool_service(client):
     ToolExecutionService must have a non-None pii_guard, proving that
     Application.initialize() passed the shared PiiGuardService instance.
     """
-    from arc.api.controllers import app_context
+    from arc.api.context import app_context
     from arc.services.pii import PiiGuardService
 
     tool_service = app_context.tool_service

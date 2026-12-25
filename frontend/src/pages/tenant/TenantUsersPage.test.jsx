@@ -14,7 +14,7 @@ vi.mock('../../api/endpoints/memberships.js', () => ({
 }))
 
 vi.mock('../../api/endpoints/users.js', () => ({
-  getTenantUsers: vi.fn().mockResolvedValue([]),
+  getTenantUsers: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 100 }),
 }))
 
 vi.mock('../../api/errors.js', () => ({
@@ -28,6 +28,11 @@ vi.mock('../../lib/format.js', () => ({
 const mockUseAuth = vi.fn()
 vi.mock('../../auth/useAuth.js', () => ({
   useAuth: (...args) => mockUseAuth(...args),
+}))
+
+const mockCan = vi.fn()
+vi.mock('../../auth/capabilities.js', () => ({
+  useCapabilities: () => ({ can: (p) => mockCan(p) }),
 }))
 
 import { TenantUsersPage } from './TenantUsersPage.jsx'
@@ -50,6 +55,7 @@ function renderWithProviders(ui) {
 describe('TenantUsersPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockCan.mockReturnValue(true)
     mockUseAuth.mockReturnValue({
       user: { user_id: 'test-user', role: 'platform_administrator', permissions: ['membership:create'] },
     })
@@ -58,7 +64,7 @@ describe('TenantUsersPage', () => {
   it('names the page for the people on it, not the data model', async () => {
     // Was "Tenant users", with "as authorized by the backend" underneath.
     // A person in their own workspace is not in "a tenant" — that is the
-    // platform's word for a customer, and ARC_UX_SPEC.md §1 keeps
+    // platform's word for a customer, and the product keeps
     // implementation vocabulary out of the product. The nav has always
     // said "People"; the page now agrees with it.
     renderWithProviders(<TenantUsersPage />)
@@ -87,8 +93,16 @@ describe('TenantUsersPage', () => {
     expect(addButton).toBeInTheDocument()
   })
 
+  it('hides Add member from a reader who cannot manage membership', async () => {
+    mockCan.mockReturnValue(false)
+    renderWithProviders(<TenantUsersPage />)
+
+    await screen.findByText(/nobody has been given access/i)
+    expect(screen.queryByText('Add member')).not.toBeInTheDocument()
+  })
+
   it('renders the member list for a user who can read the workspace', async () => {
-    // Replaces a demo-mode test. Demo Mode is gone (PR-2 decision D4).
+    // Replaces a demo-mode test. Demo Mode is gone.
     // Reaching this page at all now requires tenant:read, enforced by the
     // route guard, so the page itself no longer has a disabled variant.
     renderWithProviders(<TenantUsersPage />)

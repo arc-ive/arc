@@ -1,7 +1,7 @@
 """Bounded Agent orchestration above the Skill execution engine (ADR-006).
 
 The Agent is the Unified Intelligence capability that decides WHICH
-tenant Skill to run next (PRD 14, TRD 8.3). It sits strictly ABOVE the
+tenant Skill to run next. It sits strictly ABOVE the
 existing ``SkillExecutionService`` and adds ONLY orchestration:
 
     LLM decision (untrusted)
@@ -28,8 +28,8 @@ Security invariants:
 - **Strictly bounded.** At most ``MAX_AGENT_STEPS`` Skill executions per
   run; a provider decline ends the run; every controlled failure stops
   immediately; there are NO retries and NO autonomous looping.
-- **Human Intervention is not implemented.** An approval-gated Skill
-  stops the run with the propagated ``APPROVAL_REQUIRED`` outcome.
+- **Approvals stop the run.** An approval-gated Skill or tool ends the
+  run with the propagated ``APPROVAL_REQUIRED`` outcome and approval ID.
 - **Trace persistence is owned by the service layer** (Issue #143).
   Every invocation of ``run()`` attempts to persist an
   ``AgentRunRecord`` from the service, regardless of which
@@ -69,6 +69,7 @@ from arc.services.llm import (
     SkillSelectingLlm,
     _current_llm_failed_usage,
     _current_llm_usage,
+    call_llm,
 )
 from arc.services.llm_pricing import build_llm_usage_record
 from arc.services.observability import ObservabilityService
@@ -202,14 +203,15 @@ class AgentExecutionService:
         completed: List[AgentStepOutcome] = []
         for sequence in range(MAX_AGENT_STEPS):
             try:
-                raw_decision = self.llm_provider.propose_skill(goal, snapshot)
-            except (LlmError, LlmConfigurationError) as exc:
-                # Provider outage: record any billable usage for the failed
-                # call (#267), then follow the controlled-failure path with
-                # a persisted trace, never a raw 500 (#265).
+                raw_decision = await call_llm(self.llm_provider.propose_skill, goal, snapshot)
+            except Exception as exc:
+                # Record any billable usage for the failed call (#267), then
+                # follow the controlled-failure path with a persisted trace,
+                # never a raw 500 with no record of the attempt (#265).
                 await self._record_usage(context, run_id, succeeded=False)
-                # Provider outage: controlled failure with a persisted
-                # trace, never a raw 500 with no record of the attempt.
+                # Anything but a provider error means the reply itself was
+                # unusable, for example one with null content.
+                provider_error = isinstance(exc, (LlmError, LlmConfigurationError))
                 logger.warning(
                     "agent_provider_failed tenant=%s reason=%s",
                     context.tenant_id,
@@ -219,7 +221,7 @@ class AgentExecutionService:
                     context,
                     goal,
                     completed,
-                    _ERROR_PROVIDER_UNAVAILABLE,
+                    _ERROR_PROVIDER_UNAVAILABLE if provider_error else _ERROR_INVALID_DECISION,
                     run_id=run_id,
                 )
                 await self._persist_trace(result, started_at)
@@ -393,7 +395,7 @@ class AgentExecutionService:
         last failed attempt's snapshot (a later attempt may fail
         without provider usage data).  Deterministic provider with no
         usage report creates no record.  Persistence failure is logged
-        and never raised (TRD 24).
+        and never raised.
         """
         if self.observability_service is None:
             return

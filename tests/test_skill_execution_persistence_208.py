@@ -100,26 +100,8 @@ class _InMemoryRecordRepo:
         self.records[record.id] = record
         return record
 
-    async def get_record(self, record_id: str, tenant_id: str):
-        record = self.records.get(record_id)
-        if record is None or record.tenant_id != tenant_id:
-            return None
-        return record
-
     async def list_for_tenant(self, tenant_id: str, limit: int = 50):
         return [r for r in self.records.values() if r.tenant_id == tenant_id][:limit]
-
-    async def list_for_skill(self, tenant_id: str, skill_id: str, limit: int = 50):
-        return [
-            r for r in self.records.values() if r.tenant_id == tenant_id and r.skill_id == skill_id
-        ][:limit]
-
-    async def list_for_agent_run(self, agent_run_id: str, tenant_id: str, limit: int = 1000):
-        return [
-            r
-            for r in self.records.values()
-            if r.agent_run_id == agent_run_id and r.tenant_id == tenant_id
-        ][:limit]
 
 
 class _DisabledCapabilityService:
@@ -517,7 +499,7 @@ async def test_api_execute_persists_record_visible_in_usage_summary(
     assert response.json()["status"] == "succeeded"
 
     record_repo = PostgreSQLSkillExecutionRecordRepository(db)
-    records = await record_repo.list_for_skill(tenant.id, skill_id)
+    records = await record_repo.list_for_tenant(tenant.id)
     assert len(records) == 1
     assert records[0].status is SkillExecutionStatus.SUCCEEDED
     assert records[0].tenant_id == tenant.id
@@ -562,7 +544,7 @@ async def test_api_denied_execution_persisted_and_visible_in_usage_summary(
     assert response.json()["status"] == "denied"
 
     record_repo = PostgreSQLSkillExecutionRecordRepository(db)
-    records = await record_repo.list_for_skill(tenant.id, skill_id)
+    records = await record_repo.list_for_tenant(tenant.id)
     assert len(records) == 1
     assert records[0].status is SkillExecutionStatus.DENIED
 

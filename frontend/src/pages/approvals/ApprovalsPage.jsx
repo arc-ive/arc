@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { useAuth } from '../../auth/useAuth.js'
@@ -13,7 +13,13 @@ import { Badge } from '../../components/ui/Badge.jsx'
 import { ApprovalTimeline } from './ApprovalTimeline.jsx'
 import { toolLabel, formatSummary } from '../../lib/approvals.js'
 import { executeTool } from '../../api/endpoints/tools.js'
+import { resumeSkill } from '../../api/endpoints/skills.js'
+import { resumeAgentRun } from '../../api/endpoints/agent.js'
+import { runFailureReason } from '../../lib/agentRuns.js'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
+import { PERMISSIONS } from '../../auth/permissions.js'
 
 /**
  * The decision queue.
@@ -46,7 +52,7 @@ const FILTERS = [
   { value: 'rejected', label: 'rejected' },
 ]
 
-function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserId, canDecide, pending }) {
+function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserId, canDecide, canRun, pending }) {
   const isPending = approval.status === 'pending'
 
   // approvals.py:255 — the requester may NOT decide their own request.
@@ -54,6 +60,9 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
   const viewerIsRequester = approval.requester_user_id === viewerUserId
   const blockedByFourEyes = isPending && viewerIsRequester
   const decidable = isPending && canDecide && !viewerIsRequester
+  // Single use: once `consumed_at` is set there is nothing left to spend.
+  const runnable =
+    canRun && viewerIsRequester && approval.status === 'approved' && !approval.consumed_at
 
   return (
     <li className="border-b border-line py-6">
@@ -87,7 +96,7 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
           </div>
 
           {approval.input_summary && (
-            <p className="measure mt-2.5 text-[13.5px] leading-relaxed text-fg-muted">
+            <p className="measure mt-2.5 break-words text-[13.5px] leading-relaxed text-fg-muted">
               {formatSummary(approval.input_summary)}
             </p>
           )}
@@ -103,15 +112,19 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
         {/* An approved request is not finished — it is a licence the
             requester still has to use. Without somewhere to spend it, the
             approval is a dead end and the action never runs. */}
-        {approval.status === 'approved' && viewerIsRequester && (
+        {(runnable || runError) && (
           <div className="flex shrink-0 flex-col items-stretch gap-2 lg:w-56">
-            <Button size="sm" onClick={() => onRun(approval)} disabled={running}>
-              {running ? 'Running…' : 'Run it now'}
-            </Button>
-            <p className="text-[11.5px] leading-relaxed text-fg-muted">
-              Runs the action exactly as it was approved. The arguments are
-              not re-entered.
-            </p>
+            {runnable && (
+              <>
+                <Button size="sm" onClick={() => onRun(approval)} disabled={running}>
+                  {running ? 'Running…' : 'Run it now'}
+                </Button>
+                <p className="text-[11.5px] leading-relaxed text-fg-muted">
+                  Runs the action exactly as it was approved. The arguments are
+                  not re-entered.
+                </p>
+              </>
+            )}
             {runError && (
               <p role="alert" className="text-[11.5px] leading-relaxed text-danger">
                 {runError}
@@ -200,13 +213,15 @@ function decisionErrorMessage(error) {
  */
 function headerSummary({ readsWholeTenant, waiting, waitingOnYou }) {
   if (!readsWholeTenant) {
-    return waiting.length === 0
+    return waiting === 0
       ? 'Nothing of yours is waiting on a decision.'
-      : `${waiting.length} of your requests waiting on someone else.`
+      : `${waiting} of your requests waiting on someone else.`
   }
-  if (waiting.length === 0) return 'Nothing is waiting on a decision.'
-  if (waitingOnYou.length === waiting.length) return `${waiting.length} waiting on you.`
-  return `${waiting.length} waiting · ${waitingOnYou.length} you can decide.`
+  if (waiting === 0) return 'Nothing is waiting on a decision.'
+  // Unknown until every pending request is loaded.
+  if (waitingOnYou === null) return `${waiting} waiting on a decision.`
+  if (waitingOnYou === waiting) return `${waiting} waiting on you.`
+  return `${waiting} waiting · ${waitingOnYou} you can decide.`
 }
 
 export function ApprovalsPage() {
@@ -225,9 +240,17 @@ export function ApprovalsPage() {
   const readsWholeTenant = can('approval:read')
   const canDecide = can('approval:decide')
 
-  const { data: approvals, isPending, isError, error } = useQuery({
+  const list = usePagedList({
     queryKey: queryKeys.approvalsList(tenantId, statusFilter),
-    queryFn: () => listApprovals(tenantId, { status: statusFilter }),
+    queryFn: (page) => listApprovals(tenantId, { status: statusFilter, ...page }),
+    enabled: Boolean(tenantId),
+  })
+  const { data: approvals, isPending, isError, error } = list
+
+  // The headline counts what is waiting whatever filter is on screen.
+  const pendingList = usePagedList({
+    queryKey: queryKeys.approvalsList(tenantId, 'pending'),
+    queryFn: (page) => listApprovals(tenantId, { status: 'pending', ...page }),
     enabled: Boolean(tenantId),
   })
 
@@ -247,22 +270,45 @@ export function ApprovalsPage() {
   // approved arguments live server-side and are re-checked against the
   // approval digest, so nothing here re-asserts what was approved.
   const runMutation = useMutation({
-    mutationFn: ({ approval }) =>
-      executeTool(tenantId, approval.tool_name, {}, approval.id),
-    onSuccess: () => {
+    mutationFn: async ({ approval }) => {
+      if (!approval.skill_id) {
+        return executeTool(tenantId, approval.tool_name, {}, approval.id)
+      }
+      // Skill and agent runs look alike here. The server tells them apart
+      // from its own record, so the caller's permission picks the route.
+      const result = can(PERMISSIONS.SKILL_EXECUTE)
+        ? await resumeSkill(tenantId, approval.skill_id, approval.id)
+        : await resumeAgentRun(tenantId, approval.id)
+      // A resume that did not finish is still a 200.
+      if (result.status === 'approval_required') {
+        throw new Error('A later step needs its own approval before the run can finish.')
+      }
+      if (result.status !== 'succeeded') {
+        throw new Error(runFailureReason(result.error_kind) ?? 'The run did not finish.')
+      }
+      return result
+    },
+    // On failure too: the refusal may mean the row on screen is stale.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.approvals(tenantId) })
     },
   })
 
   const handleRun = (approval) => runMutation.mutate({ approval })
+  const canRun = (approval) =>
+    approval.skill_id
+      ? can(PERMISSIONS.SKILL_EXECUTE) || can(PERMISSIONS.AGENT_EXECUTE)
+      : can(PERMISSIONS.TOOL_EXECUTE)
 
   const rows = approvals ?? []
-  const waiting = rows.filter((a) => a.status === 'pending')
+  const waiting = pendingList.total
   // What is waiting on the reader is not the same as what is waiting:
   // their own requests are someone else's to decide.
-  const waitingOnYou = waiting.filter(
-    (a) => canDecide && a.requester_user_id !== principal?.sub,
-  )
+  const waitingOnYou = pendingList.hasNextPage
+    ? null
+    : (pendingList.data ?? []).filter(
+        (a) => canDecide && a.requester_user_id !== principal?.sub,
+      ).length
 
   return (
     <div className="flex flex-col">
@@ -270,7 +316,7 @@ export function ApprovalsPage() {
         <h1 className="type-display-lg text-fg">
           {readsWholeTenant ? 'Approvals' : 'Your requests'}
         </h1>
-        {!isPending && !isError && (
+        {waiting !== undefined && !pendingList.isError && (
           <p className="measure mt-2 text-[14px] text-fg-muted">
             {headerSummary({ readsWholeTenant, waiting, waitingOnYou })}
           </p>
@@ -360,16 +406,18 @@ export function ApprovalsPage() {
                 runError={
                   runMutation.isError &&
                   runMutation.variables?.approval?.id === approval.id
-                    ? 'That action could not be run. It may have already been used, or the approval may have expired.'
+                    ? errorMessage(runMutation.error)
                     : null
                 }
                 viewerUserId={principal?.sub}
                 canDecide={canDecide}
+                canRun={canRun(approval)}
                 pending={decideMutation.isPending}
               />
             ))}
         </ul>
       )}
+      <LoadMore list={list} />
     </div>
   )
 }

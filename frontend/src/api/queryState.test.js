@@ -7,7 +7,7 @@ import {
 } from './queryState.js'
 
 /**
- * Issue #225. The bug was not a missing error branch — it was that a
+ * The bug was not a missing error branch — it was that a
  * query which has failed and parked reports `status: 'pending'`, so
  * `if (isPending) return <Skeleton/>` renders forever. These tests pin
  * the classification that makes the four states distinct.

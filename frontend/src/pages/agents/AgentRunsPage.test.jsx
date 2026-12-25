@@ -73,7 +73,7 @@ function grant({ execute = true, observability = true } = {}) {
   )
 }
 
-describe('AgentRunsPage (Issue #226)', () => {
+describe('AgentRunsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUseAuth.mockReturnValue({ principal: { sub: "u-1" } })
@@ -87,7 +87,7 @@ describe('AgentRunsPage (Issue #226)', () => {
     expect(screen.getByText('summarise open incidents')).toBeInTheDocument()
     // The reason is stated, not echoed. It used to read
     // "Reason: agent_decision_unavailable" — the backend's own identifier,
-    // which ARC_UX_SPEC.md §1 rules out and which tells an operator nothing
+    // which tells an operator nothing
     // about what to do. The sentence comes from what that kind actually
     // means in src/arc/services/agent.py: the default deterministic
     // provider carries no decision script, so the agent fails closed.
@@ -96,7 +96,7 @@ describe('AgentRunsPage (Issue #226)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/agent_decision_unavailable/)).not.toBeInTheDocument()
     expect(screen.getByText('Succeeded')).toBeInTheDocument()
-    expect(mockListAgentRuns).toHaveBeenCalledWith('t-1', { limit: 20 })
+    expect(mockListAgentRuns).toHaveBeenCalledWith('t-1', { offset: 0 })
   })
 
   it('starts an agent run through the real endpoint and shows the outcome', async () => {
@@ -194,7 +194,7 @@ describe('AgentRunsPage (Issue #226)', () => {
   })
 
   it('does not request run history without observability:read', async () => {
-    // Replaces a demo-mode test. Demo Mode is gone (PR-2 decision D4); the
+    // Replaces a demo-mode test. Demo Mode is gone; the
     // real reason this page withholds history is the permission itself.
     grant({ observability: false })
     renderPage()

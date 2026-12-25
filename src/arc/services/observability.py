@@ -1,4 +1,4 @@
-"""Observability service (PRD 17, TRD 17/28/31; approved architecture).
+"""Observability service (approved architecture).
 
 Observability is an aggregation/read layer, NOT a second source of
 truth. Authoritative records remain owned by their subsystems; this
@@ -14,9 +14,7 @@ Failure semantics (approved):
   widens a scope.
 
 Component health uses ONLY existing public factories/settings readers of
-the owning subsystems (no owner-owned implementation is modified). The
-webhook-configuration component joins once the Webhooks foundation
-(PR #34) merges and its configuration module exists on main.
+the owning subsystems.
 """
 
 import dataclasses
@@ -32,7 +30,7 @@ from arc.services.llm import build_llm_provider, get_llm_settings
 logger = logging.getLogger("arc.observability")
 
 MIN_WINDOW_HOURS = 1
-MAX_WINDOW_HOURS = 168
+MAX_WINDOW_HOURS = 720
 DEFAULT_WINDOW_HOURS = 24
 
 
@@ -87,7 +85,7 @@ class ObservabilityService:
         return False
 
     # ------------------------------------------------------------------
-    # Agent execution trace write path (best effort; PRD 17 O-6)
+    # Agent execution trace write path (best effort)
     # ------------------------------------------------------------------
     async def record_agent_run(self, record: AgentRunRecord) -> bool:
         """Persist one agent execution trace without ever raising.
@@ -137,7 +135,7 @@ class ObservabilityService:
         Returns True when persisted, False when dropped. Follows the
         approved best-effort telemetry write semantics: persistence
         failure is logged safely and must never fail the caller or the
-        primary LLM workflow (TRD 24).
+        primary LLM workflow.
         """
         try:
             await self.repository.create_llm_usage_record(record)
@@ -223,7 +221,6 @@ class ObservabilityService:
                 "items_fetched": connectors.items_fetched,
             },
             "webhooks": {
-                "available": webhooks.available,
                 "total_events": webhooks.total_events,
                 "distinct_event_types": webhooks.distinct_event_types,
                 "total_payload_bytes": webhooks.total_payload_bytes,
@@ -278,8 +275,7 @@ class ObservabilityService:
             "skill_failures_total": skills.failed + skills.denied,
             "connector_syncs_total": connectors.total_syncs,
             "connector_failures_total": connectors.failed,
-            "webhook_events_total": webhooks.total_events if webhooks.available else 0,
-            "webhook_source_available": webhooks.available,
+            "webhook_events_total": webhooks.total_events,
             "approval_activity_total": approvals.total,
             "approval_failures_total": approvals.rejected + approvals.expired,
             "escalation_count_total": escalation_count,

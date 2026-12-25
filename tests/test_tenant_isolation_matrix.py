@@ -3,7 +3,7 @@
 Invariant: a principal of Tenant A must not read, modify, delete, execute,
 or operate on Tenant B resources. Every test builds two real tenants with
 real member users and asserts denial + non-disclosure across direct access,
-listings, and search. See docs/qa/TENANT_ISOLATION_MATRIX.md.
+listings, and search.
 """
 
 import uuid

@@ -16,7 +16,6 @@ from typing import List, Optional
 
 from arc.db.connection import ArcDatabase
 from arc.domain.models import SkillExecutionRecord, SkillExecutionStatus
-from arc.repositories import DEFAULT_LIST_LIMIT
 
 
 class PostgreSQLSkillExecutionRecordRepository:
@@ -80,8 +79,8 @@ class PostgreSQLSkillExecutionRecordRepository:
                 """
                 UPDATE skill_execution_records
                 SET status = $2, completed_at = $3, failure_code = $4,
-                    failure_message = $5, result_summary = $6
-                WHERE id = $1 AND tenant_id = $7
+                    failure_message = $5, result_summary = $6, metadata_json = $7
+                WHERE id = $1 AND tenant_id = $8
                 """,
                 record.id,
                 record.status.value,
@@ -89,12 +88,23 @@ class PostgreSQLSkillExecutionRecordRepository:
                 record.failure_code,
                 record.failure_message,
                 record.result_summary,
+                record.metadata_json,
                 record.tenant_id,
             )
             return record
 
-    async def get_record(self, record_id: str, tenant_id: str) -> Optional[SkillExecutionRecord]:
-        """Read one skill execution record within the trusted tenant."""
+    async def find_paused(
+        self,
+        tenant_id: str,
+        principal_id: str,
+        approval_id: str,
+        skill_id: Optional[str] = None,
+    ) -> Optional[SkillExecutionRecord]:
+        """Return the caller's own run that stopped on this approval, if any.
+
+        Starting the same call twice reuses one pending approval, so
+        several runs can share it: the most recent one is resumed.
+        """
         async with self.db._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
@@ -103,14 +113,19 @@ class PostgreSQLSkillExecutionRecordRepository:
                        failure_code, failure_message, metadata_json,
                        result_summary, created_at
                 FROM skill_execution_records
-                WHERE id = $1 AND tenant_id = $2
+                WHERE tenant_id = $1 AND principal_id = $2
+                  AND metadata_json->>'approval_id' = $3
+                  AND ($4::text IS NULL OR skill_id = $4)
+                  AND status = 'approval_required'
+                ORDER BY created_at DESC
+                LIMIT 1
                 """,
-                record_id,
                 tenant_id,
+                principal_id,
+                approval_id,
+                skill_id,
             )
-        if row is None:
-            return None
-        return self._from_row(row)
+        return self._from_row(row) if row else None
 
     async def list_for_tenant(self, tenant_id: str, limit: int = 50) -> List[SkillExecutionRecord]:
         """List the most recent skill execution records for a tenant."""
@@ -126,50 +141,6 @@ class PostgreSQLSkillExecutionRecordRepository:
                 ORDER BY created_at DESC
                 LIMIT $2
                 """,
-                tenant_id,
-                limit,
-            )
-            return [self._from_row(row) for row in rows]
-
-    async def list_for_skill(
-        self, tenant_id: str, skill_id: str, limit: int = 50
-    ) -> List[SkillExecutionRecord]:
-        """List the most recent skill execution records for a specific skill."""
-        async with self.db._connection_pool.acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT id, tenant_id, skill_id, skill_version, principal_id,
-                       agent_run_id, status, started_at, completed_at,
-                       failure_code, failure_message, metadata_json,
-                       result_summary, created_at
-                FROM skill_execution_records
-                WHERE tenant_id = $1 AND skill_id = $2
-                ORDER BY created_at DESC
-                LIMIT $3
-                """,
-                tenant_id,
-                skill_id,
-                limit,
-            )
-            return [self._from_row(row) for row in rows]
-
-    async def list_for_agent_run(
-        self, agent_run_id: str, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
-    ) -> List[SkillExecutionRecord]:
-        """List skill execution records linked to a specific agent run."""
-        async with self.db._connection_pool.acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT id, tenant_id, skill_id, skill_version, principal_id,
-                       agent_run_id, status, started_at, completed_at,
-                       failure_code, failure_message, metadata_json,
-                       result_summary, created_at
-                FROM skill_execution_records
-                WHERE agent_run_id = $1 AND tenant_id = $2
-                ORDER BY created_at ASC, id ASC
-                LIMIT $3
-                """,
-                agent_run_id,
                 tenant_id,
                 limit,
             )

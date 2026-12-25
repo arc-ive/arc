@@ -60,7 +60,7 @@ describe('PageHeader', () => {
 
 describe('Badge', () => {
   it('renders its label as text, never colour alone', () => {
-    // ARC_DESIGN_SYSTEM.md §12: status must not depend on colour alone.
+    // Status must not depend on colour alone.
     render(<Badge variant="danger">Failed</Badge>)
     expect(screen.getByText('Failed')).toBeInTheDocument()
   })
@@ -133,7 +133,7 @@ describe('design foundation is actually adopted', () => {
   })
 
   it('no page hand-rolls a page-title heading', () => {
-    // 22 files each had their own; ARC_DESIGN_SYSTEM.md §19 names page
+    // 22 files each had their own; page
     // headers specifically as something that must not have variants.
     // Match an actual <h1>, not the utility string: stat-card VALUES share
     // the same classes legitimately, and flagging those would be a false
@@ -212,7 +212,7 @@ describe('design foundation is actually adopted', () => {
   })
 
   it('no component reaches past the semantic layer to a raw colour', () => {
-    // ARC_DESIGN_SYSTEM.md's three-layer model — primitive, semantic,
+    // The three-layer model — primitive, semantic,
     // component — only holds if components use the semantic layer. About
     // 340 utilities were addressing the primitive scale directly, so a
     // token change would have missed most of the app.

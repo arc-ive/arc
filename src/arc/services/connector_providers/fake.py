@@ -1,4 +1,4 @@
-"""Deterministic fake provider adapters (TRD 33 controlled/fake APIs).
+"""Deterministic fake provider adapters.
 
 The fake clients return fixed synthetic records so the connector slice is
 fully testable and demonstrable without live external accounts. They can
@@ -22,7 +22,10 @@ from arc.services.connector_providers.base import (
     ProviderTransportError,
     ProviderValidationError,
 )
-from arc.services.connector_providers.github import validate_github_target
+from arc.services.connector_providers.github import (
+    github_issue_source_id,
+    validate_github_target,
+)
 from arc.services.connector_providers.linear import validate_linear_target
 from arc.services.connector_providers.slack import (
     SLACK_MAX_MESSAGE_CHARS,
@@ -73,33 +76,51 @@ class FakeGitHubProvider(_FakeAdapter):
     ) -> ProviderFetchResult:
         validate_github_target(target)
         self._maybe_fail()
+        # Source metadata contract (Issue #326): mirrors what the live
+        # parser preserves (author, timestamps, container) for the same
+        # shapes, so fake/live parity holds field for field.
         records = [
             ProviderRecord(
-                source_id="github-issue-101",
+                source_id=github_issue_source_id(target, 101),
+                legacy_source_id="github-issue-101",
                 title="Fix tenant isolation regression",
                 content=(
                     "Issue #101: Fix tenant isolation regression\n\n"
                     "Reproduce cross-tenant access on the knowledge search endpoint."
                 ),
                 url="https://github.com/example/acme/issues/101",
+                author="acme-dev",
+                external_created_at="2026-01-10T09:00:00Z",
+                external_updated_at="2026-01-11T10:00:00Z",
+                container_id=target,
             ),
             ProviderRecord(
-                source_id="github-issue-102",
+                source_id=github_issue_source_id(target, 102),
+                legacy_source_id="github-issue-102",
                 title="Handle provider rate limits",
                 content=(
                     "Issue #102: Handle provider rate limits\n\n"
                     "Return a controlled error and record a failed sync attempt on 429."
                 ),
                 url="https://github.com/example/acme/issues/102",
+                author="acme-ops",
+                external_created_at="2026-02-10T09:00:00Z",
+                external_updated_at="2026-02-10T09:00:00Z",
+                container_id=target,
             ),
             ProviderRecord(
-                source_id="github-issue-103",
+                source_id=github_issue_source_id(target, 103),
+                legacy_source_id="github-issue-103",
                 title="Onboard new support engineer",
                 content=(
                     "Issue #103: Onboard new support engineer\n\n"
                     "Contact support@example.com for the onboarding checklist."
                 ),
                 url="https://github.com/example/acme/issues/103",
+                author="acme-people",
+                external_created_at="2026-03-10T09:00:00Z",
+                external_updated_at="2026-03-12T10:00:00Z",
+                container_id=target,
             ),
         ]
         return ProviderFetchResult(provider=self.provider, records=records[: max(1, int(limit))])
@@ -125,11 +146,17 @@ class FakeSlackProvider(_FakeAdapter):
     ) -> ProviderFetchResult:
         validate_slack_target(target)
         self._maybe_fail()
+        # Source metadata contract (Issue #326): mirrors what the live
+        # parser preserves (author, ts, thread parent, container). The
+        # second message is a thread reply, so it carries a parent.
         records = [
             ProviderRecord(
                 source_id=f"slack-{target}-1700000001.000001",
                 title=f"Slack message in #{target}",
                 content=f"Slack message in #{target}:\n\nIncident resolved: API gateway recovered.",
+                author="U0000001",
+                external_created_at="1700000001.000001",
+                container_id=target,
             ),
             ProviderRecord(
                 source_id=f"slack-{target}-1700000002.000002",
@@ -138,11 +165,18 @@ class FakeSlackProvider(_FakeAdapter):
                     f"Slack message in #{target}:\n\n"
                     "Follow-up: email the on-call rotation at ops@example.com."
                 ),
+                author="U0000002",
+                external_created_at="1700000002.000002",
+                parent_source_id=f"slack-{target}-1700000001.000001",
+                container_id=target,
             ),
             ProviderRecord(
                 source_id=f"slack-{target}-1700000003.000003",
                 title=f"Slack message in #{target}",
                 content=f"Slack message in #{target}:\n\nPostmortem link shared for review.",
+                author="U0000003",
+                external_created_at="1700000003.000003",
+                container_id=target,
             ),
         ]
         return ProviderFetchResult(provider=self.provider, records=records[: max(1, int(limit))])

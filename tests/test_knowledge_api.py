@@ -79,7 +79,7 @@ class TestKnowledgeAuthorization:
     async def test_employee_can_read_knowledge_document(
         self, client, seeded, make_token, authorization_override
     ):
-        """EMPLOYEE holds knowledge:read (PRD §7.4) and can read documents."""
+        """EMPLOYEE holds knowledge:read and can read documents."""
         tenant, user, _ = seeded
         authorization_override({user.id: ApplicationRole.EMPLOYEE})
         token = make_token(user.id)
@@ -1057,7 +1057,7 @@ class TestKnowledgeUpdateAuthorization:
 
     def test_update_route_requires_knowledge_update_permission(self):
         """The PUT endpoint must be wired to knowledge:update, not knowledge:create."""
-        from arc.api.controllers import api_router
+        from arc.api.routes import api_router
         from arc.security.authorization import KNOWLEDGE_CREATE, KNOWLEDGE_UPDATE
         from arc.security.models import Permission
 
@@ -1674,7 +1674,7 @@ class TestCappedUploadRead:
     async def test_stops_past_the_cap_instead_of_draining(self):
         from fastapi import HTTPException
 
-        from arc.api.controllers import _read_upload_capped
+        from arc.api.routes.knowledge import _read_upload_capped
 
         cap = 64 * 1024
         upload = self._Upload(b"A" * (cap * 20))
@@ -1690,7 +1690,7 @@ class TestCappedUploadRead:
     async def test_never_issues_an_unbounded_read(self):
         from fastapi import HTTPException
 
-        from arc.api.controllers import _read_upload_capped
+        from arc.api.routes.knowledge import _read_upload_capped
 
         upload = self._Upload(b"A" * (1024 * 1024))
 
@@ -1702,7 +1702,7 @@ class TestCappedUploadRead:
 
     async def test_returns_a_file_at_the_cap_intact(self):
         """The boundary is exclusive: exactly at the cap is allowed."""
-        from arc.api.controllers import _read_upload_capped
+        from arc.api.routes.knowledge import _read_upload_capped
 
         cap = 4096
         payload = b"B" * cap
@@ -1711,7 +1711,7 @@ class TestCappedUploadRead:
         assert await _read_upload_capped(upload, cap) == payload
 
     async def test_returns_a_small_file_unchanged(self):
-        from arc.api.controllers import _read_upload_capped
+        from arc.api.routes.knowledge import _read_upload_capped
 
         payload = b"a policy document"
         upload = self._Upload(payload)
@@ -1754,7 +1754,7 @@ class TestKnowledgeUploadWithOcr:
     @contextlib.contextmanager
     def _ocr_enabled(self, text):
         """Install a recogniser on the live application, then remove it."""
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         recogniser = self._Recogniser(text)
         previous = app_context.services.get_optional("ocr_provider")

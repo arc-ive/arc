@@ -12,8 +12,8 @@ import { cn } from '../../lib/cn.js'
  *   Index      a list whose items sit on shared rules
  *   DataRow    a label/value pair on a rule
  *
- * They are deliberately thin. ARC_DESIGN_SYSTEM.md warns against component
- * abstraction that makes the UI rigid, and the point here is a consistent
+ * They are deliberately thin: component abstraction makes the UI rigid,
+ * and the point here is a consistent
  * rhythm, not a framework — each takes a className and gets out of the way.
  */
 

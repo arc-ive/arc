@@ -5,8 +5,6 @@ from typing import List, Optional, Protocol
 
 from arc.domain.models import (
     ApiRequestRecord,
-    ApprovalRequest,
-    ApprovalStatus,
     ConnectorConfig,
     ConnectorCredential,
     ConnectorCredentialAudit,
@@ -161,10 +159,8 @@ class ConnectorRepository(Protocol):
         """Get a connector configuration by ID, scoped to a tenant."""
         ...
 
-    async def list_for_tenant(
-        self, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
-    ) -> List[ConnectorConfig]:
-        """List all connector configurations for a tenant."""
+    async def list_for_tenant_paginated(self, tenant_id: str, limit: int, offset: int) -> tuple:
+        """List one page of a tenant's connectors and the total count."""
         ...
 
     async def exists(self, connector_id: str, tenant_id: str) -> bool:
@@ -276,36 +272,18 @@ class KnowledgeRepository(Protocol):
         """
         ...
 
-    async def find_legacy_duplicate_candidates(self, tenant_id: Optional[str] = None) -> List[dict]:
-        """Read-only discovery of pre-ADR-003 duplicate groups.
-
-        Returns one dict per candidate row with ``is_winner`` marking the
-        per-group newest row. Never mutates state. ``tenant_id`` optionally
-        narrows the sweep; grouping never spans tenants.
-        """
-        ...
-
-    async def archive_legacy_duplicates(self, tenant_id: Optional[str] = None) -> int:
-        """Archive non-winner legacy duplicates; return archived count.
-
-        Archive-only lifecycle operation: re-checks the exact safety
-        predicate at mutation time, preserves winners/content/chunks/
-        external_id values, and is idempotent. ``tenant_id`` optionally
-        narrows the sweep.
-        """
-        ...
-
     async def update_document_with_chunks(
         self,
         document: KnowledgeDocument,
         chunks: List[KnowledgeChunk],
         embeddings: List[List[float]],
         expected_version: Optional[int] = None,
+        expected_updated_at: Optional[datetime] = None,
     ) -> KnowledgeDocument:
         """Apply an accepted content change to an existing logical document.
 
-        Atomically in ONE transaction: updates content/version/updated_at
-        on the existing row (matched by id AND tenant), deletes the old
+        Atomically in ONE transaction: updates source/provenance/content/
+        version/status/updated_at on the existing row (matched by id AND tenant), deletes the old
         chunk set, and inserts the new prepared chunk set. A failure at
         any point rolls back so the prior document version and its complete
         old index remain intact.
@@ -315,11 +293,14 @@ class KnowledgeRepository(Protocol):
         writer committed first, no row matches and ``ConcurrentUpdateError``
         is raised instead of silently overwriting the newer version. With
         ``expected_version=None`` the update is unconditional and a missing
-        row raises ``NotFoundError``.
+        row raises ``NotFoundError``. ``expected_updated_at`` adds the same
+        lock against metadata-only writes.
         """
         ...
 
-    async def update_document_metadata(self, document: KnowledgeDocument) -> KnowledgeDocument:
+    async def update_document_metadata(
+        self, document: KnowledgeDocument, expected_updated_at: Optional[datetime] = None
+    ) -> KnowledgeDocument:
         """Apply a metadata-only change to an existing logical document.
 
         Updates source/provenance/status/updated_at on the existing row
@@ -327,6 +308,12 @@ class KnowledgeRepository(Protocol):
         the chunk set. Raises ``NotFoundError`` when the document does not
         exist in the given tenant.
         """
+        ...
+
+    async def archive_superseded(
+        self, tenant_id: str, source: KnowledgeSource, provenance: str, external_id: str
+    ) -> None:
+        """Archive the document a record was stored under before its identity changed."""
         ...
 
     async def get_by_id(self, document_id: str, tenant_id: str) -> KnowledgeDocument:
@@ -368,8 +355,13 @@ class KnowledgeChunkRepository(Protocol):
         query_embedding: List[float],
         limit: int = 5,
         source_type: Optional[KnowledgeSource] = None,
+        embedding_model: Optional[str] = None,
     ) -> List[KnowledgeMatch]:
         """Return tenant-scoped chunk matches ordered by cosine similarity."""
+        ...
+
+    async def label_unlabelled_chunks(self, embedding_model: str) -> None:
+        """Record the current model on chunks stored before models were tracked."""
         ...
 
     async def lexical_search(
@@ -459,26 +451,20 @@ class SkillExecutionRecordRepository(Protocol):
         """Update a skill execution record with terminal state."""
         ...
 
-    async def get_record(self, record_id: str, tenant_id: str) -> Optional[SkillExecutionRecord]:
-        """Read one skill execution record within the trusted tenant."""
+    async def find_paused(
+        self,
+        tenant_id: str,
+        principal_id: str,
+        approval_id: str,
+        skill_id: Optional[str] = None,
+    ) -> Optional[SkillExecutionRecord]:
+        """Return the principal's own run that stopped on this approval, if any."""
         ...
 
     async def list_for_tenant(
         self, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
     ) -> List[SkillExecutionRecord]:
         """List the most recent skill execution records for a tenant."""
-        ...
-
-    async def list_for_skill(
-        self, tenant_id: str, skill_id: str, limit: int = DEFAULT_LIST_LIMIT
-    ) -> List[SkillExecutionRecord]:
-        """List the most recent skill execution records for a specific skill."""
-        ...
-
-    async def list_for_agent_run(
-        self, agent_run_id: str, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
-    ) -> List[SkillExecutionRecord]:
-        """List skill execution records linked to a specific agent run."""
         ...
 
 
@@ -495,7 +481,7 @@ class WebhookEventRepository(Protocol):
         """Persist a webhook event.
 
         Raises ``DuplicateKeyError`` when the same ``(tenant_id,
-        event_id)`` pair already exists (duplicate handling, PRD 16).
+        event_id)`` pair already exists (duplicate handling).
         """
         ...
 
@@ -505,9 +491,6 @@ class WebhookEventRepository(Protocol):
         Raises ``NotFoundError`` when no such event exists for the tenant.
         """
         ...
-
-    async def list_for_tenant(self, tenant_id: str, limit: int = 50) -> List[WebhookEvent]:
-        """List the most recent webhook events for a tenant."""
 
     async def claim_for_processing(self, event_id: str, tenant_id: str) -> WebhookEvent:
         """Atomically transition an event from 'received' to 'processing'.
@@ -546,15 +529,6 @@ class WebhookEventRepository(Protocol):
         """
         ...
 
-    async def claim_for_retry(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
-        """Atomically claim events in 'retrying' status whose next_retry_at has passed.
-
-        Returns the claimed events (transitioned to 'processing').
-        At most ``limit`` events are claimed per call. Each claim is
-        atomic: at most one processor wins a given event.
-        """
-        ...
-
     async def list_due_retrying(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
         """List due retryable events WITHOUT claiming them (Issue #178).
 
@@ -573,6 +547,19 @@ class WebhookEventRepository(Protocol):
         next_retry_at has passed. Returns the claimed event, or None if
         the event does not exist, is not in 'retrying' status, or its
         next_retry_at is in the future. At most one caller wins.
+        """
+        ...
+
+    async def list_stale_received(
+        self, tenant_id: str, stale_threshold_seconds: int, limit: int = 10
+    ) -> List[WebhookEvent]:
+        """List events still 'received' after the threshold, without claiming them."""
+        ...
+
+    async def claim_dead_letter(self, event_id: str, tenant_id: str) -> Optional[WebhookEvent]:
+        """Atomically claim a dead-lettered event for an operator replay.
+
+        Resets the retry budget. Returns None if the event is not dead-lettered.
         """
         ...
 
@@ -597,7 +584,7 @@ class WebhookEventRepository(Protocol):
 
 
 class ObservabilityRepository(Protocol):
-    """Repository for Observability aggregates (PRD 17, TRD 17/28/31).
+    """Repository for Observability aggregates.
 
     One write path only: HTTP telemetry records this layer owns. All
     other methods are READ-SIDE aggregations issued against the
@@ -643,12 +630,7 @@ class ObservabilityRepository(Protocol):
     async def webhook_event_activity(
         self, tenant_id: Optional[str], hours: int
     ) -> WebhookEventActivityMetrics:
-        """Aggregate webhook events when the source table exists.
-
-        While the Webhooks foundation (PR #34) is unmerged the source is
-        legitimately absent on main: implementations must report it as
-        unavailable (never fabricate or duplicate it).
-        """
+        """Aggregate webhook events."""
         ...
 
     async def database_reachable(self) -> bool:
@@ -667,79 +649,6 @@ class ObservabilityRepository(Protocol):
         self, tenant_id: str, hours: int, call_type: Optional[str], limit: int, offset: int
     ) -> tuple:
         """Return (records, total_count) for paginated LLM usage records."""
-        ...
-
-
-class ApprovalRequestRepository(Protocol):
-    """Repository for Human Intervention approval requests (V1 gate).
-
-    Every operation is tenant scoped: callers pass the trusted tenant ID
-    and the repository enforces it in SQL. An approval request created for
-    tenant A must never be retrievable or listable by tenant B.
-
-    An approval is consumed at most once. Expiry is lazy: ``pending`` rows
-    past their ``expires_at`` read as EXPIRED without mutation.
-    """
-
-    async def create(self, request: ApprovalRequest) -> ApprovalRequest:
-        """Persist one approval request exactly as provided.
-
-        Raises ``DuplicateKeyError`` when an identical logical binding
-        ``(tenant_id, tool_name, tool_version, arguments_digest)`` already
-        has a ``pending`` request (unique partial index, race-safe).
-        """
-        ...
-
-    async def get_by_id(self, approval_id: str, tenant_id: str) -> ApprovalRequest:
-        """Get an approval request by ID, scoped to a tenant.
-
-        Raises ``NotFoundError`` when no such request exists for the tenant.
-        """
-        ...
-
-    async def list_for_tenant(self, tenant_id: str, limit: int = 100) -> List[ApprovalRequest]:
-        """List approval requests for a tenant, most recent first."""
-        ...
-
-    async def find_open_by_binding(
-        self, tenant_id: str, tool_name: str, tool_version: str, arguments_digest: str
-    ) -> Optional[ApprovalRequest]:
-        """Find the existing OPEN (pending) request for a logical binding.
-
-        Returns ``None`` when no pending request matches. Expired rows are
-        NOT returned here; they are lazily expired at decision/consumption
-        time.
-        """
-        ...
-
-    async def expire_if_due(self, approval_id: str, tenant_id: str) -> bool:
-        """Mark a pending request as EXPIRED if it is past its TTL.
-
-        Returns ``True`` when the row was transitioned, ``False`` when the
-        row was already decided or not found.
-        """
-        ...
-
-    async def decide_request(
-        self, approval_id: str, tenant_id: str, decision: ApprovalStatus, decided_by_user_id: str
-    ) -> ApprovalRequest:
-        """Apply an APPROVED or REJECTED decision to a pending request.
-
-        Transitions ``pending`` to the requested decision. Returns the
-        updated request. Raises ``ApprovalError`` if the request is not in
-        ``pending`` status (fail-closed, no partial transitions).
-        """
-        ...
-
-    async def consume_if_approved(
-        self, approval_id: str, tenant_id: str
-    ) -> Optional[ApprovalRequest]:
-        """Atomically consume exactly one approved request.
-
-        Transitions ``approved`` to ``consumed`` and returns the updated
-        request. Returns ``None`` when the request is not in ``approved``
-        status (already consumed, expired, or rejected -- fail-closed).
-        """
         ...
 
 
@@ -787,26 +696,3 @@ class CapabilityRepository(Protocol):
         Raises ``NotFoundError`` when the tenant does not exist.
         """
         ...
-
-
-class RepositoryFactory:
-    """Factory for creating repository instances."""
-
-    @staticmethod
-    def create_tenancy_repositories(db_instance):
-        """Create the tenancy repository instances for a database.
-
-        Returns a list ordered as (tenant, user, membership) for direct use
-        with ServiceFactory.create_domain_services.
-        """
-        from arc.repositories.tenancy import (
-            PostgreSQLMembershipRepository,
-            PostgreSQLTenantRepository,
-            PostgreSQLUserRepository,
-        )
-
-        return [
-            PostgreSQLTenantRepository(db_instance),
-            PostgreSQLUserRepository(db_instance),
-            PostgreSQLMembershipRepository(db_instance),
-        ]

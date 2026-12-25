@@ -1,8 +1,8 @@
 import client from '../client.js'
+import { getPage } from '../pages.js'
 
-export async function listConnectors(tenantId) {
-  const response = await client.get(`/tenants/${tenantId}/connectors`)
-  return response.data.items
+export function listConnectors(tenantId, page) {
+  return getPage(`/tenants/${tenantId}/connectors`, page)
 }
 
 export async function createConnector(tenantId, { provider, name, target }) {

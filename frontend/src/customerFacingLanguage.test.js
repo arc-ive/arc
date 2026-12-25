@@ -7,7 +7,7 @@ import { KNOWLEDGE_SOURCES } from './api/endpoints/knowledge.js'
 import { sourceLabels } from './lib/sources.js'
 
 /**
- * PR-1 regression guard for ARC_UX_SPEC.md §1.
+ * Regression guard: no internal language on customer screens.
  *
  * "Never expose internal engineering state as customer-facing UX. Do not
  * display: backend contract pending, telemetry not wired, internal service
@@ -43,24 +43,24 @@ function strippedOfComments(text) {
 
 const FORBIDDEN = [
   // Internal build status — the PendingContract family.
-  { term: 'Backend contract pending', why: 'UX_SPEC §1 — internal build status' },
-  { term: 'not wired yet', why: 'UX_SPEC §1 — internal build status' },
-  { term: 'Contract pending', why: 'UX_SPEC §1 — internal build status' },
-  { term: 'has not been implemented', why: 'UX_SPEC §1 — implementation TODO' },
+  { term: 'Backend contract pending', why: 'internal build status' },
+  { term: 'not wired yet', why: 'internal build status' },
+  { term: 'Contract pending', why: 'internal build status' },
+  { term: 'has not been implemented', why: 'implementation TODO' },
   // Internal service / runtime names.
-  { term: 'OmniRoute', why: 'UX_SPEC §1 — internal service name' },
-  { term: 'Unified Intelligence', why: 'UX_SPEC §1 — internal service name' },
+  { term: 'OmniRoute', why: 'internal service name' },
+  { term: 'Unified Intelligence', why: 'internal service name' },
   // Internal documentation identifiers.
-  { term: 'ADR-', why: 'UX_SPEC §1 — internal documentation identifier' },
+  { term: 'ADR-', why: 'internal documentation identifier' },
   // Database / tenancy terminology leaking into product copy.
-  { term: 'tenant-scoped', why: 'UX_SPEC §1 — database terminology' },
-  { term: 'Tenant-scoped', why: 'UX_SPEC §1 — database terminology' },
+  { term: 'tenant-scoped', why: 'database terminology' },
+  { term: 'Tenant-scoped', why: 'database terminology' },
 ]
 
 /** Raw permission identifiers, e.g. `knowledge:read`, rendered to a customer. */
 const PERMISSION_STRING = /\b(knowledge|skill|tool|agent|approval|observability|connector|webhook|tenant|user|membership|capability):[a-z_]+/
 
-describe('customer-facing language (ARC_UX_SPEC §1)', () => {
+describe('customer-facing language', () => {
   const files = sourceFiles(SRC)
 
   it('scans a meaningful number of source files', () => {
@@ -99,9 +99,9 @@ describe('customer-facing language (ARC_UX_SPEC §1)', () => {
   })
 })
 
-describe('incident_report knowledge source (PR-1 decision B1)', () => {
+describe('incident_report knowledge source', () => {
   /**
-   * The dedicated Incidents entity is out of scope (V2-ADR-021, PRD §24) and
+   * The dedicated Incidents entity is out of scope (V2-ADR-021) and
    * its route, page and nav entries were removed. `incident_report` is a
    * different thing: one of six backend KnowledgeSource values, creatable
    * today. Removing its filter would hide real documents, so the tab was

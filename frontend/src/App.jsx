@@ -36,7 +36,7 @@ import { AgentRunsPage } from './pages/agents/AgentRunsPage.jsx'
 /**
  * ARC routing architecture.
  *
- * - `/login`            — authentication (dev JWT / demo mode)
+ * - `/login`            — authentication (Google, or a dev reference user)
  * - `/app`              — authenticated entry: dispatches to the correct
  *                         experience for the authorized context
  * - `/app/profile`      — personal profile & session
@@ -197,7 +197,7 @@ export default function App() {
                 which scope the reader is in. */}
             <Route path="approvals" element={<ApprovalsPage />} />
 
-              {/* Removed tenant surfaces (V2-ADR-021, PRD §24, UX_SPEC §1).
+              {/* Removed tenant surfaces (V2-ADR-021).
                   Operations, Incidents and Activity were shells that called
                   no API and rendered internal build status. Operations and
                   Activity resolve to Observability — the operational
@@ -217,7 +217,7 @@ export default function App() {
                 element={<RemovedTenantRedirect to="overview" />}
               />
 
-              {/* Legacy Company Brain aliases. Issue #225: these must be
+              {/* Legacy Company Brain aliases. These must be
                   ABSOLUTE. A relative `to` resolves against the matched
                   route, so "knowledge" from /company-brain landed on
                   /knowledge/knowledge — a 404 document id. */}

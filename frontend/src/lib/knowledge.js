@@ -113,7 +113,7 @@ export function groupChunksByDocument(chunks = []) {
  *
  * This is the honest answer to "why is this relevant?". The page used to
  * answer it with `Similarity: 87.3%` — a retrieval internal that
- * ARC_UX_SPEC.md §2 prohibits, and which currently reads "0.0%" on every
+ * should never be shown, and which currently reads "0.0%" on every
  * result because the local embedding provider is deterministic. A reader
  * can judge a passage; nobody can act on a percentage.
  *

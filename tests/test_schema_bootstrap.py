@@ -355,14 +355,10 @@ async def test_expiry_constraint_upgrades_over_legacy_invalid_row(temp_db_url):
 async def test_schema_sql_remains_single_source_of_truth():
     """Repository must not contain a second DDL source (Issue #207)."""
     # The only authoritative DDL is src/arc/db/schema.sql. This test
-    # guards against re-introducing inline CREATE TABLE in setup/init.py
-    # or elsewhere in src/arc. It searches for CREATE TABLE outside
-    # schema.sql.
+    # guards against re-introducing inline CREATE TABLE elsewhere in src/arc.
     src_root = Path(__file__).resolve().parents[1] / "src"
     offenders = []
     for py_file in src_root.rglob("*.py"):
-        # setup/init.py is allowed to reference schema.sql via psql -f,
-        # but must not contain CREATE TABLE itself.
         text = py_file.read_text(encoding="utf-8")
         if "CREATE TABLE" in text:
             offenders.append(str(py_file.relative_to(src_root.parents[1])))

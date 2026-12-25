@@ -52,10 +52,6 @@ class TenantService:
         """Get tenant by ID."""
         return await self.tenant_repo.get_by_id(tenant_id)
 
-    async def list_all_tenants(self) -> List[Tenant]:
-        """List all tenants (platform administrator operation)."""
-        return await self.tenant_repo.list_all()
-
     async def list_all_tenants_paginated(self, limit: int, offset: int) -> Tuple[List[Tenant], int]:
         """List tenants with LIMIT/OFFSET and total count."""
         return await self.tenant_repo.list_all_paginated(limit, offset)
@@ -85,10 +81,6 @@ class TenantService:
         if not tenant.name:
             raise ValueError("Tenant name cannot be empty")
         return await self.tenant_repo.update(tenant)
-
-    async def tenant_exists(self, tenant_id: str) -> bool:
-        """Check if tenant exists."""
-        return await self.tenant_repo.exists(tenant_id)
 
 
 class UserService:
@@ -154,10 +146,6 @@ class UserService:
     ) -> Tuple[List[User], int]:
         """Get users for a tenant with LIMIT/OFFSET and total count."""
         return await self.user_repo.get_by_tenant_paginated(tenant_id, limit, offset)
-
-    async def list_all_users(self) -> List[User]:
-        """List all users (platform administrator operation)."""
-        return await self.user_repo.list_all()
 
     async def list_all_users_paginated(self, limit: int, offset: int) -> Tuple[List[User], int]:
         """List all users with LIMIT/OFFSET and total count."""
@@ -241,10 +229,6 @@ class MembershipService:
     async def get_membership(self, user_id: str, tenant_id: str) -> Membership:
         """Get membership by user and tenant IDs."""
         return await self.membership_repo.get_by_user_and_tenant(user_id, tenant_id)
-
-    async def membership_exists(self, user_id: str, tenant_id: str) -> bool:
-        """Check if membership exists."""
-        return await self.membership_repo.exists(user_id, tenant_id)
 
     async def get_tenants_for_user(self, user_id: str) -> List[Tenant]:
         """Get all tenants for a user."""

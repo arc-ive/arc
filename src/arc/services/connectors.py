@@ -56,10 +56,6 @@ class ConnectorService:
         """Get a connector configuration by ID within a tenant."""
         return await self.connector_repo.get_by_id(connector_id, context.tenant_id)
 
-    async def list_connectors(self, context: TenantContext) -> list:
-        """List all connector configurations for a tenant."""
-        return await self.connector_repo.list_for_tenant(context.tenant_id)
-
     async def list_connectors_paginated(
         self, context: TenantContext, limit: int, offset: int
     ) -> tuple:

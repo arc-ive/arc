@@ -1,7 +1,7 @@
 """Webhook ingestion service (Webhooks foundation slice).
 
 Implements the ADR-001 webhook / operational event security boundary for
-the inbound-only foundation scope (PRD 16, TRD 16):
+the inbound-only foundation scope:
 
     External/simulated system
         -> POST /webhooks/{endpoint_id}/events   (HMAC-signed)
@@ -21,7 +21,7 @@ Security properties:
 - Signatures cover ``{timestamp}.{raw_body}`` with HMAC-SHA256 and are
   compared in constant time; the signed timestamp bounds replay to the
   configured window.
-- Duplicate handling (PRD 16): a re-delivered ``(tenant_id, event_id)``
+- Duplicate handling: a re-delivered ``(tenant_id, event_id)``
   pair resolves to the original record and is reported as a duplicate
   instead of creating a second row (idempotent receiver semantics).
 - Raw payloads are never persisted, logged, returned, or included in
@@ -29,7 +29,7 @@ Security properties:
 
 Out of scope for this slice (explicitly deferred): triggering downstream
 processing (Unified Intelligence), outbound delivery, retry policy
-finalization (TRD 37), per-endpoint CRUD APIs, and secret rotation.
+finalization, per-endpoint CRUD APIs, and secret rotation.
 """
 
 import hashlib
@@ -109,7 +109,7 @@ class WebhookIngestionResult:
     """Safe result of one ingestion attempt.
 
     ``duplicate`` reports whether the sender-supplied event identifier
-    had already been recorded for the tenant (PRD 16 duplicate
+    had already been recorded for the tenant (duplicate
     handling); duplicate deliveries never create a second record.
     """
 
@@ -128,7 +128,7 @@ def compute_signature(secret: str, timestamp: str, body: bytes) -> str:
 
 
 class WebhookIngestionService:
-    """Controlled inbound webhook ingestion (PRD 16, TRD 16, ADR-001)."""
+    """Controlled inbound webhook ingestion (ADR-001)."""
 
     def __init__(
         self,
@@ -197,10 +197,6 @@ class WebhookIngestionService:
         Raises ``NotFoundError`` when no matching event exists.
         """
         return await self._repository.get_by_event_id(event_id, tenant_id)
-
-    async def list_events(self, context: TenantContext, limit: int = 50) -> list:
-        """List recent events for the caller's trusted tenant."""
-        return await self._repository.list_for_tenant(context.tenant_id, limit)
 
     async def list_events_paginated(self, context: TenantContext, limit: int, offset: int) -> tuple:
         """List events with LIMIT/OFFSET and total count."""

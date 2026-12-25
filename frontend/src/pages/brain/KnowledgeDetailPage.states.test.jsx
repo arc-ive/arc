@@ -43,10 +43,10 @@ const skeletonCount = (container) =>
   container.querySelectorAll('[class*="animate-pulse"]').length
 
 /**
- * Issue #225: a failed request rendered the loading skeleton forever.
+ * A failed request rendered the loading skeleton forever.
  * Loading, error, not-found and success must be distinguishable.
  */
-describe('KnowledgeDetailPage failure states (Issue #225)', () => {
+describe('KnowledgeDetailPage failure states', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUseAuth.mockReturnValue({ principal: { sub: 'user-1' } })

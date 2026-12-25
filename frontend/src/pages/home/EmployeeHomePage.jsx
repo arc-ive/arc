@@ -44,7 +44,7 @@ export function EmployeeHomePage() {
      * It used to show them their own session: User ID, Application role,
      * Expires / "No expiry claim", under a heading reading "Identity
      * derived from your session token". That is a debug panel, and
-     * ARC_UX_SPEC.md §1 rules it out — an employee has no use for a token
+     * it does not belong here — an employee has no use for a token
      * claim, and "the backend decides what you are authorized to access"
      * explains Arc's architecture to someone who wanted to ask a question.
      *

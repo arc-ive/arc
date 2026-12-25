@@ -1,4 +1,4 @@
-"""Tests for the background approval expiry sweep (PRD §15).
+"""Tests for the background approval expiry sweep.
 
 Covers:
 - Repository: atomic bulk expire_stale_approvals
@@ -72,10 +72,9 @@ class FakeApprovalRepository:
             raise NotFoundError("not found")
         return row
 
-    async def list_for_tenant(self, tenant_id, limit=100):
-        return [r for r in self.rows.values() if r.tenant_id == tenant_id]
-
-    async def find_open(self, tenant_id, tool_name, tool_version, arguments_digest):
+    async def find_open(
+        self, tenant_id, requester_user_id, tool_name, tool_version, arguments_digest
+    ):
         return None
 
     async def expire_if_due(self, approval_id, tenant_id):
@@ -84,7 +83,15 @@ class FakeApprovalRepository:
     async def decide(self, approval_id, tenant_id, decision, decider_user_id):
         return False
 
-    async def consume(self, approval_id, tenant_id, tool_name, tool_version, arguments_digest):
+    async def consume(
+        self,
+        approval_id,
+        tenant_id,
+        requester_user_id,
+        tool_name,
+        tool_version,
+        arguments_digest,
+    ):
         return False
 
 
@@ -341,7 +348,11 @@ async def test_runner_continues_after_repository_error():
     repo.expire_stale_approvals = flaky
 
     await runner.start()
-    await asyncio.sleep(0.2)
+    # Polled, not a fixed sleep: a loaded machine may be slow to sweep twice.
+    for _ in range(100):
+        if call_count >= 2:
+            break
+        await asyncio.sleep(0.05)
     # Loop is still running (not crashed by the error)
     assert not runner._task.done()
     await runner.stop()

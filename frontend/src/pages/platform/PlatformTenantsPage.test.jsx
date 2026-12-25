@@ -13,7 +13,7 @@ vi.mock('../../auth/useAuth.js', () => ({
 
 vi.mock('../../api/endpoints/tenants.js', () => ({
   createTenant: vi.fn().mockResolvedValue({ id: 'new-tenant', name: 'New Tenant' }),
-  getUserTenants: vi.fn().mockResolvedValue([]),
+  getPlatformTenantsPage: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 100 }),
 }))
 
 function renderWithProviders(ui) {

@@ -1063,7 +1063,7 @@ class TestSkillUpdate:
 
 
 class TestSkillRiskField:
-    """Tests for the Skill risk field (Final PRD §11 Skill Model)."""
+    """Tests for the Skill risk field."""
 
     async def test_create_skill_with_risk(
         self, client, repositories, make_token, authorization_override
@@ -1182,7 +1182,7 @@ class TestSkillRouteSurface:
 
     def test_skills_route_surface_is_exactly_the_intended_endpoints(self):
         """Only the approved Skills management and execution routes are exposed."""
-        from arc.api.controllers import api_router
+        from arc.api.routes import api_router
 
         paths = {
             f"{method} {route.path}"

@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, UserPlus } from 'lucide-react'
 import {
   createUser,
@@ -19,6 +19,8 @@ import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { Section } from '../../components/layout/Section.jsx'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
 import { formatDate } from '../../lib/format.js'
+import { usePagedList } from '../../lib/usePagedList.js'
+import { LoadMore } from '../../components/ui/LoadMore.jsx'
 
 function CreateUserDialog({ open, onClose }) {
   const queryClient = useQueryClient()
@@ -222,9 +224,11 @@ export function PlatformUsersPage() {
 
   const handleCloseCreate = useCallback(() => setCreateOpen(false), [])
 
-  const users = useQuery({
+  // Search and the role filter run here, so they need everyone loaded.
+  const users = usePagedList({
     queryKey: queryKeys.platformUsers(),
     queryFn: listPlatformUsers,
+    loadAll: Boolean(query.trim() || role),
   })
 
   const people = users.data ?? []
@@ -273,11 +277,17 @@ export function PlatformUsersPage() {
       <header className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3">
         <div className="min-w-0">
           <h1 className="type-display-lg text-fg">People</h1>
-          {!users.isPending && (
+          {users.total !== undefined && (
             <p className="mt-2 text-[14px] text-fg-muted">
-              {people.length} provisioned across {companies.size}{' '}
-              {companies.size === 1 ? 'workspace' : 'workspaces'}
-              {inactive > 0 ? ` · ${inactive} not active` : ''}
+              {users.total} provisioned
+              {/* Derived from the rows, so only claimed once all are here. */}
+              {!users.hasNextPage && !needle && !role && (
+                <>
+                  {' '}across {companies.size}{' '}
+                  {companies.size === 1 ? 'workspace' : 'workspaces'}
+                  {inactive > 0 ? ` · ${inactive} not active` : ''}
+                </>
+              )}
             </p>
           )}
         </div>
@@ -394,7 +404,9 @@ export function PlatformUsersPage() {
         </p>
       )}
 
-      {!users.isPending && people.length > 0 && shownCount === 0 && (
+      <LoadMore list={users} />
+
+      {!users.isPending && !users.hasNextPage && people.length > 0 && shownCount === 0 && (
         <p className="mt-8 text-[14px] text-fg-muted">
           Nobody matches that search.
         </p>

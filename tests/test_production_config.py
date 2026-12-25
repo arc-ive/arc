@@ -131,21 +131,14 @@ class TestCookieSecureBoundary:
         "app_env,expected",
         [("development", False), ("production", True), ("staging", True), ("", True)],
     )
-    def test_cookie_secure_follows_app_env(self, app_env, expected):
-        os.environ["APP_ENV"] = app_env
-        try:
-            from arc.api.auth_routes import _cookie_secure
+    def test_cookie_secure_follows_app_env(self, app_env, expected, monkeypatch):
+        from arc.api.auth_routes import _cookie_secure
 
-            assert _cookie_secure() is expected
-        finally:
-            os.environ.pop("APP_ENV", None)
+        monkeypatch.setenv("APP_ENV", app_env)
+        assert _cookie_secure() is expected
 
-    def test_cookie_secure_when_app_env_unset(self):
-        saved = os.environ.pop("APP_ENV", None)
-        try:
-            from arc.api.auth_routes import _cookie_secure
+    def test_cookie_secure_when_app_env_unset(self, monkeypatch):
+        from arc.api.auth_routes import _cookie_secure
 
-            assert _cookie_secure() is True
-        finally:
-            if saved is not None:
-                os.environ["APP_ENV"] = saved
+        monkeypatch.delenv("APP_ENV", raising=False)
+        assert _cookie_secure() is True

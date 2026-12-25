@@ -83,22 +83,6 @@ class PostgreSQLWebhookEventRepository:
                 raise NotFoundError("Webhook event not found")
             return self._row_to_event(row)
 
-    async def list_for_tenant(self, tenant_id: str, limit: int = 50) -> List[WebhookEvent]:
-        """List the most recent webhook events for a tenant."""
-        async with self.db._connection_pool.acquire() as conn:
-            rows = await conn.fetch(
-                f"""
-                SELECT {_SELECT_COLUMNS}
-                FROM webhook_events
-                WHERE tenant_id = $1
-                ORDER BY created_at DESC
-                LIMIT $2
-                """,
-                tenant_id,
-                limit,
-            )
-            return [self._row_to_event(row) for row in rows]
-
     async def list_for_tenant_paginated(self, tenant_id: str, limit: int, offset: int) -> tuple:
         """List webhook events with LIMIT/OFFSET and total count."""
         async with self.db._connection_pool.acquire() as conn:
@@ -134,7 +118,7 @@ class PostgreSQLWebhookEventRepository:
             row = await conn.fetchrow(
                 f"""
                 UPDATE webhook_events
-                SET status = 'processing'
+                SET status = 'processing', claimed_at = NOW()
                 WHERE event_id = $1 AND tenant_id = $2 AND status = 'received'
                 RETURNING {_SELECT_COLUMNS}
                 """,
@@ -207,50 +191,12 @@ class PostgreSQLWebhookEventRepository:
             if result == "UPDATE 0":
                 raise NotFoundError("Webhook event not found")
 
-    async def claim_for_retry(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
-        """Atomically claim retryable events for processing.
-
-        Claims events in 'retrying' status whose next_retry_at <= now.
-        Each claim is atomic via conditional UPDATE. Returns up to
-        ``limit`` claimed events.
-        """
-        now = datetime.now(timezone.utc)
-        claimed: List[WebhookEvent] = []
-        async with self.db.transaction() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT id FROM webhook_events
-                WHERE tenant_id = $1 AND status = 'retrying'
-                  AND next_retry_at <= $2
-                ORDER BY next_retry_at ASC
-                LIMIT $3
-                """,
-                tenant_id,
-                now,
-                limit,
-            )
-            for row in rows:
-                result = await conn.fetchrow(
-                    f"""
-                    UPDATE webhook_events
-                    SET status = 'processing'
-                    WHERE id = $1 AND status = 'retrying' AND next_retry_at <= $2
-                    RETURNING {_SELECT_COLUMNS}
-                    """,
-                    row["id"],
-                    now,
-                )
-                if result is not None:
-                    claimed.append(self._row_to_event(result))
-        return claimed
-
     async def list_due_retrying(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
         """List due retryable events without modifying state (Issue #178).
 
-        Same selection as ``claim_for_retry`` but WITHOUT the status
-        flip: claiming happens atomically inside the pipeline per event,
-        so this listing can never strand an event in 'processing' that
-        the pipeline is then unable to claim.
+        Selects without flipping the status: claiming happens atomically
+        inside the pipeline per event, so this listing can never strand an
+        event in 'processing' that the pipeline is then unable to claim.
         """
         now = datetime.now(timezone.utc)
         async with self.db._connection_pool.acquire() as conn:
@@ -279,7 +225,7 @@ class PostgreSQLWebhookEventRepository:
             row = await conn.fetchrow(
                 f"""
                 UPDATE webhook_events
-                SET status = 'processing'
+                SET status = 'processing', claimed_at = NOW()
                 WHERE event_id = $1 AND tenant_id = $2
                   AND status = 'retrying' AND next_retry_at <= $3
                 RETURNING {_SELECT_COLUMNS}
@@ -291,6 +237,42 @@ class PostgreSQLWebhookEventRepository:
             if row is None:
                 return None
             return self._row_to_event(row)
+
+    async def list_stale_received(
+        self, tenant_id: str, stale_threshold_seconds: int, limit: int = 10
+    ) -> List[WebhookEvent]:
+        """List events still 'received' after the threshold, without claiming them."""
+        async with self.db._connection_pool.acquire() as conn:
+            rows = await conn.fetch(
+                f"""
+                SELECT {_SELECT_COLUMNS}
+                FROM webhook_events
+                WHERE tenant_id = $1 AND status = 'received'
+                  AND created_at < NOW() - INTERVAL '1 second' * $2
+                ORDER BY created_at ASC
+                LIMIT $3
+                """,
+                tenant_id,
+                stale_threshold_seconds,
+                limit,
+            )
+            return [self._row_to_event(row) for row in rows]
+
+    async def claim_dead_letter(self, event_id: str, tenant_id: str):
+        """Atomically claim a dead-lettered event for replay, with a fresh retry budget."""
+        async with self.db.transaction() as conn:
+            row = await conn.fetchrow(
+                f"""
+                UPDATE webhook_events
+                SET status = 'processing', claimed_at = NOW(), retry_count = 0,
+                    next_retry_at = NULL, error_kind = NULL, processed_at = NULL
+                WHERE event_id = $1 AND tenant_id = $2 AND status = 'dead_letter'
+                RETURNING {_SELECT_COLUMNS}
+                """,
+                event_id,
+                tenant_id,
+            )
+            return None if row is None else self._row_to_event(row)
 
     async def mark_dead_letter(self, event_id: str, tenant_id: str, error_kind: str) -> None:
         """Transition an event to 'dead_letter' status."""
@@ -321,7 +303,7 @@ class PostgreSQLWebhookEventRepository:
                 SELECT {_SELECT_COLUMNS}
                 FROM webhook_events
                 WHERE tenant_id = $1 AND status = 'processing'
-                  AND created_at < NOW() - INTERVAL '1 second' * $2
+                  AND COALESCE(claimed_at, created_at) < NOW() - INTERVAL '1 second' * $2
                 ORDER BY created_at ASC
                 """,
                 tenant_id,

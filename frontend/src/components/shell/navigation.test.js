@@ -13,7 +13,7 @@ const routesOf = (nav) =>
 
 describe('tenant navigation areas', () => {
   it('fails closed when capabilities are unknown', () => {
-    // ARC_V2_PRD.md P4. The previous default case returned the FULL
+    // The previous default case returned the FULL
     // product surface for an unresolved role; the minimum is what a
     // principal with nothing should see.
     expect(tenantNavForCapabilities(undefined)).toEqual([])
@@ -27,7 +27,7 @@ describe('tenant navigation areas', () => {
     expect(routesOf(none)).not.toContain('settings')
   })
 
-  it('groups a full-permission user into the five areas of UX_SPEC §8', () => {
+  it('groups a full-permission user into the five product areas', () => {
     const nav = tenantNavForCapabilities(canOf(ALL))
     expect(nav.map((a) => a.label)).toEqual([
       'Ask Arc',
@@ -63,9 +63,9 @@ describe('tenant navigation areas', () => {
 })
 
 /**
- * Fixes requested in review on #282.
+ * Fixes requested in review.
  */
-describe('review fixes (#282)', () => {
+describe('review fixes', () => {
   const nav = tenantNavForCapabilities(canOf(ALL))
   const routes = routesOf(nav)
 
@@ -87,7 +87,7 @@ describe('review fixes (#282)', () => {
   })
 
   it('keeps Tools out of the sidebar', () => {
-    // PRD §13: platform-owned, and the tenant API has no create/update/
+    // Platform-owned, and the tenant API has no create/update/
     // delete. Nothing to manage at the top level.
     expect(routes).not.toContain('tools')
   })

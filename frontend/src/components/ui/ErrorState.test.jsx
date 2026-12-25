@@ -17,7 +17,7 @@ describe('ErrorState', () => {
     expect(screen.getByText('Something broke')).toBeInTheDocument()
   })
 
-  it('shows "Not found" title for 404 errors (Issue #225)', () => {
+  it('shows "Not found" title for 404 errors', () => {
     // A 404 is a distinct outcome, not a generic failure: the user is
     // looking at something that does not exist, and retrying will not help
     // unless the resource appears.

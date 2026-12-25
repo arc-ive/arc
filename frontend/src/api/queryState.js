@@ -1,5 +1,5 @@
 /**
- * Shared query-phase resolution (Issue #225).
+ * Shared query-phase resolution.
  *
  * React Query reports a query that has failed and is waiting to retry as
  * `status: 'pending'` with `fetchStatus: 'paused'`. A page that renders a

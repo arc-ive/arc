@@ -3,9 +3,9 @@
 An in-process text sanitization service built on Microsoft Presidio
 (Analyzer + Anonymizer). It detects configured PII categories in input
 text and applies configured anonymization operations so that PII is
-removed before text reaches downstream AI processing (PRD 10, TRD 15).
+removed before text reaches downstream AI processing.
 
-Per TRD 15.5, Presidio is not a complete security boundary: tenant
+Presidio is not a complete security boundary: tenant
 isolation, access control, data minimization, and secure logging remain
 application responsibilities. This service performs no authorization
 checks and is not an authorization mechanism.
@@ -31,6 +31,7 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 SUPPORTED_OPERATORS = frozenset({"replace", "mask", "redact"})
@@ -134,6 +135,19 @@ _US_SSN_MIN_SCORE = 0.20
 _DEFAULT_SPACY_MODEL = "en_core_web_lg"
 
 
+@lru_cache(maxsize=1)
+def _load_nlp_engine(model_name: str):
+    """Load the spaCy model once per process: it costs hundreds of MB per copy."""
+    from presidio_analyzer.nlp_engine import NlpEngineProvider
+
+    return NlpEngineProvider(
+        nlp_configuration={
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": model_name}],
+        }
+    ).create_engine()
+
+
 def _build_nlp_engine():
     """Build Presidio's NLP engine against the configured spaCy model.
 
@@ -141,18 +155,10 @@ def _build_nlp_engine():
     engine is what makes PII_SPACY_MODEL take effect; without it the env var
     would be silently ignored, which is worse than not offering the knob.
     """
-    from presidio_analyzer.nlp_engine import NlpEngineProvider
-
     model_name = os.getenv("PII_SPACY_MODEL", _DEFAULT_SPACY_MODEL).strip()
     if not model_name:
         raise PiiGuardError("PII_SPACY_MODEL must not be empty")
-    provider = NlpEngineProvider(
-        nlp_configuration={
-            "nlp_engine_name": "spacy",
-            "models": [{"lang_code": "en", "model_name": model_name}],
-        }
-    )
-    return provider.create_engine()
+    return _load_nlp_engine(model_name)
 
 
 def _build_arc_ssn_recognizer():
@@ -227,7 +233,7 @@ class PiiGuardError(Exception):
     """Raised when PII analysis or anonymization fails.
 
     Messages never contain the input text or detected values, so the
-    error can be logged safely (TRD 28).
+    error can be logged safely.
     """
 
 
@@ -263,7 +269,7 @@ class PiiResult:
 class PiiGuardConfig:
     """Configuration for the PII Guard service.
 
-    Defaults are implementation decisions, not PRD/TRD/ADR requirements:
+    Defaults are implementation decisions, not ADR requirements:
 
     - enabled_categories: None uses DEFAULT_ENABLED_CATEGORIES; an empty
       set disables all detection; otherwise only the given categories

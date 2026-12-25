@@ -250,6 +250,25 @@ class TestProviderFailure:
         assert len(traces) == 1
         assert traces[0].error_kind == "agent_provider_unavailable"
 
+    async def test_null_content_is_an_unusable_decision_with_a_trace(self, repositories, db):
+        """A provider may answer 200 with ``content: null``."""
+        from arc.services.llm import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key", model="test-model")
+        provider._post = lambda *args, **kwargs: None
+        env = await _build_environment_with_observability(repositories, db)
+        await _create_skill(env)
+        env["agent"].llm_provider = provider
+
+        result = await env["agent"].run(
+            env["context"], env["principal"], "goal", env["authorization"]
+        )
+
+        assert result.status is AgentRunStatus.FAILED
+        assert result.error_kind == "invalid_decision"
+        traces = await env["observability_service"].list_agent_run_traces(env["tenant"].id, hours=1)
+        assert [trace.error_kind for trace in traces] == ["invalid_decision"]
+
 
 class TestBoundedOrchestration:
     async def test_success_then_provider_decline_is_succeeded(self, repositories, db):
@@ -707,7 +726,7 @@ class TestTraceDuration:
 
 
 class TestTraceMetadata:
-    """Verify trace captures the full TRD §19 metadata."""
+    """Verify trace captures the full metadata."""
 
     async def test_trace_captures_tenant_principal_goal_steps(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
