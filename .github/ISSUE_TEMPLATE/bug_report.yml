@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do **not** report security issues here: see SECURITY.md.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Company Brain (knowledge, answers, skills, agent)
+        - Tools and approvals
+        - Connectors
+        - Webhooks
+        - Sign-in, tenants and permissions
+        - Web app
+        - CI, Docker or documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The exact steps or commands, and the commit.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Output or screenshots. Never paste credentials, tokens or company documents.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, and which AI providers are configured.

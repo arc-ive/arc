@@ -1,79 +1,71 @@
+x-postgres: &postgres
+  image: pgvector/pgvector:pg17
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    <<: *postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?missing - run "cp .env.example .env" first}
+      POSTGRES_USER: ${POSTGRES_USER:?missing - run "cp .env.example .env" first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing - run "cp .env.example .env" first}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - arc-postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+    restart: unless-stopped
 
   arc:
-    # Explicit tag so CI can build this image once with buildx (restoring the
-    # dependency layer from the Actions cache) and have compose reuse it
-    # instead of rebuilding. Without a fixed tag compose derives a name from
-    # the project directory, which CI cannot pre-populate.
-    image: ${ARC_IMAGE:-arc-app:local}
+    image: arc-app:local
     build:
       context: .
-      dockerfile: Dockerfile
-      # Explicit: the served image carries no tests and no test tooling.
       target: production
-    environment: &arc_environment
-      APP_ENV: ${APP_ENV}
+    env_file: .env
+    environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_ISSUER: ${JWT_ISSUER}
-      JWT_AUDIENCE: ${JWT_AUDIENCE}
-      JWT_EXPIRY_SECONDS: ${JWT_EXPIRY_SECONDS}
-      APPLICATION_ROLE_ASSIGNMENTS: ${APPLICATION_ROLE_ASSIGNMENTS}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:5173/api/auth/callback}
-      SESSION_EXPIRY_HOURS: ${SESSION_EXPIRY_HOURS:-24}
-      CONNECTOR_CREDENTIALS: ${CONNECTOR_CREDENTIALS}
-      CONNECTOR_PROVIDER_MODE: ${CONNECTOR_PROVIDER_MODE}
-      WEBHOOK_INGESTION_ENDPOINTS: ${WEBHOOK_INGESTION_ENDPOINTS}
-      LOG_LEVEL: ${LOG_LEVEL}
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-deterministic}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-deterministic-local}
-      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-1536}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      LLM_PROVIDER: ${LLM_PROVIDER:-deterministic}
-      LLM_MODEL: ${LLM_MODEL:-}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+      start_interval: 2s
+    restart: unless-stopped
 
+  # Throwaway database for the suite, which drops the schema: never the dev one.
+  postgres-test:
+    <<: *postgres
+    profiles: [test]
+    environment:
+      POSTGRES_DB: arc_test
+      POSTGRES_USER: arc
+      POSTGRES_PASSWORD: arc-test-password
+    tmpfs:
+      - /var/lib/postgresql/data
 
-  # Test image: same application, plus tests/ and the test tooling. Behind a
-  # profile so `docker compose up` and the e2e job never build it, while
-  # `docker compose --profile test run --rm arc-test ...` does.
-  #
-  # It reuses the arc service's environment anchor so the suite runs against
-  # the same configuration the application does; a drift between them would
-  # mean CI validates something production never sees.
+  # No env_file: real provider keys in .env must never reach the tests.
   arc-test:
-    profiles: ["test"]
-    image: ${ARC_TEST_IMAGE:-arc-app-test:local}
+    profiles: [test]
+    image: arc-app-test:local
     build:
       context: .
-      dockerfile: Dockerfile
       target: test
-    environment: *arc_environment
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://arc:arc-test-password@postgres-test:5432/arc_test
+      JWT_SECRET: arc-test-jwt-secret-change-me-please-32chars
+      APPLICATION_ROLE_ASSIGNMENTS: "{}"
     depends_on:
-      postgres:
+      postgres-test:
         condition: service_healthy
 
 volumes:

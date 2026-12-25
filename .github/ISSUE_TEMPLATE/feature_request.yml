@@ -1,0 +1,26 @@
+name: Feature proposal
+description: Propose a feature or a change to the product.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: Who needs this, and what can't they do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change? Name the module from docs/PRODUCT.md if one fits.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Tenant safety
+      description: These changes follow the rules in CONTRIBUTING.md and need extra care.
+      options:
+        - label: This adds or changes tenant data, permissions or approvals.
+        - label: This sends company content to a new service or model.
