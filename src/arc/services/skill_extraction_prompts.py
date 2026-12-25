@@ -1,5 +1,6 @@
 """Every prompt of skill extraction. Short, one small task each, so that small models manage."""
 
+import re
 from typing import Any, Mapping, Sequence
 
 _DATA_ONLY = (
@@ -98,8 +99,8 @@ Reply again with the complete corrected JSON only."""
 
 
 def _inside(text: str) -> str:
-    """Text cannot close the block that marks it as data."""
-    return text.replace("</text>", "")
+    """Text cannot close the block that marks it as data. Removing the tag could form a new one."""
+    return re.sub(r"</(?=\s*text)", "< /", text, flags=re.IGNORECASE)
 
 
 def find_procedures(text: str, records: bool) -> str:

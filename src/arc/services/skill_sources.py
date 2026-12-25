@@ -3,7 +3,7 @@
 import re
 from typing import Optional
 
-from arc.domain.skill_definition import SkillDefinition, Source
+from arc.domain.skill_definition import Condition, SkillDefinition, Source
 
 
 def collapse(text: str) -> str:
@@ -32,3 +32,30 @@ def definitions_of(skill) -> list[SkillDefinition]:
 
 def sources_of(definition: SkillDefinition) -> list[Source]:
     return [source for step in definition.steps for source in step.sources]
+
+
+def unsupported_numbers(definition: SkillDefinition) -> list[str]:
+    """Rules that compare with a number their own quotes do not contain, in plain words.
+
+    A quote proves that the words exist, not that the rule reads them correctly. This finds the
+    mistake that costs most: 30 days in the text and 60 in the rule. It is a hint for the
+    reviewer, because the text may also say "thirty".
+    """
+    found = []
+    for step in definition.steps:
+        conditions: list[Condition] = [*step.when, *getattr(step, "require", [])]
+        for case in getattr(step, "cases", []):
+            conditions += case.when
+        quoted = {
+            float(number.replace(",", ""))
+            for source in step.sources
+            for number in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", source.quote)
+        }
+        for condition in conditions:
+            values = condition.right if isinstance(condition.right, list) else [condition.right]
+            for value in values:
+                if type(value) in (int, float) and abs(value) not in quoted:
+                    message = f"{step.title}: the number {value} is not in the quoted text."
+                    if step.sources and message not in found:
+                        found.append(message)
+    return found
