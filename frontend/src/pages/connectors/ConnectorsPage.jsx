@@ -23,7 +23,7 @@ import { LoadMore } from '../../components/ui/LoadMore.jsx'
 import { usePagedList } from '../../lib/usePagedList.js'
 
 const PROVIDERS = [
-  { value: 'github', label: 'GitHub', targetHint: 'owner/repo (e.g. arc-ive/arc)' },
+  { value: 'github', label: 'GitHub', targetHint: 'owner/repo (e.g. crystalknife/arc)' },
   { value: 'slack', label: 'Slack', targetHint: 'channel name (e.g. general)' },
   { value: 'linear', label: 'Linear', targetHint: 'team key (e.g. ENG)' },
 ]
