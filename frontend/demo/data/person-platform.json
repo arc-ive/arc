@@ -1,0 +1,426 @@
+{
+ "responses": {
+  "/auth/me": {
+   "status": 200,
+   "data": {
+    "user_id": "ref-platform-admin",
+    "email": "platform-admin@arc-reference.example.com",
+    "display_name": null,
+    "avatar_url": null,
+    "role": "platform_administrator",
+    "permissions": [
+     "agent:execute",
+     "approval:decide",
+     "approval:read",
+     "capability:manage",
+     "connector:act",
+     "connector:create",
+     "connector:manage_credentials",
+     "connector:read",
+     "connector:sync",
+     "knowledge:create",
+     "knowledge:delete",
+     "knowledge:read",
+     "knowledge:update",
+     "membership:create",
+     "membership:manage",
+     "observability:platform_read",
+     "observability:read",
+     "skill:create",
+     "skill:delete",
+     "skill:execute",
+     "skill:read",
+     "skill:update",
+     "tenant:create",
+     "tenant:list",
+     "tenant:read",
+     "tenant:suspend",
+     "tenant:update",
+     "tool:execute",
+     "tool:read",
+     "user:create",
+     "user:read",
+     "webhook:process",
+     "webhook:read"
+    ],
+    "memberships": []
+   }
+  },
+  "/health": {
+   "status": 200,
+   "data": {
+    "status": "ok"
+   }
+  },
+  "/observability/health": {
+   "status": 200,
+   "data": {
+    "overall": "healthy",
+    "components": {
+     "database": {
+      "status": "healthy"
+     },
+     "llm_provider": {
+      "status": "healthy"
+     },
+     "embeddings": {
+      "status": "healthy"
+     }
+    }
+   }
+  },
+  "/platform/observability/summary": {
+   "status": 200,
+   "data": {
+    "window_hours": 24,
+    "http": {
+     "total_requests": 1214,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 18.74,
+     "p95_duration_ms": 49.35
+    },
+    "tool_activity_total": 0,
+    "tool_failures_total": 0,
+    "skill_activity_total": 0,
+    "skill_failures_total": 0,
+    "connector_syncs_total": 0,
+    "connector_failures_total": 0,
+    "webhook_events_total": 0,
+    "approval_activity_total": 0,
+    "approval_failures_total": 0,
+    "escalation_count_total": 0,
+    "agent_runs_total": 0,
+    "agent_runs_succeeded": 0,
+    "agent_runs_failed": 0
+   }
+  },
+  "/platform/tenants?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-northstar-digital",
+      "name": "Northstar Digital",
+      "status": "active",
+      "industry": "Marketing",
+      "created_at": "2026-12-25T04:00:39.971918+00:00",
+      "updated_at": "2026-12-25T04:00:39.971918+00:00"
+     },
+     {
+      "id": "ref-vertex-solutions",
+      "name": "Vertex Solutions",
+      "status": "active",
+      "industry": "Financial Services",
+      "created_at": "2026-12-25T04:00:39.962399+00:00",
+      "updated_at": "2026-12-25T04:00:39.962399+00:00"
+     },
+     {
+      "id": "ref-nova-systems",
+      "name": "Nova Systems",
+      "status": "active",
+      "industry": "Consulting",
+      "created_at": "2026-12-25T04:00:39.959967+00:00",
+      "updated_at": "2026-12-25T04:00:39.959967+00:00"
+     },
+     {
+      "id": "ref-acme-technologies",
+      "name": "Acme Technologies",
+      "status": "active",
+      "industry": "Technology",
+      "created_at": "2026-12-25T04:00:39.956959+00:00",
+      "updated_at": "2026-12-25T04:00:39.956959+00:00"
+     }
+    ],
+    "total": 4,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/platform/users?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-northstar-digital-employee-2",
+      "email": "employee-2@northstar-digital.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-northstar-digital",
+        "tenant_name": "Northstar Digital",
+        "role": "viewer",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.167449+00:00",
+      "updated_at": "2026-12-25T04:00:40.167449+00:00"
+     },
+     {
+      "id": "ref-northstar-digital-employee-1",
+      "email": "employee-1@northstar-digital.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-northstar-digital",
+        "tenant_name": "Northstar Digital",
+        "role": "member",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.158750+00:00",
+      "updated_at": "2026-12-25T04:00:40.158750+00:00"
+     },
+     {
+      "id": "ref-northstar-digital-ops-user",
+      "email": "ops-user@northstar-digital.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-northstar-digital",
+        "tenant_name": "Northstar Digital",
+        "role": "member",
+        "application_role": "operations_user"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.152410+00:00",
+      "updated_at": "2026-12-25T04:00:40.152410+00:00"
+     },
+     {
+      "id": "ref-northstar-digital-company-admin",
+      "email": "company-admin@northstar-digital.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-northstar-digital",
+        "tenant_name": "Northstar Digital",
+        "role": "owner",
+        "application_role": "company_administrator"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.140195+00:00",
+      "updated_at": "2026-12-25T04:00:40.140195+00:00"
+     },
+     {
+      "id": "ref-vertex-solutions-employee-2",
+      "email": "employee-2@vertex-solutions.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-vertex-solutions",
+        "tenant_name": "Vertex Solutions",
+        "role": "viewer",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.131019+00:00",
+      "updated_at": "2026-12-25T04:00:40.131019+00:00"
+     },
+     {
+      "id": "ref-vertex-solutions-employee-1",
+      "email": "employee-1@vertex-solutions.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-vertex-solutions",
+        "tenant_name": "Vertex Solutions",
+        "role": "member",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.116649+00:00",
+      "updated_at": "2026-12-25T04:00:40.116649+00:00"
+     },
+     {
+      "id": "ref-vertex-solutions-ops-user",
+      "email": "ops-user@vertex-solutions.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-vertex-solutions",
+        "tenant_name": "Vertex Solutions",
+        "role": "member",
+        "application_role": "operations_user"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.108335+00:00",
+      "updated_at": "2026-12-25T04:00:40.108335+00:00"
+     },
+     {
+      "id": "ref-vertex-solutions-company-admin",
+      "email": "company-admin@vertex-solutions.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-vertex-solutions",
+        "tenant_name": "Vertex Solutions",
+        "role": "owner",
+        "application_role": "company_administrator"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.095442+00:00",
+      "updated_at": "2026-12-25T04:00:40.095442+00:00"
+     },
+     {
+      "id": "ref-nova-systems-employee-2",
+      "email": "employee-2@nova-systems.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-nova-systems",
+        "tenant_name": "Nova Systems",
+        "role": "viewer",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.082313+00:00",
+      "updated_at": "2026-12-25T04:00:40.082313+00:00"
+     },
+     {
+      "id": "ref-nova-systems-employee-1",
+      "email": "employee-1@nova-systems.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-nova-systems",
+        "tenant_name": "Nova Systems",
+        "role": "member",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.072767+00:00",
+      "updated_at": "2026-12-25T04:00:40.072767+00:00"
+     },
+     {
+      "id": "ref-nova-systems-ops-user",
+      "email": "ops-user@nova-systems.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-nova-systems",
+        "tenant_name": "Nova Systems",
+        "role": "member",
+        "application_role": "operations_user"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.062767+00:00",
+      "updated_at": "2026-12-25T04:00:40.062767+00:00"
+     },
+     {
+      "id": "ref-nova-systems-company-admin",
+      "email": "company-admin@nova-systems.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-nova-systems",
+        "tenant_name": "Nova Systems",
+        "role": "owner",
+        "application_role": "company_administrator"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.054433+00:00",
+      "updated_at": "2026-12-25T04:00:40.054433+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-employee-2",
+      "email": "employee-2@acme-technologies.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-acme-technologies",
+        "tenant_name": "Acme Technologies",
+        "role": "viewer",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.049325+00:00",
+      "updated_at": "2026-12-25T04:00:40.049325+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-employee-1",
+      "email": "employee-1@acme-technologies.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-acme-technologies",
+        "tenant_name": "Acme Technologies",
+        "role": "member",
+        "application_role": "employee"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.013871+00:00",
+      "updated_at": "2026-12-25T04:00:40.013871+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-ops-user",
+      "email": "ops-user@acme-technologies.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-acme-technologies",
+        "tenant_name": "Acme Technologies",
+        "role": "member",
+        "application_role": "operations_user"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:40.003025+00:00",
+      "updated_at": "2026-12-25T04:00:40.003025+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-company-admin",
+      "email": "company-admin@acme-technologies.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "memberships": [
+       {
+        "tenant_id": "ref-acme-technologies",
+        "tenant_name": "Acme Technologies",
+        "role": "owner",
+        "application_role": "company_administrator"
+       }
+      ],
+      "created_at": "2026-12-25T04:00:39.987467+00:00",
+      "updated_at": "2026-12-25T04:00:39.987467+00:00"
+     },
+     {
+      "id": "ref-platform-admin",
+      "email": "platform-admin@arc-reference.example.com",
+      "username": "Platform Administrator",
+      "status": "active",
+      "memberships": [],
+      "created_at": "2026-12-25T04:00:39.979879+00:00",
+      "updated_at": "2026-12-25T04:00:39.979879+00:00"
+     }
+    ],
+    "total": 17,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/users/ref-platform-admin/tenants?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  }
+ },
+ "answers": {}
+}

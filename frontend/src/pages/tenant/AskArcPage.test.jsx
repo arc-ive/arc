@@ -101,3 +101,21 @@ describe('AskArcPage — source scoping', () => {
     expect(screen.queryByText('Do this.')).not.toBeInTheDocument()
   })
 })
+
+describe('AskArcPage — offered questions', () => {
+  it('asks an offered question on click, without a source filter', async () => {
+    mockQueryIntelligence.mockResolvedValue({ answer: '26 days.', citations: [], context_used: true })
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AskArcPage questions={['How much leave?']} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: 'How much leave?' }))
+    expect(await screen.findByText('26 days.')).toBeInTheDocument()
+    expect(mockQueryIntelligence).toHaveBeenLastCalledWith('t-1', { query: 'How much leave?', limit: 5 })
+  })
+})

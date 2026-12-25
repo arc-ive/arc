@@ -15,6 +15,7 @@ inside strict tenant, permission and approval boundaries.**
 [![PostgreSQL](https://img.shields.io/badge/postgresql-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](#license)
 
+[Demo](#public-demo) ·
 [Quickstart](#quickstart) ·
 [The 13 modules](#the-13-modules) ·
 [How it works](#how-it-works) ·
@@ -54,6 +55,15 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
 | **Reliable webhooks** | HMAC signatures with a replay window, idempotency, retries with exponential backoff, and a dead-letter state. |
 | **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example JWT secret. |
 | **Runs offline** | The whole stack starts on a laptop with local stand-ins for the AI providers: no key and no network. |
+
+## Public demo
+
+[Look around ARC in your browser][demo] without installing anything. It is the real web app answering from a recording of a
+running ARC with fictional companies: choose who to be, open pages and documents, change nothing. How it is built and
+re-recorded: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#public-demo).
+
+<!-- When the site is live, replace this one address. -->
+[demo]: #public-demo
 
 ## Quickstart
 

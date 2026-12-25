@@ -20,7 +20,7 @@
   },
   "overrides": [
     {
-      "files": ["e2e/**/*.js", "playwright.config.js"],
+      "files": ["e2e/**/*.js", "playwright.config.js", "demo/**/*.{js,mjs}"],
       "env": {
         "node": true
       }

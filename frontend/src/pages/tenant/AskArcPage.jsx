@@ -57,6 +57,8 @@ const EXAMPLE_QUESTIONS = [
  */
 function askErrorTitle(error) {
   const api = toApiError(error)
+  // 405: questions are limited here, and the server's own words say how.
+  if (api.status === 405) return api.message
   if (api.isForbidden) return "You don't have access to ask questions here."
   if (api.isNetwork) return "Can't reach Arc."
   return "That question couldn't be answered."
@@ -64,12 +66,13 @@ function askErrorTitle(error) {
 
 function askErrorHelp(error) {
   const api = toApiError(error)
+  if (api.status === 405) return null
   if (api.isForbidden) return 'Ask your workspace administrator for access to Company Brain.'
   if (api.isNetwork) return 'Check your connection and try again.'
   return 'Something went wrong on our side. Try asking again.'
 }
 
-export function AskArcPage() {
+export function AskArcPage({ questions = [] }) {
   const { tenantId } = useTenant()
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState(null)
@@ -124,6 +127,15 @@ export function AskArcPage() {
     mutation.mutate(
       source ? { query: question.trim(), limit: 5, source_type: source } : { query: question.trim(), limit: 5 },
     )
+  }
+
+  const handlePick = (text) => {
+    setTouched(true)
+    setQuestion(text)
+    setSource('')
+    setAnswer(null)
+    setError(null)
+    mutation.mutate({ query: text, limit: 5 })
   }
 
   const handleClear = () => {
@@ -243,6 +255,24 @@ export function AskArcPage() {
             </p>
           </div>
         </form>
+
+        {questions.length > 0 && (
+          <ul className="mt-6 flex flex-wrap gap-2" aria-label="Suggested questions">
+            {questions.map((text) => (
+              <li key={text}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-auto min-h-8 whitespace-normal py-1.5 text-left"
+                  onClick={() => handlePick(text)}
+                  disabled={mutation.isPending}
+                >
+                  {text}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {mutation.isPending && (
           <div className="mt-10 flex items-center gap-3 text-[15px] text-fg-muted">

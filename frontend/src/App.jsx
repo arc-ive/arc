@@ -6,6 +6,7 @@ import { PERMISSIONS } from './auth/permissions.js'
 import { useAuth } from './auth/useAuth.js'
 import { useCapabilities } from './auth/capabilities.js'
 import { AppShell } from './components/shell/AppShell.jsx'
+import * as demo from 'demo-mode/ui'
 import { LoginPage } from './pages/login/LoginPage.jsx'
 import { WorkspaceDispatch } from './pages/workspace/WorkspaceDispatch.jsx'
 import { ProfilePage } from './pages/profile/ProfilePage.jsx'
@@ -98,11 +99,14 @@ function Protected() {
   )
 }
 
+const SignInPage = demo.StartPage ?? LoginPage
+const AskPage = demo.AskPage ?? AskArcPage
+
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={<SignInPage />} />
       <Route path="/session" element={<Navigate to="/login" replace />} />
 
       <Route element={<Protected />}>
@@ -132,7 +136,7 @@ export default function App() {
             <Route element={<RequirePermission permission={PERMISSIONS.KNOWLEDGE_READ} />}>
               {/* POST ~/intelligence/query requires KNOWLEDGE_READ, not
                   AGENT_EXECUTE — Ask Arc is gated on what it actually calls. */}
-              <Route path="ask" element={<AskArcPage />} />
+              <Route path="ask" element={<AskPage />} />
               <Route path="knowledge" element={<CompanyBrainPage />} />
               <Route path="knowledge/:documentId" element={<KnowledgeDetailPage />} />
             </Route>

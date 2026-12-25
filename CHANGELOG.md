@@ -4,6 +4,10 @@
 
 ARC moves from a team project to a single maintainer.
 
+### Added
+
+- A public demo build of the web app: recorded from a running ARC, read-only, hosted as static files.
+
 ### Security
 
 - ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo

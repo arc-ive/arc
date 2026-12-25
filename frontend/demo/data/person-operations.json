@@ -1,0 +1,893 @@
+{
+ "responses": {
+  "/auth/me": {
+   "status": 200,
+   "data": {
+    "user_id": "ref-acme-technologies-ops-user",
+    "email": "ops-user@acme-technologies.example.com",
+    "display_name": null,
+    "avatar_url": null,
+    "role": null,
+    "permissions": [],
+    "memberships": [
+     {
+      "tenant_id": "ref-acme-technologies",
+      "role": "member",
+      "application_role": "operations_user",
+      "permissions": [
+       "agent:execute",
+       "connector:act",
+       "connector:read",
+       "connector:sync",
+       "knowledge:read",
+       "observability:read",
+       "skill:execute",
+       "skill:read",
+       "tenant:read",
+       "tool:execute",
+       "tool:read",
+       "webhook:process",
+       "webhook:read"
+      ],
+      "created_at": "2026-12-25T04:00:40.007245+00:00",
+      "updated_at": "2026-12-25T04:00:40.007245+00:00"
+     }
+    ]
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=approved": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=pending": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0&status=rejected": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/approvals?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/connectors?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies-slack",
+      "tenant_id": "ref-acme-technologies",
+      "provider": "slack",
+      "name": "Slack Workspace",
+      "target": "general",
+      "status": "active",
+      "created_at": "2026-12-25T04:00:40.175874+00:00",
+      "updated_at": "2026-12-25T04:00:40.175874+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-github",
+      "tenant_id": "ref-acme-technologies",
+      "provider": "github",
+      "name": "GitHub Repository",
+      "target": "acme-technologies-org/main-repo",
+      "status": "active",
+      "created_at": "2026-12-25T04:00:40.172266+00:00",
+      "updated_at": "2026-12-25T04:00:40.172266+00:00"
+     }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/2854792b-1f33-48d2-9ecd-d857426b979e": {
+   "status": 200,
+   "data": {
+    "id": "2854792b-1f33-48d2-9ecd-d857426b979e",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Departments",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Departments\n\n*Synthetic demo document.*\n\n| Department | Head | Headcount | Remit |\n|---|---|---|---|\n| Managed Workplace | <PERSON> | 74 | Endpoint, identity, helpdesk |\n| Managed Infrastructure | <PERSON> | 58 | Cloud, network, backup |\n| Security Operations | <PERSON> | 31 | Monitoring, incident response |\n| Client Delivery | Grace Adeyemi | 42 | Onboarding, service management |\n| Engineering | <PERSON> | 22 | Internal tooling and automation |\n| People and Finance | <PERSON> | 14 | People ops, payroll, finance |\n| Sales | <PERSON> | 7 | New business, renewals |\n\nTotal headcount: **248**.\n\n## Escalation\n\nThe Service Desk sits in Managed Workplace and is the entry point for\n**all** client issues. Escalation runs Service Desk → service line →\nClient Delivery. Security issues bypass this and go directly to Security\nOperations.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:35.453580+00:00",
+    "updated_at": "2026-12-25T04:01:35.453584+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/58ed83a2-cfe6-4cc5-8794-33133c9cf7e2": {
+   "status": 200,
+   "data": {
+    "id": "58ed83a2-cfe6-4cc5-8794-33133c9cf7e2",
+    "tenant_id": "ref-acme-technologies",
+    "source": "procedure",
+    "provenance": "Acme Technologies IT Service Guide",
+    "version": 1,
+    "status": "active",
+    "content": "IT Service Guide for Acme Technologies. This document provides procedures for requesting hardware, software access, VPN setup, and troubleshooting common technical issues. Contact the IT help desk for escalation.",
+    "external_id": "it-service-guide",
+    "created_at": "2026-12-25T04:01:07.562318+00:00",
+    "updated_at": "2026-12-25T04:01:07.562324+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/71bb0cc3-1f4a-4915-9a05-8f99d599554b": {
+   "status": 200,
+   "data": {
+    "id": "71bb0cc3-1f4a-4915-9a05-8f99d599554b",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Company Overview",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Company Overview\n\n*Synthetic demo document.*\n\nAcme Technologies is an IT services company founded in **2015** and\nheadquartered in **Bristol, United Kingdom**, with a second office in\n**Porto, Portugal**.\n\nAs of the 2026 financial year Acme employs **248 people** and serves\n**64 active client organisations**, predominantly in logistics,\nhealthcare administration and professional services.\n\n## What Acme does\n\nAcme runs managed IT for organisations too large for an office manager\nto handle IT and too small to staff a full internal function. Three\nservice lines:\n\n- **Managed Workplace** — endpoint management, identity, helpdesk.\n- **Managed Infrastructure** — cloud estate, networking, backup.\n- **Security Operations** — monitoring, incident response, compliance.\n\n## Financial year\n\nAcme's financial year runs **1 April to 31 March**.\n\n## Leadership\n\n| Role | Name |\n|---|---|\n| Chief Executive | <PERSON> |\n| Chief Technology Officer | <PERSON> |\n| Head of People | <PERSON> |\n| Head of Security | <PERSON> |\n\n## Support hours\n\nStandard support runs **08:00–18:00 UK time, Monday to Friday**.\nClients on the Security Operations retainer receive **24/7** cover.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:24.238089+00:00",
+    "updated_at": "2026-12-25T04:01:24.238093+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/9e330045-18d8-40fd-af78-1a3ba49dc03e": {
+   "status": 200,
+   "data": {
+    "id": "9e330045-18d8-40fd-af78-1a3ba49dc03e",
+    "tenant_id": "ref-acme-technologies",
+    "source": "procedure",
+    "provenance": "Acme Technologies Joining Acme",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Joining Acme\n\n*Synthetic demo document. For new starters.*\n\n## Before your first day\n\nPeople Operations emails your start pack at least **one week** before\nyou start. Your laptop is shipped to arrive **two working days** before\nyour start date.\n\n## Day one\n\n- 09:30 — Welcome with People Operations\n- 10:30 — Laptop setup, MFA enrolment, password manager\n- 12:00 — Lunch with your team\n- 14:00 — Security and data-handling induction (mandatory)\n- 16:00 — First meeting with your line manager\n\nThe security induction is **mandatory for every employee** and must be\ncompleted **within your first 5 working days**. Production access is not\ngranted until it is done.\n\n## Your first month\n\nYou are assigned a **buddy** — someone outside your reporting line, to\nask the questions you would rather not ask your manager.\n\nProbation is **3 months** for all roles, with a formal review at the\nmidpoint and at the end.\n\n## Equipment\n\nStandard issue is a 14-inch laptop, an external monitor, a keyboard and\na mouse. A **£300 home-working allowance** is available in your first\nmonth for a desk and chair.\n\n## Who to ask\n\n| Need | Where |\n|---|---|\n| Laptop, access, software | Service Desk — `#servicedesk` |\n| Pay, leave, benefits | People Operations — people@acme.example |\n| Security question or concern | security@acme.example |\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:31.063464+00:00",
+    "updated_at": "2026-12-25T04:01:31.063468+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/a94f0a7a-0932-4349-a0f0-e778a34b71ce": {
+   "status": 200,
+   "data": {
+    "id": "a94f0a7a-0932-4349-a0f0-e778a34b71ce",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Benefits",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Benefits\n\n*Synthetic demo document. Effective 1 April 2026.*\n\n## Pension\n\nAcme matches employee pension contributions up to **8% of salary**.\nEmployees are enrolled automatically after **3 months** of service and\nmay opt out at any time.\n\n## Health\n\nPrivate medical cover through **Brightside Health** is available to all\nemployees after probation, with the option to add partners and children\nat the employee's cost. Cover includes **24 sessions of talking therapy\nper year** at no charge.\n\nEye tests are paid annually, with a **£120** contribution toward glasses\nwhere required for screen work.\n\n## Learning\n\nEach employee has a **£1,500 annual learning budget** and **5 paid days**\nfor study or conferences. Certification exam fees are paid in full and do\nnot count against the budget.\n\n## Working pattern\n\nAcme is **hybrid**: a minimum of **8 days per month** in an office, with\nthe rest remote. Teams choose their own anchor days.\n\nFully remote arrangements exist for a small number of roles and require\nHead of Department approval.\n\n## Other\n\n- Cycle-to-work scheme\n- **4 paid volunteering days** per year\n- Enhanced company sick pay (see the Leave Policy)\n- Interest-free travel season-ticket loan\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:33.257188+00:00",
+    "updated_at": "2026-12-25T04:01:33.257194+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/bad91212-a147-4b6d-9c52-443a989ce34a": {
+   "status": 200,
+   "data": {
+    "id": "bad91212-a147-4b6d-9c52-443a989ce34a",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Employee Handbook v2.1",
+    "version": 1,
+    "status": "active",
+    "content": "This document outlines the employee handbook for Acme Technologies. It covers workplace policies, code of conduct, benefits, and operational guidelines. All employees are expected to review and acknowledge this handbook during onboarding.",
+    "external_id": "employee-handbook",
+    "created_at": "2026-12-25T04:01:07.415502+00:00",
+    "updated_at": "2026-12-25T04:01:07.415537+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/bd46b7f0-ac7f-4ead-9d7b-c65c14a54597": {
+   "status": 200,
+   "data": {
+    "id": "bd46b7f0-ac7f-4ead-9d7b-c65c14a54597",
+    "tenant_id": "ref-acme-technologies",
+    "source": "internal_knowledge",
+    "provenance": "Acme Technologies Service Catalogue",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Service Catalogue and Pricing\n\n*Synthetic demo document. Prices effective 1 April 2026, ex VAT.*\n\n## Managed Workplace\n\n| Tier | Per seat / month | Includes |\n|---|---|---|\n| Essential | £28 | Endpoint management, patching, helpdesk 08:00–18:00 |\n| Standard | £42 | Adds identity management, software deployment, asset reporting |\n| Complete | £61 | Adds 24/7 helpdesk, on-site support, named service manager |\n\nMinimum commitment is **25 seats** and **12 months**.\n\n## Managed Infrastructure\n\nPriced per environment, from **£1,850 per month** for a single-region\ncloud estate. Backup is included with a **30-day** retention default;\nextended retention to 7 years is **£240 per month** per environment.\n\n## Security Operations\n\n| Package | Per month | Response target |\n|---|---|---|\n| Monitor | £2,400 | Acknowledge in 30 minutes |\n| Respond | £4,100 | Acknowledge in 15 minutes, containment in 1 hour |\n| Assure | £6,750 | Adds quarterly testing and compliance reporting |\n\nAll Security Operations packages are **24/7**.\n\n## Service credits\n\nIf Acme misses a contractual response target, the client receives a\nservice credit of **5% of that month's fee per missed target**, capped\nat **25%** in any month.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:37.745588+00:00",
+    "updated_at": "2026-12-25T04:01:37.745607+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/edd67c92-2c18-4abf-8bff-2227ebfa6a4c": {
+   "status": 200,
+   "data": {
+    "id": "edd67c92-2c18-4abf-8bff-2227ebfa6a4c",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies IT and Security Policy v5.0",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — IT and Security Policy\n\n*Synthetic demo document. Version 5.0, effective 1 February 2026.*\n\n## Passwords and authentication\n\nPasswords must be at least **14 characters**. Acme does not enforce\nperiodic rotation; passwords are changed only on suspicion of\ncompromise, in line with NCSC guidance.\n\n**Multi-factor authentication is mandatory** for all staff on email,\nthe VPN, the cloud consoles and the client management platform.\nHardware security keys are issued to everyone in Security Operations\nand to all staff with production access.\n\nPassword reuse across Acme and personal accounts is prohibited. The\ncompany password manager is **1Vault**, licensed for every employee\nincluding personal-family use.\n\n## Devices\n\nCompany laptops are **fully disk encrypted** and enrolled in endpoint\nmanagement before issue. Personal devices may access email and chat but\n**never** client data or production systems.\n\nA lost or stolen device must be reported to the Service Desk\n**immediately, and in any case within 2 hours** of discovery.\n\n## Data classification\n\n| Class | Meaning | Handling |\n|---|---|---|\n| Public | Published material | No restriction |\n| Internal | Default for company information | Acme staff only |\n| Confidential | Client data, contracts, personal data | Named-access only, encrypted at rest |\n| Restricted | Credentials, security findings, legal matters | Security team approval per access |\n\nClient data is **Confidential by default**.\n\n## Incident reporting\n\nSuspected security incidents go to **security@acme.example** or the\n`#security-incidents` channel. Acme's target is to **acknowledge within\n30 minutes** and to have an incident lead assigned **within 1 hour**.\n\nStaff who report an incident in good faith are never penalised, including\nwhen the incident was caused by their own mistake.\n\n## Access reviews\n\nAccess to Confidential and Restricted systems is reviewed **quarterly**\nby the system owner. Leavers are deprovisioned on their **final working\nday**, before 17:00.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:28.915707+00:00",
+    "updated_at": "2026-12-25T04:01:28.915711+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge/f269c82c-c355-41c9-801c-2616b877c877": {
+   "status": 200,
+   "data": {
+    "id": "f269c82c-c355-41c9-801c-2616b877c877",
+    "tenant_id": "ref-acme-technologies",
+    "source": "policy",
+    "provenance": "Acme Technologies Leave Policy v3.1",
+    "version": 1,
+    "status": "active",
+    "content": "# Acme Technologies — Leave Policy\n\n*Synthetic demo document. Version 3.1, effective 1 April 2026.*\n\n## Annual leave\n\nEvery permanent employee receives **26 days** of paid annual leave per\nyear, in addition to UK public holidays. Leave accrues monthly and the\nleave year matches the financial year (1 April to 31 March).\n\nA maximum of **5 days** may be carried into the next leave year. Carried\ndays must be used by **30 June** or they are lost.\n\n## Requesting leave\n\nLeave is requested through the People portal. Requests of **5 days or\nfewer** need your line manager's approval. Requests **longer than 10\nconsecutive days** additionally need Head of Department approval.\n\nNotice expected:\n\n| Length of absence | Notice |\n|---|---|\n| 1–2 days | 3 working days |\n| 3–10 days | 2 weeks |\n| More than 10 days | 6 weeks |\n\n## Sick leave\n\nReport sickness to your line manager before **09:30** on the first day.\nSelf-certification covers the first **7 calendar days**. Beyond that a\nfit note from a GP is required.\n\nAcme pays **full salary for up to 12 weeks** of certified sickness\nabsence in any rolling 12-month period.\n\n## Parental leave\n\nBirthing parents receive **26 weeks at full pay**, followed by up to 26\nweeks at statutory pay. Non-birthing parents receive **8 weeks at full\npay**. Both are available from the first day of employment — there is no\nqualifying period.\n\n## Unpaid leave\n\nUnpaid leave of up to **3 months** may be requested after two years of\nservice, at the discretion of the Head of People.\n",
+    "external_id": null,
+    "created_at": "2026-12-25T04:01:26.405172+00:00",
+    "updated_at": "2026-12-25T04:01:26.405177+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/knowledge?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "bd46b7f0-ac7f-4ead-9d7b-c65c14a54597",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Service Catalogue",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Service Catalogue and Pricing\n\n*Synthetic demo document. Prices effective 1 April 2026, ex VAT.*\n\n## Managed Workplace\n\n| Tier | Per seat / month | Includes |\n|---|---|---|\n| Essential | £28 | Endpoint management, patching, helpdesk 08:00–18:00 |\n| Standard | £42 | Adds identity management, software deployment, asset reporting |\n| Complete | £61 | Adds 24/7 helpdesk, on-site support, named service manager |\n\nMinimum commitment is **25 seats** and **12 months**.\n\n## Managed Infrastructure\n\nPriced per environment, from **£1,850 per month** for a single-region\ncloud estate. Backup is included with a **30-day** retention default;\nextended retention to 7 years is **£240 per month** per environment.\n\n## Security Operations\n\n| Package | Per month | Response target |\n|---|---|---|\n| Monitor | £2,400 | Acknowledge in 30 minutes |\n| Respond | £4,100 | Acknowledge in 15 minutes, containment in 1 hour |\n| Assure | £6,750 | Adds quarterly testing and compliance reporting |\n\nAll Security Operations packages are **24/7**.\n\n## Service credits\n\nIf Acme misses a contractual response target, the client receives a\nservice credit of **5% of that month's fee per missed target**, capped\nat **25%** in any month.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:37.745588+00:00",
+      "updated_at": "2026-12-25T04:01:37.745607+00:00"
+     },
+     {
+      "id": "2854792b-1f33-48d2-9ecd-d857426b979e",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Departments",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Departments\n\n*Synthetic demo document.*\n\n| Department | Head | Headcount | Remit |\n|---|---|---|---|\n| Managed Workplace | <PERSON> | 74 | Endpoint, identity, helpdesk |\n| Managed Infrastructure | <PERSON> | 58 | Cloud, network, backup |\n| Security Operations | <PERSON> | 31 | Monitoring, incident response |\n| Client Delivery | Grace Adeyemi | 42 | Onboarding, service management |\n| Engineering | <PERSON> | 22 | Internal tooling and automation |\n| People and Finance | <PERSON> | 14 | People ops, payroll, finance |\n| Sales | <PERSON> | 7 | New business, renewals |\n\nTotal headcount: **248**.\n\n## Escalation\n\nThe Service Desk sits in Managed Workplace and is the entry point for\n**all** client issues. Escalation runs Service Desk → service line →\nClient Delivery. Security issues bypass this and go directly to Security\nOperations.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:35.453580+00:00",
+      "updated_at": "2026-12-25T04:01:35.453584+00:00"
+     },
+     {
+      "id": "a94f0a7a-0932-4349-a0f0-e778a34b71ce",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Benefits",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Benefits\n\n*Synthetic demo document. Effective 1 April 2026.*\n\n## Pension\n\nAcme matches employee pension contributions up to **8% of salary**.\nEmployees are enrolled automatically after **3 months** of service and\nmay opt out at any time.\n\n## Health\n\nPrivate medical cover through **Brightside Health** is available to all\nemployees after probation, with the option to add partners and children\nat the employee's cost. Cover includes **24 sessions of talking therapy\nper year** at no charge.\n\nEye tests are paid annually, with a **£120** contribution toward glasses\nwhere required for screen work.\n\n## Learning\n\nEach employee has a **£1,500 annual learning budget** and **5 paid days**\nfor study or conferences. Certification exam fees are paid in full and do\nnot count against the budget.\n\n## Working pattern\n\nAcme is **hybrid**: a minimum of **8 days per month** in an office, with\nthe rest remote. Teams choose their own anchor days.\n\nFully remote arrangements exist for a small number of roles and require\nHead of Department approval.\n\n## Other\n\n- Cycle-to-work scheme\n- **4 paid volunteering days** per year\n- Enhanced company sick pay (see the Leave Policy)\n- Interest-free travel season-ticket loan\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:33.257188+00:00",
+      "updated_at": "2026-12-25T04:01:33.257194+00:00"
+     },
+     {
+      "id": "9e330045-18d8-40fd-af78-1a3ba49dc03e",
+      "tenant_id": "ref-acme-technologies",
+      "source": "procedure",
+      "provenance": "Acme Technologies Joining Acme",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Joining Acme\n\n*Synthetic demo document. For new starters.*\n\n## Before your first day\n\nPeople Operations emails your start pack at least **one week** before\nyou start. Your laptop is shipped to arrive **two working days** before\nyour start date.\n\n## Day one\n\n- 09:30 — Welcome with People Operations\n- 10:30 — Laptop setup, MFA enrolment, password manager\n- 12:00 — Lunch with your team\n- 14:00 — Security and data-handling induction (mandatory)\n- 16:00 — First meeting with your line manager\n\nThe security induction is **mandatory for every employee** and must be\ncompleted **within your first 5 working days**. Production access is not\ngranted until it is done.\n\n## Your first month\n\nYou are assigned a **buddy** — someone outside your reporting line, to\nask the questions you would rather not ask your manager.\n\nProbation is **3 months** for all roles, with a formal review at the\nmidpoint and at the end.\n\n## Equipment\n\nStandard issue is a 14-inch laptop, an external monitor, a keyboard and\na mouse. A **£300 home-working allowance** is available in your first\nmonth for a desk and chair.\n\n## Who to ask\n\n| Need | Where |\n|---|---|\n| Laptop, access, software | Service Desk — `#servicedesk` |\n| Pay, leave, benefits | People Operations — people@acme.example |\n| Security question or concern | security@acme.example |\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:31.063464+00:00",
+      "updated_at": "2026-12-25T04:01:31.063468+00:00"
+     },
+     {
+      "id": "edd67c92-2c18-4abf-8bff-2227ebfa6a4c",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies IT and Security Policy v5.0",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — IT and Security Policy\n\n*Synthetic demo document. Version 5.0, effective 1 February 2026.*\n\n## Passwords and authentication\n\nPasswords must be at least **14 characters**. Acme does not enforce\nperiodic rotation; passwords are changed only on suspicion of\ncompromise, in line with NCSC guidance.\n\n**Multi-factor authentication is mandatory** for all staff on email,\nthe VPN, the cloud consoles and the client management platform.\nHardware security keys are issued to everyone in Security Operations\nand to all staff with production access.\n\nPassword reuse across Acme and personal accounts is prohibited. The\ncompany password manager is **1Vault**, licensed for every employee\nincluding personal-family use.\n\n## Devices\n\nCompany laptops are **fully disk encrypted** and enrolled in endpoint\nmanagement before issue. Personal devices may access email and chat but\n**never** client data or production systems.\n\nA lost or stolen device must be reported to the Service Desk\n**immediately, and in any case within 2 hours** of discovery.\n\n## Data classification\n\n| Class | Meaning | Handling |\n|---|---|---|\n| Public | Published material | No restriction |\n| Internal | Default for company information | Acme staff only |\n| Confidential | Client data, contracts, personal data | Named-access only, encrypted at rest |\n| Restricted | Credentials, security findings, legal matters | Security team approval per access |\n\nClient data is **Confidential by default**.\n\n## Incident reporting\n\nSuspected security incidents go to **security@acme.example** or the\n`#security-incidents` channel. Acme's target is to **acknowledge within\n30 minutes** and to have an incident lead assigned **within 1 hour**.\n\nStaff who report an incident in good faith are never penalised, including\nwhen the incident was caused by their own mistake.\n\n## Access reviews\n\nAccess to Confidential and Restricted systems is reviewed **quarterly**\nby the system owner. Leavers are deprovisioned on their **final working\nday**, before 17:00.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:28.915707+00:00",
+      "updated_at": "2026-12-25T04:01:28.915711+00:00"
+     },
+     {
+      "id": "f269c82c-c355-41c9-801c-2616b877c877",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Leave Policy v3.1",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Leave Policy\n\n*Synthetic demo document. Version 3.1, effective 1 April 2026.*\n\n## Annual leave\n\nEvery permanent employee receives **26 days** of paid annual leave per\nyear, in addition to UK public holidays. Leave accrues monthly and the\nleave year matches the financial year (1 April to 31 March).\n\nA maximum of **5 days** may be carried into the next leave year. Carried\ndays must be used by **30 June** or they are lost.\n\n## Requesting leave\n\nLeave is requested through the People portal. Requests of **5 days or\nfewer** need your line manager's approval. Requests **longer than 10\nconsecutive days** additionally need Head of Department approval.\n\nNotice expected:\n\n| Length of absence | Notice |\n|---|---|\n| 1–2 days | 3 working days |\n| 3–10 days | 2 weeks |\n| More than 10 days | 6 weeks |\n\n## Sick leave\n\nReport sickness to your line manager before **09:30** on the first day.\nSelf-certification covers the first **7 calendar days**. Beyond that a\nfit note from a GP is required.\n\nAcme pays **full salary for up to 12 weeks** of certified sickness\nabsence in any rolling 12-month period.\n\n## Parental leave\n\nBirthing parents receive **26 weeks at full pay**, followed by up to 26\nweeks at statutory pay. Non-birthing parents receive **8 weeks at full\npay**. Both are available from the first day of employment — there is no\nqualifying period.\n\n## Unpaid leave\n\nUnpaid leave of up to **3 months** may be requested after two years of\nservice, at the discretion of the Head of People.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:26.405172+00:00",
+      "updated_at": "2026-12-25T04:01:26.405177+00:00"
+     },
+     {
+      "id": "71bb0cc3-1f4a-4915-9a05-8f99d599554b",
+      "tenant_id": "ref-acme-technologies",
+      "source": "internal_knowledge",
+      "provenance": "Acme Technologies Company Overview",
+      "version": 1,
+      "status": "active",
+      "content": "# Acme Technologies — Company Overview\n\n*Synthetic demo document.*\n\nAcme Technologies is an IT services company founded in **2015** and\nheadquartered in **Bristol, United Kingdom**, with a second office in\n**Porto, Portugal**.\n\nAs of the 2026 financial year Acme employs **248 people** and serves\n**64 active client organisations**, predominantly in logistics,\nhealthcare administration and professional services.\n\n## What Acme does\n\nAcme runs managed IT for organisations too large for an office manager\nto handle IT and too small to staff a full internal function. Three\nservice lines:\n\n- **Managed Workplace** — endpoint management, identity, helpdesk.\n- **Managed Infrastructure** — cloud estate, networking, backup.\n- **Security Operations** — monitoring, incident response, compliance.\n\n## Financial year\n\nAcme's financial year runs **1 April to 31 March**.\n\n## Leadership\n\n| Role | Name |\n|---|---|\n| Chief Executive | <PERSON> |\n| Chief Technology Officer | <PERSON> |\n| Head of People | <PERSON> |\n| Head of Security | <PERSON> |\n\n## Support hours\n\nStandard support runs **08:00–18:00 UK time, Monday to Friday**.\nClients on the Security Operations retainer receive **24/7** cover.\n",
+      "external_id": null,
+      "created_at": "2026-12-25T04:01:24.238089+00:00",
+      "updated_at": "2026-12-25T04:01:24.238093+00:00"
+     },
+     {
+      "id": "58ed83a2-cfe6-4cc5-8794-33133c9cf7e2",
+      "tenant_id": "ref-acme-technologies",
+      "source": "procedure",
+      "provenance": "Acme Technologies IT Service Guide",
+      "version": 1,
+      "status": "active",
+      "content": "IT Service Guide for Acme Technologies. This document provides procedures for requesting hardware, software access, VPN setup, and troubleshooting common technical issues. Contact the IT help desk for escalation.",
+      "external_id": "it-service-guide",
+      "created_at": "2026-12-25T04:01:07.562318+00:00",
+      "updated_at": "2026-12-25T04:01:07.562324+00:00"
+     },
+     {
+      "id": "bad91212-a147-4b6d-9c52-443a989ce34a",
+      "tenant_id": "ref-acme-technologies",
+      "source": "policy",
+      "provenance": "Acme Technologies Employee Handbook v2.1",
+      "version": 1,
+      "status": "active",
+      "content": "This document outlines the employee handbook for Acme Technologies. It covers workplace policies, code of conduct, benefits, and operational guidelines. All employees are expected to review and acknowledge this handbook during onboarding.",
+      "external_id": "employee-handbook",
+      "created_at": "2026-12-25T04:01:07.415502+00:00",
+      "updated_at": "2026-12-25T04:01:07.415537+00:00"
+     }
+    ],
+    "total": 9,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/agent-runs?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=168": {
+   "status": 200,
+   "data": {
+    "window_hours": 168,
+    "http": {
+     "total_requests": 244,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 30.35,
+     "p95_duration_ms": 86
+    },
+    "tools": {
+     "total_executions": 0,
+     "successful": 0,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "denied": 0
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 0,
+     "pending": 0,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 0
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=24": {
+   "status": 200,
+   "data": {
+    "window_hours": 24,
+    "http": {
+     "total_requests": 243,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 30.42,
+     "p95_duration_ms": 86
+    },
+    "tools": {
+     "total_executions": 0,
+     "successful": 0,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "denied": 0
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 0,
+     "pending": 0,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 0
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/observability/usage-summary?hours=720": {
+   "status": 200,
+   "data": {
+    "window_hours": 720,
+    "http": {
+     "total_requests": 245,
+     "error_count": 0,
+     "error_rate": 0,
+     "avg_duration_ms": 30.27,
+     "p95_duration_ms": 86
+    },
+    "tools": {
+     "total_executions": 0,
+     "successful": 0,
+     "failed": 0,
+     "denied": 0
+    },
+    "skills": {
+     "total_executions": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "denied": 0
+    },
+    "connectors": {
+     "total_syncs": 0,
+     "successful": 0,
+     "failed": 0,
+     "items_fetched": 0
+    },
+    "webhooks": {
+     "total_events": 0,
+     "distinct_event_types": 0,
+     "total_payload_bytes": 0
+    },
+    "approvals": {
+     "total": 0,
+     "pending": 0,
+     "approved": 0,
+     "rejected": 0,
+     "expired": 0,
+     "consumed": 0
+    },
+    "escalation_count": 0,
+    "agent_runs": {
+     "total_runs": 0,
+     "succeeded": 0,
+     "failed": 0,
+     "approval_required": 0,
+     "max_steps_reached": 0
+    },
+    "llm": {
+     "total_calls": 0,
+     "total_tokens": 0,
+     "avg_latency_ms": 0,
+     "total_cost_usd": null,
+     "unknown_cost_records": 0,
+     "cost_coverage": "none"
+    }
+   }
+  },
+  "/tenants/ref-acme-technologies/skills/ref-acme-technologies-incident-response": {
+   "status": 200,
+   "data": {
+    "id": "ref-acme-technologies-incident-response",
+    "tenant_id": "ref-acme-technologies",
+    "name": "Incident Response",
+    "version": "1",
+    "purpose": "Coordinate incident response workflow for critical service disruptions",
+    "status": "active",
+    "inputs": [
+     "incident_description",
+     "severity_level"
+    ],
+    "preconditions": [
+     "user_has_incident_response_permission"
+    ],
+    "steps": [
+     "Validate incident severity and classification",
+     "Notify on-call engineering team",
+     "Create incident ticket and assign owner",
+     "Monitor resolution progress",
+     "Generate post-incident report"
+    ],
+    "constraints": [
+     "Must not modify production data directly",
+     "All actions must be logged for audit trail"
+    ],
+    "allowed_tools": [
+     "check_service_health"
+    ],
+    "approval_required": false,
+    "expected_output": "Incident ticket created and team notified",
+    "failure_behavior": "Log error and escalate to platform administrator",
+    "provenance": null,
+    "risk": "medium",
+    "created_at": "2026-12-25T04:01:07.815986+00:00",
+    "updated_at": "2026-12-25T04:01:07.815986+00:00"
+   }
+  },
+  "/tenants/ref-acme-technologies/skills?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies-incident-response",
+      "tenant_id": "ref-acme-technologies",
+      "name": "Incident Response",
+      "version": "1",
+      "purpose": "Coordinate incident response workflow for critical service disruptions",
+      "status": "active",
+      "inputs": [
+       "incident_description",
+       "severity_level"
+      ],
+      "preconditions": [
+       "user_has_incident_response_permission"
+      ],
+      "steps": [
+       "Validate incident severity and classification",
+       "Notify on-call engineering team",
+       "Create incident ticket and assign owner",
+       "Monitor resolution progress",
+       "Generate post-incident report"
+      ],
+      "constraints": [
+       "Must not modify production data directly",
+       "All actions must be logged for audit trail"
+      ],
+      "allowed_tools": [
+       "check_service_health"
+      ],
+      "approval_required": false,
+      "expected_output": "Incident ticket created and team notified",
+      "failure_behavior": "Log error and escalate to platform administrator",
+      "provenance": null,
+      "risk": "medium",
+      "created_at": "2026-12-25T04:01:07.815986+00:00",
+      "updated_at": "2026-12-25T04:01:07.815986+00:00"
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/tools?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "name": "check_service_health",
+      "version": "1",
+      "description": "Check the health of Arc's simulated internal services for the trusted tenant (controlled/simulated implementation).",
+      "risk_level": "low",
+      "required_permissions": [
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``check_service_health``: no parameters are accepted.",
+       "properties": {},
+       "title": "ServiceHealthInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "$defs": {
+        "ServiceHealthEntry": {
+         "description": "Simulated health of one Arc internal service.",
+         "properties": {
+          "name": {
+           "title": "Name",
+           "type": "string"
+          },
+          "status": {
+           "title": "Status",
+           "type": "string"
+          }
+         },
+         "required": [
+          "name",
+          "status"
+         ],
+         "title": "ServiceHealthEntry",
+         "type": "object"
+        }
+       },
+       "description": "Output of ``check_service_health``.\n\n``tenant_id`` is echoed from the trusted tenant context, never from\ncaller input.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "services": {
+         "items": {
+          "$ref": "#/$defs/ServiceHealthEntry"
+         },
+         "title": "Services",
+         "type": "array"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "services"
+       ],
+       "title": "ServiceHealthOutput",
+       "type": "object"
+      }
+     },
+     {
+      "name": "grant_temporary_access",
+      "version": "1",
+      "description": "Grant temporary elevated access for the trusted tenant. Classified HIGH risk and gated by human approval (V2-ADR-011).",
+      "risk_level": "high",
+      "required_permissions": [
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``grant_temporary_access``: justification is required.",
+       "properties": {
+        "justification": {
+         "title": "Justification",
+         "type": "string"
+        }
+       },
+       "required": [
+        "justification"
+       ],
+       "title": "GrantTemporaryAccessInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "description": "Output of ``grant_temporary_access``.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "justification": {
+         "title": "Justification",
+         "type": "string"
+        },
+        "granted": {
+         "title": "Granted",
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "justification",
+        "granted"
+       ],
+       "title": "GrantTemporaryAccessOutput",
+       "type": "object"
+      }
+     },
+     {
+      "name": "post_channel_message",
+      "version": "1",
+      "description": "Post a message to a Slack channel the tenant has configured as a connector. Leaves the tenant boundary, so it is classified HIGH risk and gated by human approval (ADR-013).",
+      "risk_level": "high",
+      "required_permissions": [
+       "connector:act",
+       "tool:execute"
+      ],
+      "input_schema": {
+       "additionalProperties": false,
+       "description": "Input for ``post_channel_message``.\n\n``channel`` is a name, never a URL or an ID -- and it must match an\nACTIVE connector the tenant configured, which the external-action\nboundary checks. ``message`` is the exact text that will be posted.",
+       "properties": {
+        "channel": {
+         "maxLength": 80,
+         "minLength": 1,
+         "title": "Channel",
+         "type": "string"
+        },
+        "message": {
+         "maxLength": 3000,
+         "minLength": 1,
+         "title": "Message",
+         "type": "string"
+        }
+       },
+       "required": [
+        "channel",
+        "message"
+       ],
+       "title": "PostChannelMessageInput",
+       "type": "object"
+      },
+      "output_schema": {
+       "description": "Output of ``post_channel_message``.\n\n``reference`` is the provider's own identifier for the message that\nwas created, so the audit trail points at the real artifact rather\nthan at Arc's claim that it posted one.",
+       "properties": {
+        "tenant_id": {
+         "title": "Tenant Id",
+         "type": "string"
+        },
+        "provider": {
+         "title": "Provider",
+         "type": "string"
+        },
+        "channel": {
+         "title": "Channel",
+         "type": "string"
+        },
+        "reference": {
+         "title": "Reference",
+         "type": "string"
+        }
+       },
+       "required": [
+        "tenant_id",
+        "provider",
+        "channel",
+        "reference"
+       ],
+       "title": "PostChannelMessageOutput",
+       "type": "object"
+      }
+     }
+    ],
+    "total": 3,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/users?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies-employee-2",
+      "email": "employee-2@acme-technologies.example.com",
+      "username": "Employee 2",
+      "status": "active",
+      "application_role": "employee",
+      "created_at": "2026-12-25T04:00:40.049325+00:00",
+      "updated_at": "2026-12-25T04:00:40.049325+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-employee-1",
+      "email": "employee-1@acme-technologies.example.com",
+      "username": "Employee 1",
+      "status": "active",
+      "application_role": "employee",
+      "created_at": "2026-12-25T04:00:40.013871+00:00",
+      "updated_at": "2026-12-25T04:00:40.013871+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-ops-user",
+      "email": "ops-user@acme-technologies.example.com",
+      "username": "Ops User",
+      "status": "active",
+      "application_role": "operations_user",
+      "created_at": "2026-12-25T04:00:40.003025+00:00",
+      "updated_at": "2026-12-25T04:00:40.003025+00:00"
+     },
+     {
+      "id": "ref-acme-technologies-company-admin",
+      "email": "company-admin@acme-technologies.example.com",
+      "username": "Company Admin",
+      "status": "active",
+      "application_role": "company_administrator",
+      "created_at": "2026-12-25T04:00:39.987467+00:00",
+      "updated_at": "2026-12-25T04:00:39.987467+00:00"
+     }
+    ],
+    "total": 4,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/tenants/ref-acme-technologies/webhooks/events?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 100
+   }
+  },
+  "/users/ref-acme-technologies-ops-user/tenants?limit=100&offset=0": {
+   "status": 200,
+   "data": {
+    "items": [
+     {
+      "id": "ref-acme-technologies",
+      "name": "Acme Technologies",
+      "status": "active",
+      "industry": "Technology",
+      "address": null,
+      "phone": null,
+      "website": "https://acme-tech.example.com",
+      "logo_url": null,
+      "created_at": "2026-12-25T04:00:39.956959+00:00",
+      "updated_at": "2026-12-25T04:00:39.956959+00:00"
+     }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100
+   }
+  }
+ },
+ "answers": {}
+}

@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:demo": "vite build --mode demo && node demo/check.mjs",
+    "record:demo": "node demo/record.mjs",
+    "test:demo": "playwright test -c demo/playwright.config.js",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
@@ -26,6 +29,8 @@
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
