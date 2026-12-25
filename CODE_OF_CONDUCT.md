@@ -42,7 +42,7 @@ and when an individual is officially representing the project in public spaces.
 ## Reporting
 
 Report unacceptable behaviour privately through the repository's private reporting form
-(<https://github.com/arc-ive/arc/security/advisories/new>), starting the title with
+(<https://github.com/crystalknife/arc/security/advisories/new>), starting the title with
 "Code of Conduct report". Only the maintainers can read it. For abusive content on GitHub itself, you can also use
 GitHub's built-in "Report content" option. All reports will be reviewed and investigated promptly and fairly, and the
 privacy and security of the reporter will be respected.
