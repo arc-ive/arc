@@ -5,7 +5,7 @@ created for the test — rather than relying on ``tests/conftest.py``'s
 pre-applied schema. They prove:
 
 1. ``ArcDatabase.ensure_schema()`` provisions the full schema from
-   ``src/arc/db/schema.sql`` (the single source of truth).
+   ``src/arc/db/migrations/``.
 2. Provisioning is idempotent and does not destroy existing data.
 3. The application can serve ``/health`` after provisioning.
 
@@ -14,6 +14,7 @@ The temporary database is created via a superuser connection to the
 so the main test database (``arc``) is never disturbed.
 """
 
+import asyncio
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -24,14 +25,9 @@ import asyncpg
 import pytest
 
 from arc.db.connection import ArcDatabase
+from arc.db.migrate import migrate
 
-# The single source of truth — used to derive the expected table set.
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
-
-# A minimal set of tables that must exist after provisioning. The full
-# schema currently has 18 tables (verified against schema.sql); we assert
-# at least the core set so the test does not need to be updated for every
-# future table addition, while still catching the "no schema" failure.
+# The core tables that must exist after provisioning. Later migrations may add more.
 REQUIRED_TABLES = frozenset(
     {
         "tenants",
@@ -151,10 +147,6 @@ async def test_fresh_database_provisions_full_schema(temp_db_url):
             assert not missing, f"Missing tables after provisioning: {missing}"
             assert await _extension_exists(conn, "vector"), "pgvector extension not provisioned"
 
-            # Verify a broader count: schema.sql currently creates 18 tables
-            # plus the pgvector extension. At least REQUIRED_TABLES must be
-            # present; extra tables are allowed.
-            assert len(tables_after) >= len(REQUIRED_TABLES)
     finally:
         await db.disconnect()
 
@@ -261,6 +253,8 @@ async def test_expiry_constraint_upgrades_over_legacy_invalid_row(temp_db_url):
             )
 
         # The production upgrade path over the legacy row: must NOT fail.
+        async with db._connection_pool.acquire() as conn:
+            await conn.execute("DELETE FROM schema_migrations")
         await db.ensure_schema()
 
         async with db._connection_pool.acquire() as conn:
@@ -351,20 +345,42 @@ async def test_expiry_constraint_upgrades_over_legacy_invalid_row(temp_db_url):
         await db.disconnect()
 
 
-@pytest.mark.asyncio
-async def test_schema_sql_remains_single_source_of_truth():
-    """Repository must not contain a second DDL source (Issue #207)."""
-    # The only authoritative DDL is src/arc/db/schema.sql. This test
-    # guards against re-introducing inline CREATE TABLE elsewhere in src/arc.
-    src_root = Path(__file__).resolve().parents[1] / "src"
-    offenders = []
-    for py_file in src_root.rglob("*.py"):
-        text = py_file.read_text(encoding="utf-8")
-        if "CREATE TABLE" in text:
-            offenders.append(str(py_file.relative_to(src_root.parents[1])))
+async def test_each_migration_runs_once_and_a_failed_one_leaves_nothing(temp_db_url, tmp_path):
+    (tmp_path / "0001_a.sql").write_text("CREATE TABLE a (id int); INSERT INTO a VALUES (1);")
+    conn = await asyncpg.connect(temp_db_url)
+    try:
+        assert await migrate(conn, tmp_path) == ["0001_a"]
+        (tmp_path / "0003_c.sql").write_text("INSERT INTO a VALUES (3);")
+        assert await migrate(conn, tmp_path) == ["0003_c"]
+        # Merged later with a lower number: still applied, and only this one.
+        (tmp_path / "0002_b.sql").write_text("INSERT INTO a VALUES (2);")
+        assert await migrate(conn, tmp_path) == ["0002_b"]
+        assert await migrate(conn, tmp_path) == []
 
-    assert offenders == [], f"Found inline DDL outside schema.sql: {offenders}"
+        (tmp_path / "0004_bad.sql").write_text("INSERT INTO a VALUES (4); SELECT broken;")
+        with pytest.raises(asyncpg.PostgresError):
+            await migrate(conn, tmp_path)
+        assert [r["id"] for r in await conn.fetch("SELECT id FROM a ORDER BY id")] == [1, 2, 3]
+    finally:
+        await conn.close()
 
-    # schema.sql must exist and be non-empty.
-    assert SCHEMA_PATH.exists(), f"Schema file not found: {SCHEMA_PATH}"
-    assert SCHEMA_PATH.stat().st_size > 1000, "Schema file unexpectedly small"
+
+async def test_two_processes_can_start_together(temp_db_url):
+    databases = [ArcDatabase(temp_db_url) for _ in range(3)]
+    for database in databases:
+        await database.connect()
+    try:
+        await asyncio.gather(*(database.ensure_schema() for database in databases))
+    finally:
+        for database in databases:
+            await database.disconnect()
+
+
+def test_tables_are_created_only_by_migrations():
+    src = Path(__file__).resolve().parents[1] / "src"
+    offenders = [
+        path.name
+        for path in src.rglob("*.py")
+        if path.name != "migrate.py" and "CREATE TABLE" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []

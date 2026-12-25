@@ -25,6 +25,7 @@ async def test_restart_survives_every_webhook_status():
                     " VALUES ($1, 't-restart', 'e', $1, 'x', $1)",
                     status,
                 )
+            await conn.execute("DELETE FROM schema_migrations WHERE name = '0001_initial'")
         await database.ensure_schema()
     finally:
         async with database._connection_pool.acquire() as conn:

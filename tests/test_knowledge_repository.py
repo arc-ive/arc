@@ -9,7 +9,6 @@ be retrievable or listable by tenant B.
 import os
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 
@@ -29,7 +28,6 @@ from arc.repositories.tenancy import PostgreSQLTenantRepository
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://arc:arc-dev-password@localhost:5432/arc_test"
 )
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 
 def _unique(prefix: str) -> str:
@@ -70,14 +68,9 @@ def _embeddings(count: int, dimension: int = 1536):
 
 @pytest.fixture
 async def db():
-    """Connect to PostgreSQL and ensure the schema exists."""
+    """Connect to PostgreSQL."""
     database = ArcDatabase(DATABASE_URL)
     await database.connect()
-    async with database._connection_pool.acquire() as conn:
-        schema = SCHEMA_PATH.read_text()
-        for statement in schema.split(";"):
-            if statement.strip():
-                await conn.execute(statement)
     yield database
     await database.disconnect()
 

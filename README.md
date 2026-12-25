@@ -163,7 +163,7 @@ src/arc/
 ├── security/         Sign-in, sessions, roles and encryption
 ├── services/         Knowledge, retrieval, agent, skills, tools, approvals, connectors, webhooks
 ├── repositories/     Tenant-scoped SQL
-└── db/schema.sql     The whole database schema
+└── db/migrations/    The database schema, one numbered file per change
 frontend/             The web app and its browser tests (React, Vite, Tailwind, Playwright)
 tests/                Backend tests; tests/evaluation covers AI behaviour
 demo/                 Documents of a fictional company, with questions and expected answers

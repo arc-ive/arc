@@ -3,7 +3,6 @@
 import base64
 import os
 import uuid
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote, urlsplit
 
@@ -11,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from arc.app import Application
-from arc.db.connection import ArcDatabase, iter_schema_statements
+from arc.db.connection import ArcDatabase
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.main import app
 from arc.repositories.tenancy import (
@@ -36,7 +35,6 @@ TEST_DATABASE_NAME_SUFFIX = "_test"
 # development database when DATABASE_URL is unset.
 DATABASE_URL = os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 os.environ.setdefault("APP_ENV", "development")
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 
 class UnsafeTestDatabaseError(Exception):
@@ -105,15 +103,8 @@ async def _initialize_schema():
     async with database._connection_pool.acquire() as conn:
         await conn.execute("DROP SCHEMA public CASCADE")
         await conn.execute("CREATE SCHEMA public")
-        await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
-        schema = SCHEMA_PATH.read_text()
-
-        # Shares the production splitter rather than re-implementing it, so
-        # the suite bootstraps the schema exactly the way startup does.
-        for statement in iter_schema_statements(schema):
-            await conn.execute(statement)
-
+    await database.ensure_schema()
     await database.disconnect()
 
 

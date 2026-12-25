@@ -50,7 +50,8 @@ Pull requests that break these rules are not merged.
 
 - Python 3.14 and Ruff. SQL lives in `repositories/`, decisions in `services/`, HTTP in `api/`.
 - Never call a blocking library from async code: use `call_llm` for models and `run_in_threadpool` for the rest.
-- `schema.sql` runs in full at every start. Write idempotent statements that accept existing rows in every state.
+- A schema change is a new file in `src/arc/db/migrations/`, numbered after the last one. It runs once, never changes after it
+  is merged, and must keep the previous release working, because a rollback does not roll back the database.
 - The web app uses plain React, the shared components in `components/ui`, TanStack Query with keys from
   `api/queryKeys.js`, and colours only through the tokens in `index.css`.
 - Comments explain a reason that the code cannot show.
