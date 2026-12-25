@@ -8,6 +8,7 @@ ARC moves from a team project to a single maintainer.
 
 - ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
   companies are created only in development.
+- `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
 
 ### Fixed
 
