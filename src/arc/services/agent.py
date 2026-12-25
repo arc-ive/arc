@@ -47,6 +47,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
+from starlette.concurrency import run_in_threadpool
+
 from arc.api.correlation import request_id_var
 from arc.db.connection import NotFoundError
 from arc.domain.models import (
@@ -63,6 +65,7 @@ from arc.domain.models import (
 from arc.security.authorization import AuthorizationService
 from arc.security.models import AuthenticatedPrincipal
 from arc.services.llm import (
+    AiQuotaError,
     LlmConfigurationError,
     LlmError,
     LlmProvider,
@@ -89,6 +92,7 @@ MAX_AGENT_STEPS = 3
 _ERROR_CAPABILITY_UNAVAILABLE = "agent_capability_unavailable"
 _ERROR_DECISION_UNAVAILABLE = "agent_decision_unavailable"
 _ERROR_PROVIDER_UNAVAILABLE = "agent_provider_unavailable"
+_ERROR_AI_LIMIT = "agent_ai_limit_reached"
 _ERROR_INVALID_DECISION = "invalid_decision"
 _ERROR_SKILL_NOT_AVAILABLE = "skill_not_available"
 _ERROR_NO_DECISION = "no_decision"
@@ -200,10 +204,14 @@ class AgentExecutionService:
             {"id": skill.id, "name": skill.name, "status": skill.status.value} for skill in catalog
         ]
 
+        masked_goal = (await run_in_threadpool(self.pii_guard.sanitize, goal)).sanitized_text
+
         completed: List[AgentStepOutcome] = []
         for sequence in range(MAX_AGENT_STEPS):
             try:
-                raw_decision = await call_llm(self.llm_provider.propose_skill, goal, snapshot)
+                raw_decision = await call_llm(
+                    self.llm_provider.propose_skill, masked_goal, snapshot
+                )
             except Exception as exc:
                 # Record any billable usage for the failed call (#267), then
                 # follow the controlled-failure path with a persisted trace,
@@ -221,7 +229,11 @@ class AgentExecutionService:
                     context,
                     goal,
                     completed,
-                    _ERROR_PROVIDER_UNAVAILABLE if provider_error else _ERROR_INVALID_DECISION,
+                    _ERROR_AI_LIMIT
+                    if isinstance(exc, AiQuotaError)
+                    else _ERROR_PROVIDER_UNAVAILABLE
+                    if provider_error
+                    else _ERROR_INVALID_DECISION,
                     run_id=run_id,
                 )
                 await self._persist_trace(result, started_at)

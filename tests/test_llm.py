@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from arc.services.llm import (
+    AiQuotaError,
     DeterministicLlmProvider,
     LlmConfigurationError,
     LlmError,
@@ -257,7 +258,7 @@ class TestOpenRouterProviderErrors:
 
     def test_429_raises_rate_limit_error(self):
         provider = _make_provider(lambda r: httpx.Response(429, json={"error": "rate limited"}))
-        with pytest.raises(LlmError, match="rate limit"):
+        with pytest.raises(AiQuotaError, match="rate limit"):
             provider.complete("prompt")
 
     def test_500_raises_server_error(self):
@@ -401,7 +402,7 @@ class TestLlmSettingsOpenRouter:
         monkeypatch.setenv("LLM_PROVIDER", "openrouter")
         monkeypatch.setenv("LLM_MODEL", "gpt-4o")
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
-        monkeypatch.setenv("OMNIROUTE_BASE_URL", "https://custom.proxy/v1")
+        monkeypatch.setenv("LLM_BASE_URL", "https://custom.proxy/v1")
 
         settings = get_llm_settings()
 
@@ -414,7 +415,7 @@ class TestLlmSettingsOpenRouter:
         monkeypatch.setenv("LLM_PROVIDER", "openrouter")
         monkeypatch.setenv("LLM_MODEL", "gpt-4o")
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
-        monkeypatch.delenv("OMNIROUTE_BASE_URL", raising=False)
+        monkeypatch.delenv("LLM_BASE_URL", raising=False)
 
         settings = get_llm_settings()
 
@@ -585,7 +586,7 @@ class TestOpenRouterBoundedRetry:
 
         provider = _make_provider(handler, model="m")
         provider._max_retries = 0
-        with pytest.raises(LlmRetryableError):
+        with pytest.raises(AiQuotaError):
             provider.complete("prompt")
         assert call_count == 1
 

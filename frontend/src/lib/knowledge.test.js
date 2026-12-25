@@ -23,7 +23,7 @@ describe('documentTitle', () => {
     // demo with seeded data would have shown it.
     const title = documentTitle({
       id: 'ref-acme-readme',
-      provenance: 'connector:github:arc-ive/arc/docs/README.md',
+      provenance: 'connector:github:crystalknife/arc/docs/README.md',
     })
     expect(title).not.toContain('connector:')
     // Original filename casing is preserved — "README" is how the file is
@@ -52,8 +52,8 @@ describe('documentTitle', () => {
 describe('documentOrigin', () => {
   it('renders a connector path as provider and reference', () => {
     expect(
-      documentOrigin({ provenance: 'connector:github:arc-ive/arc/docs/README.md' }),
-    ).toBe('Github · arc-ive/arc/docs/README.md')
+      documentOrigin({ provenance: 'connector:github:crystalknife/arc/docs/README.md' }),
+    ).toBe('Github · crystalknife/arc/docs/README.md')
   })
 
   it('passes a human provenance through', () => {

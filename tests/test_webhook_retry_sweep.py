@@ -4,7 +4,6 @@ Covers:
 - _get_configured_tenant_ids: env parsing
 - _process_retryable_for_tenant: claim + re-process retryable events
 - _sweep_stuck_for_tenant: stuck processing → dead_letter
-- WebhookRetrySweepRunner: start/stop lifecycle
 - Error resilience: sweep continues after transient failures
 """
 
@@ -27,9 +26,8 @@ from arc.domain.models import (
 from arc.services.webhook_config import (
     WebhookEndpointStore,
 )
-from arc.services.webhook_pipeline import WebhookPipelineService
-from arc.services.webhook_retry_sweep import (
-    WebhookRetrySweepRunner,
+from arc.services.webhook_pipeline import (
+    WebhookPipelineService,
     _get_configured_tenant_ids,
     _process_retryable_for_tenant,
     _sweep_stuck_for_tenant,
@@ -374,7 +372,7 @@ class TestProcessRetryableForTenant:
             side_effect=WebhookProcessingError("precondition_failed", "handled")
         )
 
-        with caplog.at_level(logging.INFO, logger="arc.webhook_retry_sweep"):
+        with caplog.at_level(logging.INFO, logger="arc.services.webhook_pipeline"):
             await _process_retryable_for_tenant(svc, "tenant-1")
 
         assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
@@ -401,7 +399,7 @@ class TestProcessRetryableForTenant:
 
         svc.process = AsyncMock(side_effect=RuntimeError("db exploded"))
 
-        with caplog.at_level(logging.INFO, logger="arc.webhook_retry_sweep"):
+        with caplog.at_level(logging.INFO, logger="arc.services.webhook_pipeline"):
             await _process_retryable_for_tenant(svc, "tenant-1")
 
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -468,45 +466,3 @@ class TestSweepStuckForTenant:
         repo.mark_dead_letter = AsyncMock(side_effect=RuntimeError("db down"))
 
         await _sweep_stuck_for_tenant(svc, "tenant-1", stuck_threshold_seconds=600)
-
-
-# --- WebhookRetrySweepRunner lifecycle ---
-
-
-@pytest.mark.asyncio
-class TestWebhookRetrySweepRunnerLifecycle:
-    async def test_start_stop_lifecycle(self):
-        svc, _ = _build_pipeline_service()
-        runner = WebhookRetrySweepRunner(svc, retry_interval_seconds=1)
-        await runner.start()
-        assert runner._task is not None
-        assert not runner._task.done()
-        await runner.stop()
-        assert runner._task is None
-
-    async def test_start_is_idempotent(self):
-        svc, _ = _build_pipeline_service()
-        runner = WebhookRetrySweepRunner(svc, retry_interval_seconds=60)
-        await runner.start()
-        task1 = runner._task
-        await runner.start()
-        assert runner._task is task1
-        await runner.stop()
-
-    async def test_stop_is_idempotent(self):
-        svc, _ = _build_pipeline_service()
-        runner = WebhookRetrySweepRunner(svc, retry_interval_seconds=60)
-        await runner.start()
-        await runner.stop()
-        await runner.stop()
-
-    async def test_stop_cancels_running_task(self):
-        svc, _ = _build_pipeline_service()
-        runner = WebhookRetrySweepRunner(svc, retry_interval_seconds=60)
-        await runner.start()
-        task = runner._task
-        assert task is not None
-        assert not task.done()
-        await runner.stop()
-        assert runner._task is None
-        assert task.cancelled() or task.done()

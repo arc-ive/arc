@@ -8,7 +8,7 @@ safe summaries (item counts and generic error kinds); credentials and
 raw external payloads never reach this repository.
 """
 
-from typing import List
+from typing import Dict, List
 
 from arc.db.connection import ArcDatabase
 from arc.domain.models import (
@@ -76,3 +76,27 @@ class PostgreSQLConnectorSyncRepository:
                 )
                 for row in rows
             ]
+
+    async def status_by_connector(
+        self, tenant_id: str, connector_ids: List[str]
+    ) -> Dict[str, dict]:
+        """Whether each connector is syncing, when it last worked and why it last failed."""
+        async with self.db._connection_pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT c.id,
+                    EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = $1
+                            AND j.unique_key = 'connector.sync:' || c.id
+                            AND j.status IN ('queued', 'running')) AS running,
+                    (SELECT max(r.created_at) FROM connector_sync_records r
+                     WHERE r.tenant_id = $1 AND r.connector_id = c.id
+                       AND r.status = 'success') AS last_success_at,
+                    (SELECT r.error_kind FROM connector_sync_records r
+                     WHERE r.tenant_id = $1 AND r.connector_id = c.id
+                     ORDER BY r.created_at DESC LIMIT 1) AS error_kind
+                FROM unnest($2::varchar[]) AS c(id)
+                """,
+                tenant_id,
+                connector_ids,
+            )
+            return {row["id"]: dict(row) for row in rows}

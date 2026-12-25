@@ -25,6 +25,7 @@ export const queryKeys = {
   skill: (tenantId, skillId) => ['tenants', tenantId, 'skills', skillId],
   tools: (tenantId) => ['tenants', tenantId, 'tools'],
   connectors: (tenantId) => ['tenants', tenantId, 'connectors'],
+  job: (tenantId, jobId) => ['tenants', tenantId, 'jobs', jobId],
   webhookEvents: (tenantId) => ['tenants', tenantId, 'webhooks', 'events'],
   observabilityTenant: (tenantId, hours) => [
     'tenants',

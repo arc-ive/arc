@@ -8,7 +8,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
  * `loadAll` fetches the remaining pages, for views that filter or group on
  * the client and would otherwise silently miss entries.
  */
-export function usePagedList({ queryKey, queryFn, enabled = true, loadAll = false }) {
+export function usePagedList({ queryKey, queryFn, enabled = true, loadAll = false, refetchInterval }) {
   const query = useInfiniteQuery({
     // Suffixed so it never shares a cache entry with a plain query.
     queryKey: [...queryKey, 'paged'],
@@ -21,6 +21,7 @@ export function usePagedList({ queryKey, queryFn, enabled = true, loadAll = fals
       return next < last.total ? next : undefined
     },
     enabled,
+    refetchInterval,
   })
 
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query

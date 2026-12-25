@@ -44,7 +44,7 @@ jobs:
           EMBEDDING_PROVIDER: openai
           EMBEDDING_MODEL: ${{ inputs.embedding_model }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OMNIROUTE_BASE_URL: ${{ secrets.OMNIROUTE_BASE_URL }}
+          EMBEDDING_BASE_URL: ${{ secrets.EMBEDDING_BASE_URL }}
         run: python -m pytest tests/evaluation/test_rag_real_embeddings.py -v -s | tee real-embedding-eval.txt
       - if: always()
         uses: actions/upload-artifact@v7
