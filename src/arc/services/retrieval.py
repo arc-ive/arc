@@ -52,8 +52,8 @@ from arc.services.embeddings import (
 class PreparedIndex:
     """Chunks and embeddings computed for a document, not yet persisted.
 
-    Prepared indexes are persisted atomically by ``persist_index`` so
-    that a document is never partially indexed.
+    The knowledge repository persists them atomically with their document,
+    so a document is never partially indexed.
     """
 
     chunks: List[KnowledgeChunk]
@@ -197,6 +197,10 @@ class RetrievalService:
         if embedding_provider is None:
             raise TypeError("embedding_provider is required")
         self.embedding_provider = embedding_provider
+        # Stored with every chunk so vectors of different models are never compared.
+        self.embedding_model: str = getattr(
+            embedding_provider, "model_name", type(embedding_provider).__name__
+        )
 
     async def prepare_index(
         self, context: TenantContext, document: KnowledgeDocument
@@ -222,6 +226,7 @@ class RetrievalService:
                 content=text,
                 sequence=sequence,
                 created_at=datetime.now(timezone.utc),
+                embedding_model=self.embedding_model,
             )
             for sequence, text in enumerate(texts)
         ]
@@ -237,10 +242,6 @@ class RetrievalService:
                 )
 
         return PreparedIndex(chunks=chunks, embeddings=embeddings)
-
-    async def persist_index(self, prepared: PreparedIndex) -> List[KnowledgeChunk]:
-        """Persist prepared chunks atomically with their embeddings."""
-        return await self.chunk_repo.create_many(prepared.chunks, prepared.embeddings)
 
     async def search(
         self,
@@ -275,7 +276,11 @@ class RetrievalService:
             )
 
         return await self.chunk_repo.search(
-            context.tenant_id, query_embedding, limit, source_type=source_type
+            context.tenant_id,
+            query_embedding,
+            limit,
+            source_type=source_type,
+            embedding_model=self.embedding_model,
         )
 
     async def lexical_search(

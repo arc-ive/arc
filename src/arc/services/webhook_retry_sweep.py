@@ -67,7 +67,9 @@ async def _retry_sweep_loop(
         try:
             tenant_ids = _get_configured_tenant_ids()
             for tenant_id in tenant_ids:
-                await _process_retryable_for_tenant(pipeline_service, tenant_id)
+                await _process_retryable_for_tenant(
+                    pipeline_service, tenant_id, stuck_threshold_seconds
+                )
                 await _sweep_stuck_for_tenant(pipeline_service, tenant_id, stuck_threshold_seconds)
         except Exception:
             logger.exception("webhook_retry_sweep_error")
@@ -80,8 +82,12 @@ async def _retry_sweep_loop(
 async def _process_retryable_for_tenant(
     pipeline_service: WebhookPipelineService,
     tenant_id: str,
+    stale_threshold_seconds: int = DEFAULT_STUCK_THRESHOLD_SECONDS,
 ) -> None:
     """Process due retryable events for one tenant (Issue #178).
+
+    Events still 'received' past the threshold are included: the process
+    died before claiming them, and sender retries only count as duplicates.
 
     Due events are LISTED (never pre-claimed): each event is then
     processed through the pipeline, which performs the atomic claim
@@ -92,6 +98,7 @@ async def _process_retryable_for_tenant(
     repo = pipeline_service._webhook_repository
     try:
         due_events = await repo.list_due_retrying(tenant_id, limit=10)
+        due_events += await repo.list_stale_received(tenant_id, stale_threshold_seconds, limit=10)
     except Exception:
         logger.exception(
             "Failed to list due retryable events",

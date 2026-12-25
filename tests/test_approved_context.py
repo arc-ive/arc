@@ -44,7 +44,9 @@ class FakeChunkRepository:
     async def create_many(self, chunks, embeddings):
         return chunks
 
-    async def search(self, tenant_id, query_embedding, limit=5, source_type=None):
+    async def search(
+        self, tenant_id, query_embedding, limit=5, source_type=None, embedding_model=None
+    ):
         self.searches.append((tenant_id, query_embedding, limit, source_type))
         return self.search_results
 

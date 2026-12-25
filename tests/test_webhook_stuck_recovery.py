@@ -113,6 +113,18 @@ class FakeRepository:
 
         raise NotFoundError("missing")
 
+    async def list_stale_received(
+        self, tenant_id: str, stale_threshold_seconds: int, limit: int = 10
+    ) -> List[WebhookEvent]:
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_threshold_seconds)
+        return [
+            e
+            for e in list(self._events.values())
+            if e.tenant_id == tenant_id
+            and e.status is WebhookEventStatus.RECEIVED
+            and e.created_at < cutoff
+        ][:limit]
+
     async def list_due_retrying(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
         now = datetime.now(timezone.utc)
         return [
@@ -125,22 +137,6 @@ class FakeRepository:
                 and e.next_retry_at <= now
             )
         ][:limit]
-
-    async def claim_for_retry(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
-        now = datetime.now(timezone.utc)
-        claimed = []
-        for e in list(self._events.values()):
-            if (
-                e.tenant_id == tenant_id
-                and e.status is WebhookEventStatus.RETRYING
-                and e.next_retry_at is not None
-                and e.next_retry_at <= now
-            ):
-                e.status = WebhookEventStatus.PROCESSING
-                claimed.append(e)
-                if len(claimed) >= limit:
-                    break
-        return claimed
 
     async def mark_processed(self, event_id: str, tenant_id: str) -> None:
         for e in self._events.values():

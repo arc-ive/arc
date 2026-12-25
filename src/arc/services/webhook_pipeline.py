@@ -84,6 +84,23 @@ _PERMANENT_ERROR_KINDS = frozenset(
 )
 
 
+# Skill outcomes a retry cannot change (the same inputs fail the same way). They
+# skip the retries and wait in dead_letter, where an operator can replay them.
+_DEAD_LETTER_ERROR_KINDS = frozenset(
+    {
+        "tool_denied",
+        "approval_required",
+        "invalid_approval",
+        "inactive_skill",
+        "precondition_failed",
+        "invalid_skill_inputs",
+        "invalid_input",
+        "unknown_tool",
+        "capability_disabled",
+    }
+)
+
+
 def is_transient_failure(error_kind: str) -> bool:
     """Return True if the error kind represents a retryable transient failure.
 
@@ -91,7 +108,7 @@ def is_transient_failure(error_kind: str) -> bool:
     pipeline errors. Configuration, action, authorization, and policy
     errors are permanent.
     """
-    return error_kind not in _PERMANENT_ERROR_KINDS
+    return error_kind not in _PERMANENT_ERROR_KINDS | _DEAD_LETTER_ERROR_KINDS
 
 
 def compute_retry_delay(retry_count: int, base_delay: float = DEFAULT_BASE_DELAY_SECONDS) -> float:
@@ -107,12 +124,12 @@ def classify_failure(error_kind: str, retry_count: int, max_retries: int) -> str
     """Classify a failure into next action: 'retry', 'dead_letter', or 'failed'.
 
     Returns 'retry' if the failure is transient and retries remain,
-    'dead_letter' if retries are exhausted, 'failed' for permanent
-    errors.
+    'dead_letter' if retries are exhausted or the skill outcome cannot
+    change on retry, 'failed' for the other permanent errors.
     """
     if error_kind in _PERMANENT_ERROR_KINDS:
         return "failed"
-    if retry_count >= max_retries:
+    if error_kind in _DEAD_LETTER_ERROR_KINDS or retry_count >= max_retries:
         return "dead_letter"
     return "retry"
 
@@ -159,12 +176,16 @@ class WebhookPipelineService:
         self._skill_execution_service = skill_execution_service
         self._pii_guard = pii_guard
 
-    async def process(self, tenant_id: str, event_id: str) -> Dict[str, Any]:
+    async def process(
+        self, tenant_id: str, event_id: str, replay_dead_letter: bool = False
+    ) -> Dict[str, Any]:
         """Process a received webhook event through the downstream pipeline.
 
         Args:
             tenant_id: the trusted tenant ID from the authenticated context.
             event_id: the sender-supplied event identifier (external dedup ID).
+            replay_dead_letter: also claim a dead-lettered event. Only an
+                explicit operator request sets this; automatic paths never do.
 
         Returns:
             A dict with the updated event metadata and processing status.
@@ -183,6 +204,8 @@ class WebhookPipelineService:
             # Try claiming from retrying status using a dedicated single-event
             # claim (C1 fix: no longer claims unrelated events).
             claimed = await self._webhook_repository.claim_single_for_retry(event_id, tenant_id)
+            if claimed is None and replay_dead_letter:
+                claimed = await self._webhook_repository.claim_dead_letter(event_id, tenant_id)
             if claimed is None:
                 logger.debug(
                     "Webhook event %s not claimable for tenant %s",

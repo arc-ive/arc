@@ -187,6 +187,11 @@ ALTER TABLE knowledge_chunks
 CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_search_vector
     ON knowledge_chunks USING gin(search_vector);
 
+-- Model that produced each vector, because vectors of different models are
+-- not comparable. NULL marks rows from before this column existed.
+ALTER TABLE knowledge_chunks
+    ADD COLUMN IF NOT EXISTS embedding_model VARCHAR(255);
+
 CREATE TABLE IF NOT EXISTS connector_sync_records (
     id VARCHAR(255) PRIMARY KEY,
     tenant_id VARCHAR(255) NOT NULL,
@@ -326,6 +331,10 @@ ALTER TABLE webhook_events
 
 ALTER TABLE webhook_events
     ADD COLUMN IF NOT EXISTS max_retries INTEGER NOT NULL DEFAULT 5;
+
+-- When processing was last claimed, so stuck detection is not based on arrival time.
+ALTER TABLE webhook_events
+    ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMP WITH TIME ZONE;
 
 -- Extend the status CHECK constraint to include 'retrying' and
 -- 'dead_letter' for bounded retry and dead-letter states.

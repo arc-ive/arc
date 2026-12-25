@@ -105,8 +105,8 @@ class TestWebhookEventRepositoryIsolation:
             await events.create(_make_event(tenant.id))
             await events.create(_make_event(other_tenant.id))
 
-            mine = await events.list_for_tenant(tenant.id)
-            theirs = await events.list_for_tenant(other_tenant.id)
+            mine = (await events.list_for_tenant_paginated(tenant.id, 50, 0))[0]
+            theirs = (await events.list_for_tenant_paginated(other_tenant.id, 50, 0))[0]
 
             assert len(mine) == 1
             assert all(item.tenant_id == tenant.id for item in mine)
@@ -130,8 +130,8 @@ class TestWebhookEventRepositoryCascade:
     async def test_deleting_the_tenant_cascades_its_events(self, webhook_repos, tenant):
         _, events = webhook_repos
         await events.create(_make_event(tenant.id))
-        assert len(await events.list_for_tenant(tenant.id)) == 1
+        assert len((await events.list_for_tenant_paginated(tenant.id, 50, 0))[0]) == 1
 
         await PostgreSQLTenantRepository(webhook_repos[0].db).delete(tenant.id)
 
-        assert await events.list_for_tenant(tenant.id) == []
+        assert (await events.list_for_tenant_paginated(tenant.id, 50, 0))[0] == []

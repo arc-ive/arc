@@ -65,8 +65,9 @@ class FakeRepository:
                 return existing
         raise NotFoundError("missing")
 
-    async def list_for_tenant(self, tenant_id, limit=50):
-        return [e for e in self.events if e.tenant_id == tenant_id][:limit]
+    async def list_for_tenant_paginated(self, tenant_id, limit, offset):
+        items = [e for e in self.events if e.tenant_id == tenant_id]
+        return items[offset : offset + limit], len(items)
 
 
 def _make_service(tenant_id: str, endpoint_id: str = "github-demo"):
@@ -319,7 +320,7 @@ class TestWebhookListEvents:
             user_id=_unique("user"),
             role=UserRole.MEMBER,
         )
-        assert await service_b.list_events(context_b) == []
+        assert await service_b.list_events_paginated(context_b, 50, 0) == ([], 0)
 
         context_a = TenantContext(
             tenant_id=tenant_a,
@@ -327,7 +328,7 @@ class TestWebhookListEvents:
             user_id=_unique("user"),
             role=UserRole.MEMBER,
         )
-        events = await service_a.list_events(context_a)
+        events, _ = await service_a.list_events_paginated(context_a, 50, 0)
         assert len(events) == 1
         assert events[0].tenant_id == tenant_a
 

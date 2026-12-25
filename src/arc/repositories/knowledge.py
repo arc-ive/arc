@@ -11,6 +11,7 @@ come from an X-10 validated ``TenantContext`` established by the
 application layer, never from an arbitrary request payload.
 """
 
+from datetime import datetime
 from typing import List, Optional
 
 import asyncpg
@@ -28,7 +29,7 @@ from arc.domain.models import (
     KnowledgeStatus,
 )
 from arc.repositories import DEFAULT_LIST_LIMIT
-from arc.repositories.retrieval import _vector_to_text
+from arc.repositories.retrieval import insert_chunks
 
 # Single source of truth for every knowledge_documents SELECT projection so
 # column additions (e.g. ADR-003 external_id) cannot drift between queries.
@@ -119,7 +120,7 @@ class PostgreSQLKnowledgeRepository:
                     document.created_at,
                     document.updated_at,
                 )
-                await self._insert_chunks(conn, chunks, embeddings)
+                await insert_chunks(conn, chunks, embeddings)
             except asyncpg.UniqueViolationError as e:
                 # A UniqueViolationError here is either the document PK or
                 # the ADR-003 identity index uq_knowledge_documents_identity;
@@ -129,32 +130,6 @@ class PostgreSQLKnowledgeRepository:
                     f"for tenant {document.tenant_id}"
                 ) from e
         return document
-
-    @staticmethod
-    async def _insert_chunks(
-        conn: asyncpg.Connection,
-        chunks: List[KnowledgeChunk],
-        embeddings: List[List[float]],
-    ) -> None:
-        """Insert one prepared chunk set inside an open transaction."""
-        for chunk, embedding in zip(chunks, embeddings):
-            await conn.execute(
-                """
-                INSERT INTO knowledge_chunks (
-                    id, document_id, tenant_id, content, sequence,
-                    embedding, search_vector, created_at
-                )
-                VALUES ($1, $2, $3, $4, $5, $6::vector,
-                        to_tsvector('english', $4), $7)
-                """,
-                chunk.id,
-                chunk.document_id,
-                chunk.tenant_id,
-                chunk.content,
-                chunk.sequence,
-                _vector_to_text(embedding),
-                chunk.created_at,
-            )
 
     async def get_by_id(self, document_id: str, tenant_id: str) -> KnowledgeDocument:
         """Get a knowledge document by ID, scoped to a tenant."""
@@ -212,6 +187,7 @@ class PostgreSQLKnowledgeRepository:
         chunks: List[KnowledgeChunk],
         embeddings: List[List[float]],
         expected_version: Optional[int] = None,
+        expected_updated_at: Optional[datetime] = None,
     ) -> KnowledgeDocument:
         """Apply an accepted content change to an existing logical document.
 
@@ -221,11 +197,12 @@ class PostgreSQLKnowledgeRepository:
         remain intact. ``document.version`` must already carry the bumped
         value computed by the service layer.
 
-        When ``expected_version`` is provided, the row is additionally
-        matched on its current version (optimistic locking, Issue #234):
+        When ``expected_version`` or ``expected_updated_at`` is provided, the
+        row is additionally matched on it (optimistic locking, Issue #234):
         a concurrent writer that committed first makes this update match
         zero rows, which raises ``ConcurrentUpdateError`` instead of
-        silently overwriting the newer version and losing its increment.
+        silently overwriting the newer write. ``updated_at`` also catches
+        metadata-only writes, which do not bump the version.
         """
         if len(chunks) != len(embeddings):
             raise ValueError("chunks and embeddings must have the same length")
@@ -234,43 +211,32 @@ class PostgreSQLKnowledgeRepository:
 
         async with self.db.transaction() as conn:
             try:
-                if expected_version is None:
-                    status = await conn.execute(
-                        """
-                        UPDATE knowledge_documents
-                        SET content = $3,
-                            version = $4,
-                            status = $5,
-                            updated_at = $6
-                        WHERE id = $1 AND tenant_id = $2
-                        """,
-                        document.id,
-                        document.tenant_id,
-                        document.content,
-                        document.version,
-                        document.status.value,
-                        document.updated_at,
-                    )
-                else:
-                    status = await conn.execute(
-                        """
-                        UPDATE knowledge_documents
-                        SET content = $3,
-                            version = $4,
-                            status = $5,
-                            updated_at = $6
-                        WHERE id = $1 AND tenant_id = $2 AND version = $7
-                        """,
-                        document.id,
-                        document.tenant_id,
-                        document.content,
-                        document.version,
-                        document.status.value,
-                        document.updated_at,
-                        expected_version,
-                    )
+                status = await conn.execute(
+                    """
+                    UPDATE knowledge_documents
+                    SET source = $3,
+                        provenance = $4,
+                        content = $5,
+                        version = $6,
+                        status = $7,
+                        updated_at = $8
+                    WHERE id = $1 AND tenant_id = $2
+                      AND ($9::integer IS NULL OR version = $9)
+                      AND ($10::timestamptz IS NULL OR updated_at = $10)
+                    """,
+                    document.id,
+                    document.tenant_id,
+                    document.source.value,
+                    document.provenance,
+                    document.content,
+                    document.version,
+                    document.status.value,
+                    document.updated_at,
+                    expected_version,
+                    expected_updated_at,
+                )
                 if status == "UPDATE 0":
-                    if expected_version is not None:
+                    if expected_version is not None or expected_updated_at is not None:
                         raise ConcurrentUpdateError(
                             f"Knowledge document {document.id} was modified "
                             f"by a concurrent writer in tenant {document.tenant_id}"
@@ -284,41 +250,81 @@ class PostgreSQLKnowledgeRepository:
                     document.id,
                     document.tenant_id,
                 )
-                await self._insert_chunks(conn, chunks, embeddings)
+                await insert_chunks(conn, chunks, embeddings)
             except asyncpg.UniqueViolationError as e:
+                # Either a chunk id, or a source change colliding with another identity.
                 raise DuplicateKeyError(
-                    f"Knowledge chunk already exists for document {document.id} "
-                    f"in tenant {document.tenant_id}"
+                    f"Knowledge document {document.id} or a chunk already exists "
+                    f"for tenant {document.tenant_id}"
                 ) from e
         return document
 
-    async def update_document_metadata(self, document: KnowledgeDocument) -> KnowledgeDocument:
+    async def update_document_metadata(
+        self, document: KnowledgeDocument, expected_updated_at: Optional[datetime] = None
+    ) -> KnowledgeDocument:
         """Apply a metadata-only change to an existing logical document.
 
         Updates source/provenance/status/updated_at on the existing row
         (matched by id AND tenant) without touching content, version, or
-        the chunk set.
+        the chunk set. ``expected_updated_at`` locks as in
+        ``update_document_with_chunks``.
         """
         async with self.db.transaction() as conn:
-            status = await conn.execute(
-                """
-                UPDATE knowledge_documents
-                SET source = $3,
-                    provenance = $4,
-                    status = $5,
-                    updated_at = $6
-                WHERE id = $1 AND tenant_id = $2
-                """,
-                document.id,
-                document.tenant_id,
-                document.source.value,
-                document.provenance,
-                document.status.value,
-                document.updated_at,
-            )
+            try:
+                status = await conn.execute(
+                    """
+                    UPDATE knowledge_documents
+                    SET source = $3,
+                        provenance = $4,
+                        status = $5,
+                        updated_at = $6
+                    WHERE id = $1 AND tenant_id = $2
+                      AND ($7::timestamptz IS NULL OR updated_at = $7)
+                    """,
+                    document.id,
+                    document.tenant_id,
+                    document.source.value,
+                    document.provenance,
+                    document.status.value,
+                    document.updated_at,
+                    expected_updated_at,
+                )
+            except asyncpg.UniqueViolationError as e:
+                raise DuplicateKeyError(
+                    f"Knowledge document {document.id} identity already exists "
+                    f"for tenant {document.tenant_id}"
+                ) from e
             if status == "UPDATE 0":
+                if expected_updated_at is not None:
+                    raise ConcurrentUpdateError(
+                        f"Knowledge document {document.id} was modified "
+                        f"by a concurrent writer in tenant {document.tenant_id}"
+                    )
                 raise NotFoundError("Knowledge document not found")
         return document
+
+    async def archive_superseded(
+        self,
+        tenant_id: str,
+        source: KnowledgeSource,
+        provenance: str,
+        external_id: str,
+    ) -> None:
+        """Archive the document a record was stored under before its identity changed."""
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                """
+                UPDATE knowledge_documents
+                SET status = 'archived', updated_at = CURRENT_TIMESTAMP
+                WHERE tenant_id = $1 AND source = $2 AND provenance = $3
+                  AND status = 'active'
+                  AND (external_id = $4 OR external_id IS NULL)
+                """,
+                tenant_id,
+                source.value,
+                provenance,
+                external_id,
+            )
 
     async def list_for_tenant(
         self, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
@@ -366,98 +372,6 @@ class PostgreSQLKnowledgeRepository:
             )
             items = [self._row_to_document(row) for row in rows]
             return items, total
-
-    async def find_legacy_duplicate_candidates(self, tenant_id: Optional[str] = None) -> List[dict]:
-        """Discover legacy duplicate groups (ADR-003 follow-up cleanup).
-
-        Candidate predicate (deliberately narrow — see ADR-003 and the
-        note in ``archive_legacy_duplicates``): rows created before the
-        identity model existed, i.e. ``external_id IS NULL``, still
-        ``active``, whose provenance matches the deterministic historical
-        connector binding ``connector:{provider}:{source_id}``.
-
-        Rows are grouped per tenant by ``(tenant_id, source, provenance)``.
-        Within each group the newest ``created_at`` (tie-break: smallest
-        ``id``) is the WINNER and remains active; every other row in the
-        group is an archival candidate. Read-only: no state changes.
-
-        ``tenant_id`` optionally narrows the sweep to a single tenant;
-        ``None`` (the default) sweeps every tenant. Grouping NEVER spans
-        tenants regardless.
-        """
-        async with self.db._connection_pool.acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT tenant_id, source, provenance, id, created_at,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY tenant_id, source, provenance
-                           ORDER BY created_at DESC, id ASC
-                       ) AS rn
-                FROM knowledge_documents
-                WHERE external_id IS NULL
-                  AND status = 'active'
-                  AND provenance LIKE 'connector:%'
-                  AND ($1::varchar IS NULL OR tenant_id = $1)
-                """,
-                tenant_id,
-            )
-            return [
-                {
-                    "tenant_id": row["tenant_id"],
-                    "source": row["source"],
-                    "provenance": row["provenance"],
-                    "id": row["id"],
-                    "created_at": row["created_at"],
-                    "is_winner": row["rn"] == 1,
-                }
-                for row in rows
-            ]
-
-    async def archive_legacy_duplicates(self, tenant_id: Optional[str] = None) -> int:
-        """Archive non-winner legacy duplicate rows; return the count.
-
-        ONE atomic statement that RE-CHECKS the exact safety predicate and
-        the winner rule at mutation time (no stale ID list from a dry run
-        can be blindly mutated). Archive-only: content, chunks, external_id
-        values, and the per-group winner are never touched. Idempotent:
-        already-archived rows stop matching the predicate, so reruns
-        archive nothing.
-
-        ``tenant_id`` optionally narrows the mutation to a single tenant;
-        ``None`` (the default) sweeps every tenant. Grouping NEVER spans
-        tenants.
-        """
-        async with self.db.transaction() as conn:
-            status = await conn.execute(
-                """
-                WITH candidates AS (
-                    SELECT id,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY tenant_id, source, provenance
-                               ORDER BY created_at DESC, id ASC
-                           ) AS rn
-                    FROM knowledge_documents
-                    WHERE external_id IS NULL
-                      AND status = 'active'
-                      AND provenance LIKE 'connector:%'
-                      AND ($1::varchar IS NULL OR tenant_id = $1)
-                )
-                UPDATE knowledge_documents kd
-                SET status = 'archived',
-                    updated_at = CURRENT_TIMESTAMP
-                FROM candidates c
-                WHERE kd.id = c.id
-                  AND c.rn > 1
-                  -- Concurrent-execution guard: a loser already archived by
-                  -- a parallel run is no longer active and must not be
-                  -- re-written; the reported count then reflects only real
-                  -- ACTIVE → ARCHIVED state transitions.
-                  AND kd.status = 'active'
-                """,
-                tenant_id,
-            )
-            archived = int(status.split()[-1]) if status else 0
-        return archived
 
     @staticmethod
     def _row_to_document(row: asyncpg.Record) -> KnowledgeDocument:

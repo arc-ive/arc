@@ -25,7 +25,7 @@ import logging
 import os
 import uuid
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Optional
 
 from arc.domain.models import LlmUsageRecord
@@ -53,6 +53,9 @@ def _load_pricing_from_env() -> dict[tuple[str, str], ModelPricing]:
     except (json.JSONDecodeError, TypeError):
         logger.warning("LLM_PRICING_JSON is not valid JSON; pricing disabled")
         return {}
+    if not isinstance(data, dict):
+        logger.warning("LLM_PRICING_JSON must be a JSON object; pricing disabled")
+        return {}
     result: dict[tuple[str, str], ModelPricing] = {}
     for key, value in data.items():
         parts = key.split("/", 1)
@@ -61,11 +64,14 @@ def _load_pricing_from_env() -> dict[tuple[str, str], ModelPricing]:
             continue
         provider, model = parts
         try:
-            result[(provider, model)] = ModelPricing(
-                input_cost_per_1k_tokens=Decimal(str(value["input_cost_per_1k_tokens"])),
-                output_cost_per_1k_tokens=Decimal(str(value["output_cost_per_1k_tokens"])),
-            )
-        except (KeyError, Decimal.InvalidOperation) as exc:
+            costs = [
+                Decimal(str(value[name]))
+                for name in ("input_cost_per_1k_tokens", "output_cost_per_1k_tokens")
+            ]
+            if not all(cost.is_finite() and cost >= 0 for cost in costs):
+                raise ValueError("costs must be finite and not negative")
+            result[(provider, model)] = ModelPricing(*costs)
+        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
             logger.warning("Invalid pricing entry for %r: %s", key, exc)
     return result
 
@@ -127,7 +133,11 @@ def build_llm_usage_record(
     cost_usd: Optional[Decimal] = None
     pricing = lookup_pricing(usage.provider, usage.model)
     if pricing is not None and usage.input_tokens is not None and usage.output_tokens is not None:
-        cost_usd = calculate_cost(usage.input_tokens, usage.output_tokens, pricing)
+        try:
+            cost_usd = calculate_cost(usage.input_tokens, usage.output_tokens, pricing)
+        except ArithmeticError:
+            # A missing cost is acceptable; failing an already paid request is not.
+            logger.warning("LLM cost not representable for %s/%s", usage.provider, usage.model)
     return LlmUsageRecord(
         id=str(uuid.uuid4()),
         provider=usage.provider,

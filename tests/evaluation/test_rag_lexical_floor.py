@@ -81,7 +81,9 @@ class ScriptedRepository:
             for (doc_id, seq, content, source), embedding in zip(CORPUS, embeddings)
         ]
 
-    async def search(self, tenant_id, query_embedding, limit=5, source_type=None):
+    async def search(
+        self, tenant_id, query_embedding, limit=5, source_type=None, embedding_model=None
+    ):
         matches = [
             KnowledgeMatch(
                 chunk_id=f"{doc_id}-c{seq}",
@@ -276,7 +278,9 @@ class TestTenantIsolationUnderFloors:
         provider = DeterministicEmbeddingProvider()
 
         class LeakyRepository(ScriptedRepository):
-            async def search(self, tenant_id, query_embedding, limit=5, source_type=None):
+            async def search(
+                self, tenant_id, query_embedding, limit=5, source_type=None, embedding_model=None
+            ):
                 matches = await super().search(tenant_id, query_embedding, limit, source_type)
                 return [
                     KnowledgeMatch(

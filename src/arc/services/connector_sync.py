@@ -29,6 +29,7 @@ never raw provider content, PII, or secrets. All failures surface to the
 API as a single controlled error type.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -56,8 +57,11 @@ from arc.services.connector_providers.base import (
 )
 from arc.services.connector_providers.registry import ProviderRegistry
 from arc.services.connector_providers.settings import ConnectorCredentialStore
+from arc.services.embeddings import EmbeddingError
 from arc.services.knowledge import KnowledgeService
 from arc.services.pii import PiiGuardError
+
+logger = logging.getLogger("arc.connector_sync")
 
 
 class ConnectorSyncError(Exception):
@@ -90,6 +94,13 @@ _ERROR_KINDS = {
     ProviderTransportError: "transport_error",
     ProviderResponseError: "invalid_provider_response",
 }
+
+_INGEST_ERRORS = (
+    (PiiGuardError, "pii_guard_failed", "Connector content failed the PII guard"),
+    (EmbeddingError, "embedding_failed", "Connector content could not be indexed"),
+    (ValueError, "invalid_record", "Connector synchronization failed"),
+    (Exception, "ingestion_failed", "Connector synchronization failed"),
+)
 
 
 class ConnectorSyncService:
@@ -165,27 +176,24 @@ class ConnectorSyncService:
             await self._record_failure(context, config, error_kind)
             raise ConnectorSyncError("Connector synchronization failed") from exc
 
-        try:
-            for record in result.records:
-                await self.knowledge_service.ingest_document(
-                    context,
-                    source=KnowledgeSource.INTERNAL_KNOWLEDGE,
-                    # Source metadata contract (Issue #326): grammar helpers
-                    # pin the frozen `connector:{provider}:{source_id}` /
-                    # `{provider}:{source_id}` shapes. Byte-stable by test;
-                    # never enrich here (provenance is write-once, the
-                    # external_id is ADR-003 identity).
-                    provenance=build_connector_provenance(config.provider, record.source_id),
-                    content=record.content,
-                    # ADR-003 logical identity: repeated syncs of one source
-                    # record resolve to ONE tenant-scoped document instead of
-                    # duplicating it. The provider prefix keeps identities of
-                    # different providers distinct within a tenant.
-                    external_id=build_connector_external_id(config.provider, record.source_id),
+        first_error: Optional[Exception] = None
+        for record in result.records:
+            try:
+                await self._ingest_record(context, config, record)
+            except Exception as exc:
+                # One bad record must not lose the others. Type only: messages may quote content.
+                logger.warning(
+                    "connector_record_failed connector=%s error=%s", config.id, type(exc).__name__
                 )
-        except PiiGuardError as exc:
-            await self._record_failure(context, config, "pii_guard_failed")
-            raise ConnectorSyncError("Connector content failed the PII guard") from exc
+                first_error = first_error or exc
+        if first_error is not None:
+            error_kind, message = next(
+                (kind, text)
+                for error_type, kind, text in _INGEST_ERRORS
+                if isinstance(first_error, error_type)
+            )
+            await self._record_failure(context, config, error_kind)
+            raise ConnectorSyncError(message) from first_error
 
         await self._record_success(context, config, len(result.records))
         return ConnectorSyncResult(
@@ -197,6 +205,32 @@ class ConnectorSyncService:
                 for record in result.records
             ],
         )
+
+    async def _ingest_record(self, context: TenantContext, config, record) -> None:
+        await self.knowledge_service.ingest_document(
+            context,
+            source=KnowledgeSource.INTERNAL_KNOWLEDGE,
+            # Source metadata contract (Issue #326): grammar helpers
+            # pin the frozen `connector:{provider}:{source_id}` /
+            # `{provider}:{source_id}` shapes. Byte-stable by test;
+            # never enrich here (provenance is write-once, the
+            # external_id is ADR-003 identity).
+            provenance=build_connector_provenance(config.provider, record.source_id),
+            content=record.content,
+            # ADR-003 logical identity: repeated syncs of one source
+            # record resolve to ONE tenant-scoped document instead of
+            # duplicating it. The provider prefix keeps identities of
+            # different providers distinct within a tenant.
+            external_id=build_connector_external_id(config.provider, record.source_id),
+        )
+        if record.legacy_source_id:
+            # Only after the replacement exists, so a failed ingest never hides the old copy.
+            await self.knowledge_service.archive_superseded(
+                context,
+                source=KnowledgeSource.INTERNAL_KNOWLEDGE,
+                provenance=build_connector_provenance(config.provider, record.legacy_source_id),
+                external_id=build_connector_external_id(config.provider, record.legacy_source_id),
+            )
 
     async def _record_success(
         self,

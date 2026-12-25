@@ -497,6 +497,7 @@ class KnowledgeChunk:
     content: str
     sequence: int
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    embedding_model: Optional[str] = None
 
     def __post_init__(self):
         if not self.id:

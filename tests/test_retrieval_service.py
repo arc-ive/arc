@@ -75,7 +75,9 @@ class FakeChunkRepository:
         self.persisted.append((chunks, embeddings))
         return chunks
 
-    async def search(self, tenant_id, query_embedding, limit=5, source_type=None):
+    async def search(
+        self, tenant_id, query_embedding, limit=5, source_type=None, embedding_model=None
+    ):
         self.searches.append((tenant_id, query_embedding, limit, source_type))
         return self.search_results
 
@@ -161,19 +163,6 @@ class TestRetrievalServicePrepare:
 
         with pytest.raises(EmbeddingError):
             await service.prepare_index(_context("tenant-1"), document)
-
-
-class TestRetrievalServicePersist:
-    async def test_persist_index_delegates_to_repository(self):
-        repo = FakeChunkRepository()
-        service = RetrievalService(repo, embedding_provider=DeterministicFakeProvider())
-        document = _document("tenant-1")
-        prepared = await service.prepare_index(_context("tenant-1"), document)
-
-        persisted = await service.persist_index(prepared)
-
-        assert persisted == prepared.chunks
-        assert repo.persisted == [(prepared.chunks, prepared.embeddings)]
 
 
 class TestRetrievalServiceSearch:
