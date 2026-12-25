@@ -12,7 +12,7 @@ Records of why ARC is built the way it is. They are history: older ones mention 
 | [004](ADR-004-unified-intelligence-tool-calling-execution-contract.md) | The model proposes, the application executes |
 | [005](ADR-005-human-intervention-approval-gate.md) | Human approval for risky tools |
 | [006](ADR-006-agent-skill-orchestration.md) | The agent only acts through skills, in bounded steps |
-| [007](ADR-007-production-embedding-provider-and-vector-representation.md) | OpenAI `text-embedding-3-small`, 1536 dimensions |
+| [007](ADR-007-production-embedding-provider-and-vector-representation.md) | OpenAI `text-embedding-3-small`, 1536 dimensions (now 1024, see below) |
 | [008](ADR-008-tenant-membership-and-application-rbac-roles.md) | Membership roles and application roles are independent |
 | [009](ADR-009-tenant-scoped-membership-administration.md) | Company admins manage their own members |
 | [010](ADR-010-platform-observability-tenant-attribution.md) | Platform metrics may name a tenant, never show its content |
@@ -30,4 +30,5 @@ Records of why ARC is built the way it is. They are history: older ones mention 
 | ADR-009 | Only the platform changes what someone may do | A company administrator also sets their members' roles, never platform administrator |
 | V2-ADR-021 | No incident entity | Incidents are module 9 |
 | The old product specs (deleted) | Row-level security, enterprise SSO and billing are out of scope | All three are core: modules 1, 2 and 10 |
+| ADR-007 | OpenAI embeddings at 1536 dimensions | 1024 dimensions: `bge-m3` on Cloudflare Workers AI, or OpenAI asked for 1024 |
 | V2-ADR-027 | Team pull-request rules | One maintainer, see [AGENTS.md](../../AGENTS.md) |

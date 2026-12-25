@@ -63,7 +63,7 @@ class SkillService:
             raise ValueError("Skill purpose cannot be empty")
 
         # PII boundary first — on every path.
-        sanitized_name = self.pii_guard.sanitize(skill.name).sanitized_text
+        sanitized_name = self.pii_guard.sanitize_label(skill.name).sanitized_text
         sanitized_purpose = self.pii_guard.sanitize(skill.purpose).sanitized_text
         sanitized_inputs = [self.pii_guard.sanitize(text).sanitized_text for text in skill.inputs]
         sanitized_steps = [self.pii_guard.sanitize(text).sanitized_text for text in skill.steps]
@@ -121,7 +121,7 @@ class SkillService:
             raise ValueError("Skill purpose cannot be empty")
 
         # PII boundary first — on every path.
-        sanitized_name = self.pii_guard.sanitize(skill.name).sanitized_text
+        sanitized_name = self.pii_guard.sanitize_label(skill.name).sanitized_text
         sanitized_purpose = self.pii_guard.sanitize(skill.purpose).sanitized_text
         sanitized_inputs = [self.pii_guard.sanitize(text).sanitized_text for text in skill.inputs]
         sanitized_steps = [self.pii_guard.sanitize(text).sanitized_text for text in skill.steps]

@@ -246,7 +246,7 @@ export function AgentRunsPage() {
                 </div>
                 {startMutation.data.error_kind && (
                   <p className="mt-1 text-[13px] text-danger">
-                    Reason: {startMutation.data.error_kind}
+                    {runFailureReason(startMutation.data.error_kind)}
                   </p>
                 )}
                 <RunSteps steps={startMutation.data.steps} />

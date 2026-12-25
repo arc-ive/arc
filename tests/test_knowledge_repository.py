@@ -61,7 +61,7 @@ def _chunks(document: KnowledgeDocument, count: int = 2, **overrides):
     ]
 
 
-def _embeddings(count: int, dimension: int = 1536):
+def _embeddings(count: int, dimension: int = 1024):
     """Non-zero collinear embeddings: safe for presence assertions."""
     return [[float(index) + 1.0] * dimension for index in range(count)]
 
@@ -212,7 +212,7 @@ class TestKnowledgeDocumentWithChunks:
         fetched = await knowledge_repo.get_by_id(document.id, seeded_tenant.id)
         assert fetched.id == document.id
 
-        matches = await chunk_repo.search(seeded_tenant.id, [1.0] * 1536, limit=10)
+        matches = await chunk_repo.search(seeded_tenant.id, [1.0] * 1024, limit=10)
         assert {match.chunk_id for match in matches} == {chunk.id for chunk in chunks}
         assert all(match.document_id == document.id for match in matches)
 
@@ -231,7 +231,7 @@ class TestKnowledgeDocumentWithChunks:
         # The document insert was rolled back: no row, no chunks.
         with pytest.raises(NotFoundError):
             await knowledge_repo.get_by_id(document.id, seeded_tenant.id)
-        assert await chunk_repo.search(seeded_tenant.id, [1.0] * 1536, limit=10) == []
+        assert await chunk_repo.search(seeded_tenant.id, [1.0] * 1024, limit=10) == []
 
     async def test_length_mismatch_is_rejected_before_any_write(
         self, knowledge_repo, seeded_tenant

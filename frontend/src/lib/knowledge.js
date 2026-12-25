@@ -10,7 +10,7 @@
  *     provenance = f"connector:{provider}:{source_id}"
  *
  * (connector_sync.py:171), so the first real sync would turn every card
- * title into `connector:github:arc-ive/arc/docs/README.md`. Latent: no demo
+ * title into `connector:github:crystalknife/arc/docs/README.md`. Latent: no demo
  * with seeded data shows it.
  *
  * Per decision D3 the frontend derives an honest label rather than waiting
@@ -36,7 +36,7 @@ export function documentTitle({ provenance, document_id: chunkDocId, id } = {}) 
   if (raw && !MACHINE_PROVENANCE.test(raw)) return raw
 
   // A connector wrote it. The path's last segment is the closest thing to
-  // a human name that exists: "connector:github:arc-ive/arc/docs/README.md"
+  // a human name that exists: "connector:github:crystalknife/arc/docs/README.md"
   // yields "Readme", which beats the generated document id.
   if (raw) {
     const label = deslug(stripExtension(raw))

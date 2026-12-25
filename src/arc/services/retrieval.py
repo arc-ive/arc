@@ -16,6 +16,7 @@ failure prevents any persistence at all — there is never a document
 without a complete index, nor a partial chunk set.
 """
 
+import logging
 import os
 import uuid
 from dataclasses import dataclass, replace
@@ -34,6 +35,7 @@ from arc.domain.models import (
     KnowledgeSource,
     RetrievalMethod,
     TenantContext,
+    UserRole,
 )
 from arc.repositories import KnowledgeChunkRepository
 from arc.services.chunking import (
@@ -46,6 +48,10 @@ from arc.services.embeddings import (
     EmbeddingError,
     EmbeddingProvider,
 )
+from arc.services.llm import AiQuotaError
+from arc.services.pii import PiiGuardService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -186,7 +192,9 @@ class RetrievalService:
         chunk_repo: KnowledgeChunkRepository,
         chunker: Optional[KnowledgeChunker] = None,
         embedding_provider: EmbeddingProvider = None,  # type: ignore[assignment]
+        pii_guard: Optional[PiiGuardService] = None,
     ):
+        self.pii_guard = pii_guard if pii_guard is not None else PiiGuardService()
         self.chunk_repo = chunk_repo
         # No injected chunker: fall back to the configured policy rather
         # than the bare mechanism default, so no path reaches production
@@ -243,6 +251,36 @@ class RetrievalService:
 
         return PreparedIndex(chunks=chunks, embeddings=embeddings)
 
+    async def _mask(self, query: str) -> str:
+        """Stored content is masked, so a question is masked the same way before it is used."""
+        return (await run_in_threadpool(self.pii_guard.sanitize, query)).sanitized_text
+
+    async def rebuild_missing_chunks(self) -> None:
+        """Index every document that has no chunks from the current embedding model.
+
+        A scheduled job across tenants; each document is written under its own tenant.
+        A failure is logged, and the next run tries again.
+        """
+        documents = await self.chunk_repo.documents_without_chunks(self.embedding_model)
+        for done, document in enumerate(documents):
+            context = TenantContext(
+                tenant_id=document.tenant_id,
+                tenant_name=document.tenant_id,
+                user_id="system:reindex",
+                role=UserRole.OWNER,
+            )
+            try:
+                prepared = await self.prepare_index(context, document)
+                if prepared is not None:
+                    await self.chunk_repo.index_document(
+                        document, prepared.chunks, prepared.embeddings, self.embedding_model
+                    )
+            except AiQuotaError:
+                logger.error("reindex_stopped_ai_limit documents_left=%d", len(documents) - done)
+                return
+            except EmbeddingError:
+                logger.error("reindex_failed document=%s", document.id)
+
     async def search(
         self,
         context: TenantContext,
@@ -268,7 +306,9 @@ class RetrievalService:
         if limit < 1:
             raise ValueError("Search limit must be a positive integer")
 
-        query_embedding = await run_in_threadpool(self.embedding_provider.embed, query)
+        query_embedding = await run_in_threadpool(
+            self.embedding_provider.embed, await self._mask(query)
+        )
         if len(query_embedding) != EMBEDDING_DIMENSIONS:
             raise EmbeddingError(
                 f"Embedding provider returned {len(query_embedding)} dimensions; "
@@ -310,7 +350,7 @@ class RetrievalService:
             raise ValueError("Search limit must be a positive integer")
 
         return await self.chunk_repo.lexical_search(
-            context.tenant_id, query, limit, source_type=source_type
+            context.tenant_id, await self._mask(query), limit, source_type=source_type
         )
 
     async def approved_search(

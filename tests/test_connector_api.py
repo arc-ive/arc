@@ -24,6 +24,7 @@ from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.main import app
 from arc.security.dependencies import get_trusted_tenant_context
 from arc.security.models import ApplicationRole
+from tests.conftest import run_jobs
 
 
 def _unique(prefix: str) -> str:
@@ -35,6 +36,13 @@ def _connector_payload(**overrides):
     payload = dict(provider="github", name="acme-github", target="example/acme")
     payload.update(overrides)
     return payload
+
+
+def _job(client, tenant_id, accepted, token):
+    return client.get(
+        f"/tenants/{tenant_id}/jobs/{accepted.json()['job_id']}",
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
 
 
 class TestConnectorAuthentication:
@@ -141,11 +149,12 @@ class TestConnectorAuthorization:
                 f"/tenants/{tenant.id}/connectors/{connector_id}/sync",
                 headers={"Authorization": f"Bearer {token}"},
             )
+            run_jobs(client)
         finally:
             os.environ.pop("CONNECTOR_CREDENTIALS", None)
 
-        assert sync.status_code == 200
-        assert sync.json()["status"] == "success"
+        assert sync.status_code == 202
+        assert _job(client, tenant.id, sync, token)["status"] == "succeeded"
 
 
 class TestConnectorCreate:
@@ -298,15 +307,15 @@ class TestConnectorSync:
                 f"/tenants/{tenant.id}/connectors/{connector_id}/sync",
                 headers={"Authorization": f"Bearer {token}"},
             )
+            run_jobs(client)
         finally:
             os.environ.pop("CONNECTOR_CREDENTIALS", None)
 
-        assert sync.status_code == 200
-        body = sync.json()
-        assert body["status"] == "success"
-        assert body["items_fetched"] == 3
+        assert sync.status_code == 202
+        body = _job(client, tenant.id, sync, token)
+        assert body["status"] == "succeeded"
+        assert body["result"] == {"items_fetched": 3}
         assert "dev-token" not in json.dumps(body)
-        assert all("token" not in json.dumps(item) for item in body["items"])
 
         listing = client.get(
             f"/tenants/{tenant.id}/knowledge",
@@ -321,7 +330,7 @@ class TestConnectorSync:
             # sanitized content may be persisted and returned.
             assert "example.com" not in document["content"]
 
-    async def test_sync_missing_credential_returns_generic_400(
+    async def test_sync_missing_credential_fails_the_job(
         self, client, seeded, make_token, authorization_override
     ):
         tenant, user, _ = seeded
@@ -340,8 +349,10 @@ class TestConnectorSync:
             f"/tenants/{tenant.id}/connectors/{connector_id}/sync",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert sync.status_code == 400
-        assert sync.json()["detail"] == "Connector synchronization failed"
+        assert sync.status_code == 202
+        run_jobs(client)
+        job = _job(client, tenant.id, sync, token)
+        assert (job["status"], job["error_kind"]) == ("failed", "missing_credential")
 
     async def test_sync_unknown_connector_returns_404(
         self, client, seeded, make_token, authorization_override
@@ -475,9 +486,10 @@ class TestConnectorSync:
                 f"/tenants/{tenant.id}/connectors/{connector_id}/sync",
                 headers={"Authorization": f"Bearer {token}"},
             )
+            run_jobs(client)
         finally:
             os.environ.pop("CONNECTOR_CREDENTIALS", None)
-        assert sync.status_code == 200
+        assert sync.status_code == 202
 
         from arc.repositories.connector_sync import PostgreSQLConnectorSyncRepository
 

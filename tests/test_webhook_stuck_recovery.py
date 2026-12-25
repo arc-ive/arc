@@ -22,11 +22,9 @@ from arc.domain.models import (
 from arc.services.webhook_config import WebhookEndpointStore
 from arc.services.webhook_pipeline import (
     WebhookPipelineService,
-    compute_idempotency_key,
-)
-from arc.services.webhook_retry_sweep import (
     _process_retryable_for_tenant,
     _sweep_stuck_for_tenant,
+    compute_idempotency_key,
 )
 
 STUCK_THRESHOLD_SECONDS = 600

@@ -18,10 +18,12 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 
 ```text
 upload or sync -> extract text -> mask PII -> chunk -> embed -> store (one transaction)
-question -> vector + full-text search, fused -> relevance floor -> ApprovedContext -> model -> cited answer
+question -> mask PII -> vector + full-text search, fused -> relevance floor -> ApprovedContext -> model -> cited answer
 ```
 
 `ApprovedContext` is the only thing a model sees: masked content and citation references, no tenant ids, scores or permissions. With nothing relevant the model is not called.
+
+A question and an agent goal are masked by the same guard as documents before a model or the embedder sees them; the person gets their own words back. Answers and embeddings come from one of: a local fake (development), Cloudflare Workers AI, or OpenRouter with OpenAI embeddings. Vectors have 1024 numbers. A job that runs at start and every hour indexes any document that has no chunks from the current embedding model. A used-up AI allowance answers `429` with the reset time, and an agent run ends with `agent_ai_limit_reached`.
 
 ## From intent to action
 
@@ -33,7 +35,24 @@ Agent (at most 3 steps) -> SkillExecutionService -> ToolExecutionService -> tool
 
 ## Work outside a request
 
-Two loops inside the app process: approval expiry and webhook retries. Syncs, uploads and agent runs still happen inside the request that starts them. Model, embedding, PII and key-fetch calls are blocking libraries, so they always run in a worker thread (`call_llm`, `run_in_threadpool`).
+Slow and scheduled work is a row in the `jobs` table, run by one worker loop inside the app process (`services/jobs.py`).
+
+```text
+request: permission check -> enqueue -> 202 {job_id}
+worker:  claim (FOR UPDATE SKIP LOCKED) -> run_handler(tenant_id, ...) -> succeeded | retry later | failed
+```
+
+- Delivery is at least once, so every handler must be idempotent.
+- A claimed job holds a lock that the worker renews. If the process dies, the lock expires and the job is taken over. Shutdown waits a few seconds, then hands unfinished jobs back.
+- Failures retry with exponential backoff and jitter. A handler raises `DoNotRetry` when another attempt cannot help. Only an error category is stored.
+- The company served longest ago is claimed first, so one long queue does not starve the others.
+- A recurring job is the same row queued again after each run: approval expiry and webhook retries. There is no cron syntax.
+- The payload holds ids only. An uploaded file waits in `job_uploads` and is deleted when its job ends; its text passes the PII guard before anything is stored.
+- A job asked for by a person checks again, when it runs, that they are still a member with the permission.
+- Connector syncs and file uploads are jobs. Agent runs and documents created as JSON still happen inside the request.
+- `GET /tenants/{id}/jobs` shows a person their own jobs, or all of the company's with `observability:read`.
+
+Model, embedding, PII and key-fetch calls are blocking libraries, so they always run in a worker thread (`call_llm`, `run_in_threadpool`).
 
 ## Public demo
 

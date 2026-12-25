@@ -27,6 +27,7 @@ from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.main import app
 from arc.security.dependencies import get_trusted_tenant_context
 from arc.security.models import ApplicationRole
+from tests.conftest import run_jobs
 
 
 def _unique(prefix: str) -> str:
@@ -1407,6 +1408,15 @@ class TestKnowledgeUpdate:
         await tenant_repo.delete(tenant_b.id)
 
 
+def _upload(client, tenant_id, headers, **request):
+    """Upload, run the job, and return (accepted response, finished job)."""
+    accepted = client.post(f"/tenants/{tenant_id}/knowledge/upload", headers=headers, **request)
+    assert accepted.status_code == 202, accepted.text
+    run_jobs(client)
+    job = client.get(f"/tenants/{tenant_id}/jobs/{accepted.json()['job_id']}", headers=headers)
+    return accepted, job.json()
+
+
 class TestKnowledgeUpload:
     """POST /tenants/{tenant_id}/knowledge/upload (issue #299).
 
@@ -1450,31 +1460,31 @@ class TestKnowledgeUpload:
         authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
         token = make_token(user.id)
 
-        response = client.post(
-            f"/tenants/{tenant.id}/knowledge/upload",
+        _, job = _upload(
+            client,
+            tenant.id,
+            {"Authorization": f"Bearer {token}"},
             files=self._text_file(),
             data={"source": "policy"},
-            headers={"Authorization": f"Bearer {token}"},
         )
 
-        assert response.status_code == 200
-        body = response.json()
-        assert body["extraction"]["detected_format"] == "text"
-        assert body["extraction"]["extracted_characters"] > 0
+        result = job["result"]
+        assert result["detected_format"] == "text"
+        assert result["extracted_characters"] > 0
         # A plain-text upload is the document's own text, not a guess.
-        assert body["extraction"]["ocr_used"] is False
-        assert body["extraction"]["ocr_provider"] is None
-        # The filename becomes the document's identity when no
-        # provenance is supplied -- it is the only human name an upload
-        # carries.
-        assert body["provenance"] == "leave.txt"
+        assert result["ocr_used"] is False
+        assert result["ocr_provider"] is None
 
         fetched = client.get(
-            f"/tenants/{tenant.id}/knowledge/{body['id']}",
+            f"/tenants/{tenant.id}/knowledge/{result['document_id']}",
             headers={"Authorization": f"Bearer {token}"},
         )
         assert fetched.status_code == 200
         assert "26 days" in fetched.json()["content"]
+        # The filename becomes the document's identity when no
+        # provenance is supplied -- it is the only human name an upload
+        # carries.
+        assert fetched.json()["provenance"] == "leave.txt"
 
     async def test_an_image_is_refused_with_a_reason_when_ocr_is_off(
         self, client, seeded, make_token, authorization_override
@@ -1508,8 +1518,10 @@ class TestKnowledgeUpload:
         tenant, user, _ = seeded
         authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
 
-        response = client.post(
-            f"/tenants/{tenant.id}/knowledge/upload",
+        _, job = _upload(
+            client,
+            tenant.id,
+            {"Authorization": f"Bearer {make_token(user.id)}"},
             files={
                 "file": (
                     "report.pdf",
@@ -1518,11 +1530,9 @@ class TestKnowledgeUpload:
                 )
             },
             data={"source": "policy"},
-            headers={"Authorization": f"Bearer {make_token(user.id)}"},
         )
 
-        assert response.status_code == 200
-        assert response.json()["extraction"]["detected_format"] == "text"
+        assert job["result"]["detected_format"] == "text"
 
     async def test_an_unreadable_file_is_refused(
         self, client, seeded, make_token, authorization_override
@@ -1774,23 +1784,23 @@ class TestKnowledgeUploadWithOcr:
         policy = "Every permanent employee receives 26 days of paid annual leave per year."
 
         with self._ocr_enabled(policy) as recogniser:
-            response = client.post(
-                f"/tenants/{tenant.id}/knowledge/upload",
+            _, job = _upload(
+                client,
+                tenant.id,
+                {"Authorization": f"Bearer {token}"},
                 files={"file": ("scan.png", self._png(), "image/png")},
                 data={"source": "policy"},
-                headers={"Authorization": f"Bearer {token}"},
             )
 
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["extraction"]["detected_format"] == "image"
-        assert body["extraction"]["ocr_used"] is True
-        assert body["extraction"]["ocr_provider"] == "test-recogniser"
+        result = job["result"]
+        assert result["detected_format"] == "image"
+        assert result["ocr_used"] is True
+        assert result["ocr_provider"] == "test-recogniser"
         assert recogniser.calls == 1
 
         # And it is really in the Company Brain, not merely accepted.
         fetched = client.get(
-            f"/tenants/{tenant.id}/knowledge/{body['id']}",
+            f"/tenants/{tenant.id}/knowledge/{result['document_id']}",
             headers={"Authorization": f"Bearer {token}"},
         )
         assert fetched.status_code == 200
@@ -1809,23 +1819,25 @@ class TestKnowledgeUploadWithOcr:
         token = make_token(user.id)
 
         with self._ocr_enabled("Recognised text long enough to be accepted."):
-            ocr_upload = client.post(
-                f"/tenants/{tenant.id}/knowledge/upload",
+            _, ocr_job = _upload(
+                client,
+                tenant.id,
+                {"Authorization": f"Bearer {token}"},
                 files={"file": ("scan.png", self._png(), "image/png")},
                 data={"source": "policy"},
-                headers={"Authorization": f"Bearer {token}"},
             )
-        text_upload = client.post(
-            f"/tenants/{tenant.id}/knowledge/upload",
+        _, text_job = _upload(
+            client,
+            tenant.id,
+            {"Authorization": f"Bearer {token}"},
             files={"file": ("policy.txt", b"Text the document actually carried.", "text/plain")},
             data={"source": "policy"},
-            headers={"Authorization": f"Bearer {token}"},
         )
 
-        assert ocr_upload.json()["extraction"]["ocr_used"] is True
-        assert text_upload.json()["extraction"]["ocr_used"] is False
+        assert ocr_job["result"]["ocr_used"] is True
+        assert text_job["result"]["ocr_used"] is False
 
-    async def test_an_image_ocr_cannot_read_is_still_refused(
+    async def test_an_image_ocr_cannot_read_fails_the_job(
         self, client, seeded, make_token, authorization_override
     ):
         """Enabling OCR does not make Arc accept documents with no text."""
@@ -1833,15 +1845,16 @@ class TestKnowledgeUploadWithOcr:
         authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
 
         with self._ocr_enabled("   "):
-            response = client.post(
-                f"/tenants/{tenant.id}/knowledge/upload",
+            _, job = _upload(
+                client,
+                tenant.id,
+                {"Authorization": f"Bearer {make_token(user.id)}"},
                 files={"file": ("blank.png", self._png(), "image/png")},
                 data={"source": "policy"},
-                headers={"Authorization": f"Bearer {make_token(user.id)}"},
             )
 
-        assert response.status_code == 422
-        assert "found no text" in response.json()["detail"].lower()
+        assert (job["status"], job["error_kind"]) == ("failed", "empty_text")
+        assert job["error"] == "No readable text was found in the file."
 
     async def test_ocr_does_not_relax_the_size_limit(
         self, client, seeded, make_token, authorization_override

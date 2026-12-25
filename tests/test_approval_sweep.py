@@ -6,14 +6,12 @@ Covers:
 - Background runner: start/stop lifecycle, sweep loop, error resilience
 """
 
-import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from arc.domain.models import ApprovalRequest, ApprovalStatus
-from arc.services.approval_sweep import ApprovalSweepRunner, _sweep_loop
 from arc.services.approvals import HumanApprovalService
 
 _T0 = datetime(2026, 8, 25, 12, 0, 0, tzinfo=timezone.utc)
@@ -254,131 +252,3 @@ async def test_sweep_across_multiple_tenants():
     assert count == 3
     for row in repo.rows.values():
         assert row.status == ApprovalStatus.EXPIRED
-
-
-# -------------------------------------------------------------------
-# Background runner
-# -------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_runner_start_stop_lifecycle():
-    svc, _ = _service()
-    runner = ApprovalSweepRunner(svc, interval_seconds=1)
-    await runner.start()
-    assert runner._task is not None
-    assert not runner._task.done()
-    await runner.stop()
-    assert runner._task is None
-
-
-@pytest.mark.asyncio
-async def test_runner_start_is_idempotent():
-    svc, _ = _service()
-    runner = ApprovalSweepRunner(svc, interval_seconds=60)
-    await runner.start()
-    task1 = runner._task
-    await runner.start()  # second call should be no-op
-    assert runner._task is task1
-    await runner.stop()
-
-
-@pytest.mark.asyncio
-async def test_runner_stop_is_idempotent():
-    svc, _ = _service()
-    runner = ApprovalSweepRunner(svc, interval_seconds=60)
-    await runner.start()
-    await runner.stop()
-    await runner.stop()  # should not raise
-
-
-@pytest.mark.asyncio
-async def test_runner_stop_cancels_running_task():
-    """stop() must cancel the asyncio task so no orphaned task remains."""
-    svc, _ = _service()
-    runner = ApprovalSweepRunner(svc, interval_seconds=60)
-    await runner.start()
-    task = runner._task
-    assert task is not None
-    assert not task.done()
-    await runner.stop()
-    assert runner._task is None
-    assert task.cancelled() or task.done()
-
-
-@pytest.mark.asyncio
-async def test_runner_executes_sweep_on_tick():
-    svc, repo = _service()
-    await svc.record_required_approval(
-        tenant_id="t1",
-        requester_user_id="u1",
-        tool_name="tool_a",
-        tool_version="1",
-        risk_level="high",
-        input_summary="{}",
-        arguments_digest="a" * 64,
-    )
-    svc._test_advance(25.0)
-    runner = ApprovalSweepRunner(svc, interval_seconds=0.1)
-    await runner.start()
-    # Wait for at least one sweep cycle
-    await asyncio.sleep(0.3)
-    await runner.stop()
-    for row in repo.rows.values():
-        assert row.status == ApprovalStatus.EXPIRED
-
-
-@pytest.mark.asyncio
-async def test_runner_continues_after_repository_error():
-    """Sweep loop must not die on transient DB errors."""
-    svc, repo = _service()
-    runner = ApprovalSweepRunner(svc, interval_seconds=0.05)
-
-    # Make the repository fail once, then succeed
-    call_count = 0
-    original = repo.expire_stale_approvals
-
-    async def flaky():
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            raise RuntimeError("transient DB error")
-        return await original()
-
-    repo.expire_stale_approvals = flaky
-
-    await runner.start()
-    # Polled, not a fixed sleep: a loaded machine may be slow to sweep twice.
-    for _ in range(100):
-        if call_count >= 2:
-            break
-        await asyncio.sleep(0.05)
-    # Loop is still running (not crashed by the error)
-    assert not runner._task.done()
-    await runner.stop()
-    assert call_count >= 2
-
-
-@pytest.mark.asyncio
-async def test_sweep_loop_responds_to_stop_event():
-    """_sweep_loop terminates promptly when stop_event is set."""
-    svc, _ = _service()
-    stop_event = asyncio.Event()
-    call_count = 0
-    original_sweep = svc.sweep_expired_approvals
-
-    async def counting_sweep():
-        nonlocal call_count
-        call_count += 1
-        return await original_sweep()
-
-    svc.sweep_expired_approvals = counting_sweep
-
-    loop_task = asyncio.create_task(_sweep_loop(svc, interval_seconds=0.05, stop_event=stop_event))
-    await asyncio.sleep(0.15)
-    assert not loop_task.done()  # loop is still running
-    stop_event.set()
-    await asyncio.wait_for(loop_task, timeout=2)
-    assert loop_task.done()  # loop has terminated
-    # Should have run at least once before stopping
-    assert call_count >= 1

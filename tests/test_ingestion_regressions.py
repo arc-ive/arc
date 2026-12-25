@@ -11,7 +11,6 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from arc.api.routes import knowledge as knowledge_routes
 from arc.api.routes import webhooks as webhook_routes
 from arc.db.connection import ArcDatabase, NotFoundError
 from arc.domain.models import (
@@ -36,7 +35,7 @@ from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
 from arc.repositories.tenancy import PostgreSQLTenantRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
-from arc.services import llm_pricing
+from arc.services import job_handlers, llm_pricing
 from arc.services.connector_providers.base import ProviderCredential
 from arc.services.connector_providers.github import GitHubProviderAdapter
 from arc.services.connector_providers.linear import LinearProviderAdapter
@@ -46,11 +45,15 @@ from arc.services.connector_providers.slack import SlackProviderAdapter
 from arc.services.connector_sync import ConnectorSyncError, ConnectorSyncService
 from arc.services.document_extraction import EmptyExtractionError
 from arc.services.embeddings import DeterministicEmbeddingProvider, EmbeddingError
+from arc.services.jobs import DoNotRetry
 from arc.services.knowledge import KnowledgeService
 from arc.services.retrieval import RetrievalService
 from arc.services.webhook_config import WebhookEndpointStore
-from arc.services.webhook_pipeline import WebhookPipelineService, WebhookProcessingError
-from arc.services.webhook_retry_sweep import _process_retryable_for_tenant
+from arc.services.webhook_pipeline import (
+    WebhookPipelineService,
+    WebhookProcessingError,
+    _process_retryable_for_tenant,
+)
 
 
 def _unique(prefix: str) -> str:
@@ -282,7 +285,7 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
 
     def vector(weights):
         values = [*weights, *(random.uniform(-0.3, 0.3) for _ in range(32))]
-        return "[" + ",".join(map(str, values + [0.0] * (1536 - len(values)))) + "]"
+        return "[" + ",".join(map(str, values + [0.0] * (1024 - len(values)))) + "]"
 
     async with db._connection_pool.acquire() as conn:
         for owner, weights, count in ((crowd.id, (1, 0), 300), (tenant.id, (0.2, 1), 3)):
@@ -310,7 +313,7 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
     fresh = ArcDatabase(db.database_url)
     try:
         await fresh.connect()
-        query = [1.0] + [0.0] * 1535
+        query = [1.0] + [0.0] * 1023
         matches = await PostgreSQLKnowledgeChunkRepository(fresh).search(tenant.id, query, 3)
         assert len(matches) == 3
     finally:
@@ -408,19 +411,15 @@ async def test_upload_applies_the_configured_ocr_page_limit(monkeypatch):
         raise EmptyExtractionError("nothing")
 
     monkeypatch.setenv("OCR_MAX_PAGES", "3")
-    monkeypatch.setattr(knowledge_routes, "extract_document", extract)
-    monkeypatch.setattr(knowledge_routes, "app_context", MagicMock())
-    upload = SimpleNamespace(filename="scan.pdf", read=AsyncMock(side_effect=[b"x", b""]))
+    monkeypatch.setattr(job_handlers, "extract", extract)
+    monkeypatch.setattr(job_handlers, "AuthorizationService", MagicMock())
+    tenant_contexts = SimpleNamespace(create_tenant_context=AsyncMock(return_value=_context("t")))
+    jobs = MagicMock()
+    jobs.repository.get_upload = AsyncMock(
+        return_value=SimpleNamespace(data=b"x", filename="scan.pdf")
+    )
+    handle = job_handlers.upload_handler(tenant_contexts, jobs, MagicMock(), lambda: None)
 
-    with pytest.raises(HTTPException):
-        await knowledge_routes.upload_knowledge_document(
-            "t",
-            SimpleNamespace(headers={}),
-            upload,
-            KnowledgeSource.POLICY,
-            None,
-            None,
-            _context("t"),
-            MagicMock(),
-        )
+    with pytest.raises(DoNotRetry):
+        await handle(SimpleNamespace(id="j", tenant_id="t", created_by="u", payload={}))
     assert seen == [3]
