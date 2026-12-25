@@ -213,6 +213,7 @@ class ObservabilityService:
                 "failed": skills.failed,
                 "approval_required": skills.approval_required,
                 "denied": skills.denied,
+                "refused": skills.refused,
             },
             "connectors": {
                 "total_syncs": connectors.total_syncs,

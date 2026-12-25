@@ -101,6 +101,8 @@ export function SkillPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [action, setAction] = useState(null)
+  // The draft that was on screen when the dialog opened: a newer one was never read.
+  const [reviewed, setReviewed] = useState(null)
   const skills = `/app/t/${encodeURIComponent(tenantId)}/skills`
   const key = queryKeys.skill(tenantId, skillId)
 
@@ -132,7 +134,7 @@ export function SkillPage() {
       description: 'It becomes the version that runs.',
       noteLabel: 'Note (optional)',
       confirm: 'Publish',
-      run: (note) => publishVersion(tenantId, skillId, draft.version, note),
+      run: (note) => publishVersion(tenantId, skillId, reviewed, note),
     },
     reject: {
       title: 'Reject this draft',
@@ -140,7 +142,7 @@ export function SkillPage() {
       noteLabel: 'Note (optional)',
       confirm: 'Reject draft',
       variant: 'danger',
-      run: (note) => rejectVersion(tenantId, skillId, draft.version, note),
+      run: (note) => rejectVersion(tenantId, skillId, reviewed, note),
     },
     dismiss: {
       title: 'Dismiss the review flag',
@@ -151,7 +153,7 @@ export function SkillPage() {
     },
     delete: {
       title: 'Delete this procedure',
-      description: 'Its versions and runs are deleted too. This cannot be undone.',
+      description: 'Its drafts are deleted too. This cannot be undone.',
       confirm: 'Delete',
       variant: 'danger',
       run: () => deleteSkill(tenantId, skillId),
@@ -159,6 +161,7 @@ export function SkillPage() {
   }
   const open = (name) => {
     mutation.reset()
+    setReviewed(draft?.version)
     setAction(name)
   }
 

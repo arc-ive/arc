@@ -44,11 +44,11 @@ from arc.domain.models import (
     WebhookEventStatus,
 )
 from arc.repositories import TenantRepository, WebhookEventRepository
+from arc.repositories.skills import SkillStateError
 from arc.security.authorization import AuthorizationService
 from arc.security.models import ApplicationRole, AuthenticatedPrincipal
 from arc.services.pii import PiiGuardService
 from arc.services.skill_execution import SkillExecutionService
-from arc.services.tools import ToolDeniedError
 from arc.services.webhook_config import WebhookEndpointStore
 
 logger = logging.getLogger("arc.services.webhook_pipeline")
@@ -68,8 +68,6 @@ _ERROR_UNKNOWN_ACTION_TYPE = "unknown_action_type"
 _ERROR_CONFIGURATION = "configuration_error"
 _ERROR_DOWNSTREAM = "downstream_execution_error"
 _ERROR_INTERNAL = "pipeline_internal_error"
-_ERROR_DISALLOWED_TOOL = "disallowed_tool"
-_ERROR_AUTHORIZATION = "authorization_error"
 
 # Retry configuration defaults.
 DEFAULT_MAX_RETRIES = 5
@@ -84,8 +82,6 @@ _PERMANENT_ERROR_KINDS = frozenset(
         _ERROR_NO_ACTION,
         _ERROR_UNKNOWN_ACTION_TYPE,
         _ERROR_CONFIGURATION,
-        _ERROR_DISALLOWED_TOOL,
-        _ERROR_AUTHORIZATION,
     }
 )
 
@@ -96,12 +92,12 @@ _DEAD_LETTER_ERROR_KINDS = frozenset(
     {
         "tool_denied",
         "approval_required",
-        "invalid_approval",
-        "inactive_skill",
-        "precondition_failed",
-        "invalid_skill_inputs",
         "invalid_input",
         "unknown_tool",
+        "missing_value",
+        "verification_failed",
+        "role_not_allowed",
+        "resume_unavailable",
         "capability_disabled",
     }
 )
@@ -425,34 +421,23 @@ class WebhookPipelineService:
 
         # Delegate to the existing Skill execution boundary.
         try:
-            result = await self._skill_execution_service.execute(
+            run = await self._skill_execution_service.run(
                 context,
                 principal,
                 action.skill_id,
-                action.tool_calls,
-                action.satisfied_conditions,
+                action.inputs,
                 authorization,
-                skill_inputs=action.skill_inputs,
                 idempotency_key=idempotency_key,
             )
-        except (ValueError, NotFoundError) as exc:
+        except (ValueError, NotFoundError, SkillStateError) as exc:
             raise WebhookProcessingError(
                 _ERROR_CONFIGURATION,
                 f"Skill execution configuration error: {_ERROR_CONFIGURATION}",
             ) from exc
-        except ToolDeniedError as exc:
-            # F1 fix: ToolDeniedError from authorization or policy is
-            # permanent — never retry. Maps to authorization_error or
-            # disallowed_tool depending on the underlying cause.
-            error_kind = _ERROR_AUTHORIZATION
-            raise WebhookProcessingError(
-                error_kind,
-                f"Tool execution denied: {error_kind}",
-            ) from exc
 
-        # Any non-success status from SkillExecutionService is a failure.
-        if result.status is not SkillExecutionStatus.SUCCEEDED:
-            error_kind = result.error_kind or _ERROR_DOWNSTREAM
+        # A company rule that said no is an answer, not a failure.
+        if run.status not in (SkillExecutionStatus.SUCCEEDED, SkillExecutionStatus.REFUSED):
+            error_kind = run.error_kind or run.status.value
             raise WebhookProcessingError(
                 error_kind,
                 f"Skill execution failed: {error_kind}",

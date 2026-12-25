@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from arc.api.context import app_context
-from arc.api.routes.common import _require_path_tenant_matches_context, _resume_skill_run
+from arc.api.routes.common import _require_path_tenant_matches_context, skill_errors
 from arc.api.schemas import (
     AUTHENTICATED_ERROR_RESPONSES,
     AgentResumeRequest,
@@ -30,7 +30,6 @@ from arc.security.dependencies import (
 )
 from arc.security.models import AuthenticatedPrincipal
 from arc.services.agent import AgentExecutionService
-from arc.services.skill_execution import SkillExecutionService
 
 router = APIRouter()
 
@@ -38,16 +37,23 @@ router = APIRouter()
 def _agent_run_response(result: AgentExecutionResult) -> Dict[str, Any]:
     """Serialize an AgentExecutionResult for the API response envelope.
 
-    Steps preserve the bounded orchestration outcomes; no raw model
-    output, exceptions, or internal details cross this boundary.
+    No raw model output, exceptions, or internal details cross this
+    boundary, except a question the model asks the person.
     """
-    response = {
+    return {
         "id": result.id,
         "tenant_id": result.tenant_id,
         "principal_id": result.principal_id,
         "goal": result.goal,
         "status": result.status.value,
         "error_kind": result.error_kind,
+        "reason": result.reason,
+        "approval_id": result.approval_id,
+        "question": result.question,
+        "missing_inputs": [
+            item.model_dump(include={"name", "label", "type", "choices", "required"})
+            for item in result.missing_inputs
+        ],
         "steps": [
             {
                 "sequence": step.sequence,
@@ -55,14 +61,14 @@ def _agent_run_response(result: AgentExecutionResult) -> Dict[str, Any]:
                 "skill_name": step.skill_name,
                 "status": step.status.value,
                 "error_kind": step.error_kind,
+                "run_id": step.run_id,
+                "reason": step.reason,
+                "outputs": step.outputs,
             }
             for step in result.steps
         ],
         "created_at": result.created_at.isoformat(),
     }
-    if result.approval_id is not None:
-        response["approval_id"] = result.approval_id
-    return response
 
 
 async def _require_tenant_permission_from_body(
@@ -133,9 +139,10 @@ async def run_agent(
             "goal": "<agent goal>"
         }
 
-    Controlled outcomes (succeeded, failed, approval_required,
-    max_steps_reached) are returned as structured 200 responses;
-    malformed request metadata is rejected with 400.
+    Controlled outcomes (every ``AgentRunStatus``) are returned as
+    structured 200 responses; malformed request metadata is rejected with
+    400. ``approval_required`` and ``needs_input`` continue through
+    ``/agent/runs/resume``.
     """
     tenant_id = body.tenant_id
     _require_path_tenant_matches_context(tenant_id, context)
@@ -161,17 +168,11 @@ async def resume_agent_execution(
     context: TenantContext = Depends(_require_tenant_permission_from_body),
     principal: AuthenticatedPrincipal = Depends(get_authenticated_principal),
     authorization: AuthorizationService = Depends(get_authorization_service),
-    execution_service: SkillExecutionService = Depends(lambda: app_context.skill_execution_service),
+    agent_service: AgentExecutionService = Depends(lambda: app_context.agent_service),
 ) -> Dict[str, Any]:
-    """Resume the caller's own stopped run after human approval.
-
-    Same contract as the Skill resume endpoint, without needing the
-    ``skill_id``. The LLM is not consulted again: the stored run is
-    continued. Whether tool calls count as made through the Agent also
-    comes from that record, not from the use of this endpoint.
-
-    Requires ``agent:execute`` and a trusted X-10 tenant context.
-    """
-    return await _resume_skill_run(
-        context, principal, authorization, execution_service, body, body.skill_id
-    )
+    """Continue the caller's own Agent run: with an answer, or after its approval was decided."""
+    with skill_errors():
+        result = await agent_service.resume(
+            context, principal, body.run_id, authorization, answer=body.answer
+        )
+    return _agent_run_response(result)

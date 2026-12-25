@@ -17,7 +17,6 @@ from arc.services.skill_extraction import DocumentGoneError, split_text
 from arc.services.skill_extraction_prompts import find_procedures
 from arc.services.skill_sources import quote_stands, unsupported_numbers
 from tests.conftest import run_jobs
-from tests.skill_fakes import FakeSkillService
 from tests.test_tenant_isolation_matrix import _auth, _two_tenants
 
 POLICY = """# Refunds
@@ -76,14 +75,12 @@ class ScriptedModel:
 
 @pytest.fixture
 async def world(client, repositories, make_token, authorization_override, monkeypatch):
-    """Two companies, the app with a scripted model, and the in-memory skill service."""
+    """Two companies and the app with a scripted model."""
     tenant, token, other, other_token = await _two_tenants(
         client, repositories, make_token, authorization_override
     )
-    skills, model = FakeSkillService(), ScriptedModel()
-    monkeypatch.setattr(app_context.skill_extraction_service, "skill_service", skills)
+    model = ScriptedModel()
     monkeypatch.setattr(app_context.skill_extraction_service, "llm_provider", model)
-    monkeypatch.setattr(app_context.knowledge_service, "skill_service", skills)
 
     def call(method, path, body=None, who=token, company=tenant.id):
         return client.request(method, f"/tenants/{company}{path}", headers=_auth(who), json=body)
@@ -105,7 +102,6 @@ async def world(client, repositories, make_token, authorization_override, monkey
         tenant=tenant,
         other=other,
         other_token=other_token,
-        skills=skills,
         model=model,
         call=call,
         add=add,
@@ -116,8 +112,19 @@ async def world(client, repositories, make_token, authorization_override, monkey
     await tenant_repo.delete(other.id)
 
 
+def _skills(world):
+    async def read():
+        context = TenantContext(
+            tenant_id=world.tenant.id, tenant_name="t", user_id="u", role=UserRole.MEMBER
+        )
+        with tenant_scope(world.tenant.id):
+            return await app_context.skill_service.list_skills(context)
+
+    return world.client.portal.call(read)
+
+
 def _only_skill(world):
-    (skill,) = world.skills.skills.values()
+    (skill,) = _skills(world)
     return skill
 
 
@@ -142,6 +149,15 @@ def test_a_policy_becomes_a_draft_with_its_sources(world):
     assert approval.message == "Refund {inputs.amount} rupees?"
     usage = world.call("GET", "/observability/llm-usage/records?call_type=extract_skill")
     assert usage.json()["total"] == 2
+
+
+def test_a_misread_number_is_pointed_out_to_the_reviewer(world):
+    misread = {**WINDOW, "must": ["delivered_on within_days 60"]}
+    world.extract([world.add(POLICY)], FOUND, _rules(misread))
+
+    draft = world.call("GET", f"/skills/{_only_skill(world).id}").json()["draft"]
+    assert draft["hints"] == ["Refund window: the number 60 is not in the quoted text."]
+    assert draft["problems"] == []
 
 
 def test_a_quote_that_is_not_in_the_text_drops_the_rule(world):
@@ -184,7 +200,7 @@ def test_a_quote_that_is_not_in_the_text_drops_the_rule(world):
 def test_a_skill_that_lost_an_essential_rule_is_not_saved(world, rules):
     job = world.extract([world.add(POLICY)], FOUND, _rules(*rules))
 
-    assert not world.skills.skills
+    assert not _skills(world)
     assert job["status"] == "succeeded"
     assert job["result"]["dropped_rules"] == 1
     assert job["result"]["problems"][0]["name"] == "Refund an order"
@@ -231,7 +247,7 @@ def test_a_broken_reply_gets_one_repair_with_the_error(world):
 def test_two_unusable_replies_are_reported_and_nothing_is_saved(world):
     job = world.extract([world.add(POLICY)], FOUND, "no", "still no")
 
-    assert not world.skills.skills
+    assert not _skills(world)
     assert "no usable reply" in job["result"]["problems"][0]["reason"]
 
 
@@ -239,7 +255,8 @@ def test_an_unchanged_document_creates_nothing_and_a_changed_one_a_new_draft(wor
     document = world.add(POLICY)
     world.extract([document], FOUND, _rules(WINDOW, APPROVAL))
     skill = _only_skill(world)
-    skill.published, skill.draft = skill.draft, None
+    published = world.call("POST", f"/skills/{skill.id}/versions/1/publish", {})
+    assert published.status_code == 200, published.text
 
     # Same version: the model is not even asked.
     job = world.extract([document])
@@ -249,7 +266,7 @@ def test_an_unchanged_document_creates_nothing_and_a_changed_one_a_new_draft(wor
     # Another part of the text changed: the model is asked, the rules are the same.
     world.call("PUT", f"/knowledge/{document}", {"content": POLICY + "\nThank you."})
     job = world.extract([document], FOUND, _rules(WINDOW, APPROVAL))
-    assert (job["result"]["skills"], skill.draft) == ([], None)
+    assert (job["result"]["skills"], _only_skill(world).draft) == ([], None)
 
     # The rule changed: a new draft of the same skill, also under another name.
     world.call("PUT", f"/knowledge/{document}", {"content": POLICY.replace("30", "14")})
@@ -258,6 +275,7 @@ def test_an_unchanged_document_creates_nothing_and_a_changed_one_a_new_draft(wor
     changed = {**WINDOW, "quotes": quotes, "must": ["delivered_on within_days 14"]}
     job = world.extract([document], renamed, _rules(changed, APPROVAL))
     assert job["result"]["skills"] == [{"id": skill.id, "name": "Refund an order"}]
+    skill = _only_skill(world)
     assert skill.draft.definition.steps[0].require[0].right == 14
     assert skill.published.definition.steps[0].require[0].right == 30
 
@@ -266,12 +284,14 @@ def test_a_draft_a_person_is_editing_is_not_overwritten(world):
     document = world.add(POLICY)
     world.extract([document], FOUND, _rules(WINDOW))
     skill = _only_skill(world)
-    skill.draft.origin = "person"
-    before = skill.draft
+    mine = {"definition": skill.draft.definition.model_dump(mode="json")}
+    assert world.call("PUT", f"/skills/{skill.id}/draft", mine).status_code == 200
+    before = _only_skill(world).draft
     world.call("PUT", f"/knowledge/{document}", {"content": POLICY + "\nNew."})
     job = world.extract([document], FOUND, _rules(WINDOW, APPROVAL))
 
-    assert skill.draft is before
+    assert before.origin == "person"
+    assert _only_skill(world).draft == before
     assert "person is editing" in job["result"]["problems"][0]["reason"]
 
 
@@ -406,14 +426,14 @@ def test_versions_keep_what_a_document_said_until_it_is_deleted(world):
 def test_a_skill_is_flagged_only_when_words_it_quotes_disappear(world):
     document = world.add(POLICY)
     world.extract([document], FOUND, _rules(WINDOW))
-    skill = _only_skill(world)
-
     world.call("PUT", f"/knowledge/{document}", {"content": "Hello.\n" + POLICY})
-    assert world.skills.flags == []
+    assert _only_skill(world).needs_review is None
     world.call("PUT", f"/knowledge/{document}", {"content": POLICY.replace("30", "14")})
-    assert [flag[:2] for flag in world.skills.flags] == [(skill.id, document)]
+    review = _only_skill(world).needs_review
+    assert review["document_id"] == document
+    assert "no longer in Refund policy" in review["reason"]
     world.call("DELETE", f"/knowledge/{document}")
-    assert "removed" in world.skills.flags[1][2]
+    assert "removed" in _only_skill(world).needs_review["reason"]
 
 
 def test_an_employee_can_neither_extract_nor_resolve(world, authorization_override):

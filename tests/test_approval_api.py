@@ -310,6 +310,8 @@ class TestResponseMinimizationAndIsolation:
             "decided_by_user_id",
             "consumed_at",
             "skill_id",
+            "run_id",
+            "agent_run_id",
         }
         serialized = str(body)
         assert _DIGEST not in serialized

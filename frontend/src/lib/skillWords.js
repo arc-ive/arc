@@ -73,7 +73,7 @@ export function describeCondition({ left, op, right }, definition) {
   const label = referenceLabel(left, definition)
   const subject = label.charAt(0).toUpperCase() + label.slice(1)
   if (op === 'exists') return `${subject} has a value`
-  if (op === 'within_days') return `${subject} is within the last ${right} days`
+  if (op === 'within_days') return `${subject} is within the last ${describeValue(right, definition)} days`
   if (op === 'in') {
     return `${subject} is one of ${listOf([right].flat().map((v) => describeValue(v, definition)))}`
   }

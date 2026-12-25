@@ -38,18 +38,20 @@ def _result(status=AgentRunStatus.SUCCEEDED, **overrides) -> AgentExecutionResul
 
 
 class TestAgentDecisionParsing:
-    def test_valid_decision_parses(self):
-        decision = AgentDecision.parse(
+    def test_the_three_decisions_parse(self):
+        run = AgentDecision.parse(
             {
+                "action": "run",
                 "skill_id": "skill-1",
-                "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
-                "satisfied_preconditions": ["health_degraded"],
+                "inputs": {"order": "A-1", "amount": 5, "vip": None},
+                "evidence": {"day": "yesterday"},
             }
         )
-        assert decision is not None
-        assert decision.skill_id == "skill-1"
-        assert decision.tool_calls == [{"tool_name": "check_service_health", "input": {}}]
-        assert decision.satisfied_preconditions == ["health_degraded"]
+        assert (run.skill_id, run.inputs["order"]) == ("skill-1", "A-1")
+        assert run.evidence == {"day": "yesterday"}
+        assert AgentDecision.parse({"action": "run", "skill_id": "s"}).inputs == {}
+        assert AgentDecision.parse({"action": "ask", "question": " Which? "}).question == "Which?"
+        assert AgentDecision.parse({"action": "finish"}).action == "finish"
 
     @pytest.mark.parametrize(
         "raw",
@@ -58,37 +60,23 @@ class TestAgentDecisionParsing:
             "skill-1",
             42,
             {},
-            {"skill_id": "s", "tool_calls": []},
-            {"skill_id": "s", "satisfied_preconditions": []},
-            {"tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "s",
-                "tool_calls": [],
-                "satisfied_preconditions": [],
-                "reason": "injected",
-            },
-            {"skill_id": "", "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "   ",
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [],
-            },
-            {"skill_id": 7, "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": []},
-            {
-                "skill_id": "x" * 256,
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [],
-            },
-            {"skill_id": "s", "tool_calls": {}, "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": ["call"], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [None], "satisfied_preconditions": []},
-            {"skill_id": "s", "tool_calls": [{"tool_name": "t"}], "satisfied_preconditions": "ok"},
-            {
-                "skill_id": "s",
-                "tool_calls": [{"tool_name": "t"}],
-                "satisfied_preconditions": [42],
-            },
+            {"action": "delete"},
+            {"action": ["run"]},
+            {"skill_id": "s", "inputs": {}},
+            {"action": "run"},
+            {"action": "run", "skill_id": "   "},
+            {"action": "run", "skill_id": 7},
+            {"action": "run", "skill_id": "x" * 256},
+            {"action": "run", "skill_id": "s", "inputs": []},
+            {"action": "run", "skill_id": "s", "inputs": {"order": ["A"]}},
+            {"action": "run", "skill_id": "s", "inputs": {"order": {"tenant_id": "b"}}},
+            {"action": "run", "skill_id": "s", "evidence": {"day": 3}},
+            {"action": "run", "skill_id": "s", "inputs": {}, "tool_calls": [{"tool_name": "t"}]},
+            {"action": "ask"},
+            {"action": "ask", "question": ""},
+            {"action": "ask", "question": "x" * 501},
+            {"action": "ask", "question": "Which?", "skill_id": "s"},
+            {"action": "finish", "skill_id": "s"},
         ],
     )
     def test_malformed_decisions_fail_closed_to_none(self, raw):

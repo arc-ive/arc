@@ -63,9 +63,11 @@ def _approval_payload(approval) -> Dict[str, Any]:
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
         "decided_by_user_id": approval.decided_by_user_id,
         "consumed_at": approval.consumed_at.isoformat() if approval.consumed_at else None,
-        # Set when a Skill run stopped on this approval: once approved, resume
-        # that run instead of calling the tool.
+        # Set while a Skill run waits for this: once decided, continue that run, or the
+        # Agent run it is part of, instead of calling the tool.
         "skill_id": approval.skill_id,
+        "run_id": approval.run_id,
+        "agent_run_id": approval.agent_run_id,
     }
 
 

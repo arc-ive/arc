@@ -400,6 +400,39 @@ class PiiGuardService:
         ]
         return PiiResult(sanitized_text=anonymized_text, detections=detections)
 
+    def pseudonymize(self, text: str, known: Dict[str, str]) -> str:
+        """Replace each detection with a numbered placeholder such as ``<PERSON_1>``.
+
+        ``known`` maps placeholders to real values and grows with every call, so the same
+        value keeps its placeholder. It holds the personal data: never log it or send it on.
+        Fails closed like ``sanitize``.
+        """
+        if not text or self.config.enabled_categories == set():
+            return text
+        spans: List[List[Any]] = []
+        for found in sorted(self._analyze(text), key=lambda item: (item.start, -item.end)):
+            if spans and found.start < spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], found.end)
+            else:
+                spans.append([found.start, found.end, found.entity_type])
+        by_value = {value: placeholder for placeholder, value in known.items()}
+        parts, position = [], 0
+        for start, end, entity_type in spans:
+            value = text[start:end]
+            if value not in by_value:
+                number = 1 + sum(key.startswith(f"<{entity_type}_") for key in known)
+                by_value[value] = f"<{entity_type}_{number}>"
+                known[by_value[value]] = value
+            parts += [text[position:start], by_value[value]]
+            position = end
+        masked = "".join(parts) + text[position:]
+        # The analyzer can miss a value it found elsewhere.
+        for value in sorted(by_value, key=len, reverse=True):
+            masked = re.sub(
+                rf"(?<!\w){re.escape(value)}(?!\w)", lambda _, new=by_value[value]: new, masked
+            )
+        return masked
+
     def _confirmed_in_a_sentence(self, label: str, results: Any) -> Any:
         prefix, suffix = _LABEL_FRAME
         confirmed = [

@@ -371,7 +371,7 @@ def _redact_string(value: str) -> str:
     return result
 
 
-def _redact(value: Any) -> Any:
+def redact(value: Any) -> Any:
     """Replace sensitive values with a safe marker.
 
     Data minimization for execution records:
@@ -394,12 +394,12 @@ def _redact(value: Any) -> Any:
             key: (
                 "[REDACTED]"
                 if isinstance(key, str) and key.lower() in _SENSITIVE_KEYS
-                else _redact(item)
+                else redact(item)
             )
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [_redact(item) for item in value]
+        return [redact(item) for item in value]
     if isinstance(value, str):
         return _redact_string(value)
     return value
@@ -419,7 +419,7 @@ def _summarize(value: Any, max_length: int = 512) -> str:
     sensitive values and would bypass the keyed redaction policy.
     """
     try:
-        encoded = json.dumps(_redact(value), sort_keys=True, default=str, ensure_ascii=True)
+        encoded = json.dumps(redact(value), sort_keys=True, default=str, ensure_ascii=True)
     except (TypeError, ValueError, RecursionError):
         encoded = f"[unserializable {type(value).__name__} payload redacted]"
     return encoded[:max_length]
@@ -748,6 +748,7 @@ class ToolExecutionService:
         approval_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         via_agent: bool = False,
+        approval_message: Optional[str] = None,
     ) -> ToolExecutionResult:
         """Execute an approved tool flow.
 
@@ -959,7 +960,12 @@ class ToolExecutionService:
                         tool_name=tool.name,
                         tool_version=tool.version,
                         risk_level=tool.risk_level.value,
-                        input_summary=_summarize(raw_input),
+                        input_summary=_summarize(
+                            {"message": approval_message, "input": raw_input}
+                            if approval_message
+                            else raw_input,
+                            max_length=2000 if approval_message else 512,
+                        ),
                         arguments_digest=arguments_digest,
                         encrypted_input=encrypted_input,
                         input_key_version=input_key_version,
@@ -1012,7 +1018,7 @@ class ToolExecutionService:
                 return ToolExecutionResult(
                     tool_name=tool.name,
                     tool_version=tool.version,
-                    output={},  # Output not stored in full; idempotent skip.
+                    output=self._earlier_output(prior),
                 )
 
         if tool.is_external_action and self.external_action_service is None:
@@ -1061,6 +1067,7 @@ class ToolExecutionService:
             input_summary=_summarize(input_data),
             output_summary=_summarize(output),
             idempotency_key=idempotency_key,
+            encrypted_output=self._encrypted_output(output) if idempotency_key else None,
         )
         return ToolExecutionResult(
             tool_name=tool.name,
@@ -1095,6 +1102,22 @@ class ToolExecutionService:
             required = (required - {TOOL_EXECUTE}) | {AGENT_EXECUTE}
         return all(authorization.has_permission(principal, permission) for permission in required)
 
+    def _encrypted_output(self, output: Dict[str, Any]) -> Optional[bytes]:
+        """What a repeated call will return. The action happened, so this never raises."""
+        if self.encryption_service is None:
+            return None
+        try:
+            return self.encryption_service.encrypt(json.dumps(output, default=str))[0]
+        except Exception:
+            logger.warning("tool_output_not_stored")
+            return None
+
+    def _earlier_output(self, record: ToolExecutionRecord) -> Dict[str, Any]:
+        """The stored output of the first call, or nothing without an encryption key."""
+        if record.encrypted_output is None or self.encryption_service is None:
+            return {}
+        return json.loads(self.encryption_service.decrypt(record.encrypted_output))
+
     async def _record_success(
         self,
         context: TenantContext,
@@ -1103,6 +1126,7 @@ class ToolExecutionService:
         input_summary: str,
         output_summary: str,
         idempotency_key: Optional[str] = None,
+        encrypted_output: Optional[bytes] = None,
     ) -> None:
         if self.pii_guard is not None:
             try:
@@ -1123,6 +1147,7 @@ class ToolExecutionService:
                 input_summary=input_summary,
                 output_summary=output_summary,
                 idempotency_key=idempotency_key,
+                encrypted_output=encrypted_output,
             )
         )
 

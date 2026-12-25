@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -75,7 +75,7 @@ function serve({ skill = SKILL, run = RUN } = {}) {
 
 function renderAt(path) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/app/t/t1/${path}`]}>
         <Routes>
@@ -85,6 +85,7 @@ function renderAt(path) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 
 beforeEach(() => {
@@ -115,6 +116,23 @@ describe('reviewing a draft', () => {
       expect(mockPost).toHaveBeenCalledWith('/tenants/t1/skills/s1/versions/2/publish', {
         note: undefined,
       }),
+    )
+  })
+
+  it('publishes the version that was read, not one that arrived meanwhile', async () => {
+    serve()
+    mockPost.mockResolvedValue({ data: SKILL })
+    const client = renderAt('skills/s1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+    serve({ skill: { ...SKILL, draft_version: 3, draft: { ...SKILL.draft, version: 3 } } })
+    await client.refetchQueries()
+    await screen.findByText('Draft version 3')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Publish' }))
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        '/tenants/t1/skills/s1/versions/2/publish',
+        expect.anything(),
+      ),
     )
   })
 

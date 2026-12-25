@@ -13,6 +13,8 @@ these tests cover the repository boundary itself.
 import uuid
 from datetime import datetime, timezone
 
+from skill_support import definition
+
 from arc.domain.models import (
     AgentRunRecord,
     AgentRunRecordStep,
@@ -24,11 +26,13 @@ from arc.domain.models import (
     KnowledgeDocument,
     KnowledgeSource,
     Membership,
-    Skill,
+    SkillVersion,
+    SkillVersionStatus,
     Tenant,
     User,
     UserRole,
 )
+from arc.domain.skill_definition import SkillDefinition
 from arc.repositories import DEFAULT_LIST_LIMIT
 from arc.repositories.capabilities import PostgreSQLCapabilityRepository
 from arc.repositories.connector_credentials import PostgreSQLConnectorCredentialRepository
@@ -204,6 +208,20 @@ class TestTenantUserListLimits:
             await tenant_repo.delete(other_tenant.id)
 
 
+def _draft(name: str) -> SkillVersion:
+    return SkillVersion(
+        skill_id=_unique("skill"),
+        version=1,
+        name=name,
+        purpose="test",
+        definition=SkillDefinition.model_validate(definition()),
+        status=SkillVersionStatus.DRAFT,
+        origin="person",
+        created_by="user-1",
+        created_at=datetime.now(timezone.utc),
+    )
+
+
 class TestSkillsListLimit:
     async def test_bounded_newest_first_with_isolation(self, db):
         tenant_repo, tenant = await _tenant(db)
@@ -211,17 +229,8 @@ class TestSkillsListLimit:
         repo = PostgreSQLSkillRepository(db)
         try:
             for i in range(3):
-                await repo.create(
-                    Skill(
-                        id=_unique("skill"),
-                        tenant_id=tenant.id,
-                        name=f"Skill {i}",
-                        purpose="test",
-                    )
-                )
-            await repo.create(
-                Skill(id=_unique("skill"), tenant_id=other.id, name="Other", purpose="test")
-            )
+                await repo.create(tenant.id, _draft(f"Skill {i}"))
+            await repo.create(other.id, _draft("Other"))
             rows = await repo.list_for_tenant(tenant.id)
             assert len(rows) == 3
             assert all(s.tenant_id == tenant.id for s in rows)

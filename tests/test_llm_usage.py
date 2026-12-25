@@ -1009,13 +1009,13 @@ class TestAgentServiceUsageRecording:
 
         obs_service = AsyncMock()
 
-        # Fake LLM provider: returns None on first call to end the loop
+        # Fake LLM provider: finishes at once
         from arc.services.llm import SkillSelectingLlm
 
         llm_provider = MagicMock(spec=SkillSelectingLlm)
         llm_provider.skill_decision_capable = True
 
-        def _propose_skill(goal, snapshot):
+        def _propose_skill(goal, snapshot, history):
             _current_llm_usage.set(
                 LlmUsageReport(
                     provider="openrouter",
@@ -1026,7 +1026,7 @@ class TestAgentServiceUsageRecording:
                     latency_ms=80,
                 )
             )
-            return None  # decline => ends the run
+            return {"action": "finish"}
 
         llm_provider.propose_skill.side_effect = _propose_skill
 
