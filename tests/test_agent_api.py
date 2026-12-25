@@ -253,6 +253,7 @@ class TestAgentRuns:
             "error_kind",
             "run_id",
             "reason",
+            "inputs",
             "outputs",
         }
 

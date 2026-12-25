@@ -156,12 +156,13 @@ class SkillExecutionService:
                 )
                 for step in definition.steps
             ],
+            inputs=values["inputs"],
             agent_run_id=agent_run_id,
         )
-        await self.run_repo.create(run)
         session = _Session(
             context, principal, authorization, run, definition, values, idempotency_key
         )
+        await self.run_repo.create(await self._masked(session))
         return await self._advance(session, 0)
 
     async def resume(
@@ -225,6 +226,7 @@ class SkillExecutionService:
                 "The stored values of this run cannot be read. Start it again.",
             )
         session.values = stored["values"]
+        run.inputs = session.values["inputs"]
         session.resumed_at = stored["step"]
         session.approval_message = stored["message"]
         # Two runs can ask for the very same action and share one request. It lets one of
@@ -502,9 +504,10 @@ class SkillExecutionService:
         return run
 
     async def _save(self, session: _Session) -> None:
-        run = session.run
-        stored = await run_in_threadpool(self._storable, run, session.guarded)
-        await self.run_repo.save(stored)
+        await self.run_repo.save(await self._masked(session))
+
+    async def _masked(self, session: _Session) -> SkillRun:
+        return await run_in_threadpool(self._storable, session.run, session.guarded)
 
     def _storable(self, run: SkillRun, known: dict[str, str]) -> SkillRun:
         """A copy of the run without secrets or personal data."""
@@ -526,6 +529,7 @@ class SkillExecutionService:
         return replace(
             run,
             reason=clean(redact(run.reason)),
+            inputs=clean(redact(run.inputs)),
             outputs=clean(redact(run.outputs)),
             steps=[replace(step, detail=clean(redact(step.detail))) for step in run.steps],
         )

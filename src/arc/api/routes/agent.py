@@ -63,6 +63,7 @@ def _agent_run_response(result: AgentExecutionResult) -> Dict[str, Any]:
                 "error_kind": step.error_kind,
                 "run_id": step.run_id,
                 "reason": step.reason,
+                "inputs": step.inputs,
                 "outputs": step.outputs,
             }
             for step in result.steps

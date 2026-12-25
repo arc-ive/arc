@@ -30,6 +30,8 @@ ALTER TABLE skills ALTER COLUMN definition SET DEFAULT '{}';
 UPDATE skills SET status = 'archived';
 
 ALTER TABLE skill_execution_records ADD COLUMN steps JSONB NOT NULL DEFAULT '[]';
+-- Which values the run used, with personal data masked.
+ALTER TABLE skill_execution_records ADD COLUMN inputs JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE skill_execution_records ADD COLUMN outputs JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE skill_execution_records DROP CONSTRAINT ck_skill_execution_records_status;
 ALTER TABLE skill_execution_records ADD CONSTRAINT ck_skill_execution_records_status CHECK (

@@ -378,6 +378,7 @@ class AgentExecutionService:
                 error_kind=kind,
                 run_id=executed.id,
                 reason=executed.reason,
+                inputs=executed.inputs,
                 outputs=executed.outputs,
             )
         )

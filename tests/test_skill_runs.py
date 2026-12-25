@@ -388,21 +388,40 @@ class TestWhatIsStored:
         await approve(env.db, env.tenant.id, paused.approval_id)
         run = await env.resume(paused.id)
         # The person who runs it gets the real value, the tool too.
+        assert paused.inputs == run.inputs == {"order": value, "amount": 500}
         assert run.outputs == {"order": value}
         assert env.calls[0][1]["order"] == value
         async with db._connection_pool.acquire() as conn:
             row = await conn.fetchrow("SELECT * FROM skill_execution_records WHERE id = $1", run.id)
         assert "jane.doe" not in str(row) and "hunter22" not in str(row)
         assert "<EMAIL_ADDRESS>" in row["outputs"]
+        stored = await env.engine.get_run(env.context, run.id)
+        assert "<EMAIL_ADDRESS>" in stored.inputs["order"] and stored.inputs["amount"] == 500
 
-    async def test_a_waiting_run_stores_its_values_encrypted(self, env):
-        paused = await env.run(order_skill(PAY), {"order": "ORDER-SENTINEL", "amount": 1})
+    async def test_inputs_are_masked_from_the_first_write(self, db, repositories):
+        """A run that dies at once must not leave the real values behind."""
+        env = await build_engine(db, repositories, pii_guard=PiiGuardService())
+        created = []
+        create = env.runs.create
+
+        async def spy(run):
+            created.append(run)
+            await create(run)
+
+        env.runs.create = spy
+        run = await env.run(order_skill(CHECK), {"order": "jane.doe@example.com", "amount": 1})
+        assert run.inputs["order"] == "jane.doe@example.com"
+        assert created[0].inputs["order"] == "<EMAIL_ADDRESS>"
+
+    async def test_a_waiting_run_stores_its_values_encrypted(self, db, repositories):
+        env = await build_engine(db, repositories, pii_guard=PiiGuardService())
+        paused = await env.run(order_skill(PAY), {"order": "jane.doe@example.com", "amount": 1})
         async with env.db._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM skill_execution_records WHERE id = $1", paused.id
             )
         assert row["approval_id"] == paused.approval_id
-        assert "ORDER-SENTINEL" not in str(row)
+        assert "jane.doe" not in str(row)
 
     async def test_a_failing_guard_stores_nothing_readable(self, env):
         class Broken(PiiGuardService):

@@ -68,6 +68,7 @@ from arc.services.tools import ToolExecutionService, build_platform_tool_registr
 from arc.services.webhook_config import WebhookEndpointStore, validate_webhook_endpoints
 from arc.services.webhook_ingestion import WebhookIngestionService
 from arc.services.webhook_pipeline import WebhookPipelineService, sweep_webhooks
+from arc.setup.demo_skills import OPEN_TASK_TOOL, seed_demo_skills
 
 logger = logging.getLogger(__name__)
 
@@ -274,7 +275,7 @@ class Application:
         self.services["ocr_provider"] = build_ocr_provider()
 
         self.services["tool_service"] = ToolExecutionService(
-            build_platform_tool_registry(),
+            build_platform_tool_registry((OPEN_TASK_TOOL,) if is_development() else ()),
             self.repositories["tool_execution"],
             pii_guard=pii_guard,
             capability_service=self.services["capability_service"],
@@ -502,6 +503,7 @@ class Application:
 
         async with self.db._connection_pool.acquire() as conn:
             await seed_reference_data(conn, knowledge_service=knowledge_service)
+        await seed_demo_skills(knowledge_service, self.services["skill_service"])
 
     async def shutdown(self) -> None:
         """Shutdown the application."""

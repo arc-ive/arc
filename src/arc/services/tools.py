@@ -638,9 +638,12 @@ PLATFORM_TOOLS: Tuple[ToolDefinition, ...] = (
 )
 
 
-def build_platform_tool_registry() -> ToolRegistry:
-    """Build the platform-owned registry from the approved catalog."""
-    return ToolRegistry({tool.name: tool for tool in PLATFORM_TOOLS})
+def build_platform_tool_registry(extra: Tuple[ToolDefinition, ...] = ()) -> ToolRegistry:
+    """Build the platform-owned registry from the approved catalog.
+
+    ``extra`` is for the simulated tool of the development demo.
+    """
+    return ToolRegistry({tool.name: tool for tool in (*PLATFORM_TOOLS, *extra)})
 
 
 # ---------------------------------------------------------------------------

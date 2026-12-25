@@ -4,6 +4,7 @@
 !src
 !tests
 !scripts
+!demo/knowledge/*.md
 !.env.example
 !.test_durations
 **/__pycache__

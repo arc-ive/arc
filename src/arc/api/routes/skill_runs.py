@@ -30,6 +30,7 @@ def run_payload(run: SkillRun, steps: bool = True) -> Dict[str, Any]:
         "status": run.status.value,
         "reason": run.reason,
         "error_kind": run.error_kind,
+        "inputs": run.inputs,
         "outputs": run.outputs,
         "approval_id": run.approval_id,
         "started_by": run.started_by,

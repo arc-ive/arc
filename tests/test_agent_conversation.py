@@ -270,6 +270,7 @@ async def test_the_model_never_sees_personal_data_and_the_tool_does(db, reposito
     # The tool and the person get the real value.
     assert agent.engine.calls == [("pay", {"order": first, "amount": 50.0})]
     assert done.steps[0].outputs == {"order": first}
+    assert done.steps[0].inputs == {"order": first, "amount": 50.0}
     # The model, the stored run and the logs do not.
     sent = json.dumps(agent.seen)
     assert agent.seen[0][0] == "Pay <EMAIL_ADDRESS_1> back"

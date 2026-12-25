@@ -23,6 +23,8 @@ FROM base AS production
 
 COPY src ./src
 COPY scripts ./scripts
+# Documents of the demo skills. Read only when APP_ENV is development.
+COPY demo/knowledge ./demo/knowledge
 RUN python -m pip install --no-deps .
 
 USER 1000:1000
@@ -39,6 +41,7 @@ RUN mkdir -p src/arc \
 COPY src ./src
 COPY tests ./tests
 COPY scripts ./scripts
+COPY demo/knowledge ./demo/knowledge
 COPY .env.example ./
 # Recorded durations that balance the CI shards.
 COPY .test_durations* ./

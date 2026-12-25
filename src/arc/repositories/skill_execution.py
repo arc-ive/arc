@@ -13,8 +13,8 @@ from arc.domain.models import SkillExecutionStatus, SkillRun, SkillRunStep, Skil
 
 _SELECT = """
     SELECT r.id, r.tenant_id, r.skill_id, s.name AS skill_name, r.skill_version, r.principal_id,
-           r.agent_run_id, r.status, r.failure_code, r.failure_message, r.steps, r.outputs,
-           r.metadata_json, r.created_at, r.started_at, r.completed_at
+           r.agent_run_id, r.status, r.failure_code, r.failure_message, r.steps, r.inputs,
+           r.outputs, r.metadata_json, r.created_at, r.started_at, r.completed_at
     FROM skill_execution_records r
     JOIN skills s ON s.id = r.skill_id AND s.tenant_id = r.tenant_id
 """
@@ -39,6 +39,7 @@ def _run(row) -> SkillRun:
             SkillRunStep(**{**step, "status": SkillStepStatus(step["status"])})
             for step in json.loads(row["steps"])
         ],
+        inputs=json.loads(row["inputs"]),
         outputs=json.loads(row["outputs"]),
         agent_run_id=row["agent_run_id"],
         approval_id=paused.get("approval_id"),
@@ -56,6 +57,7 @@ def _stored(run: SkillRun) -> tuple:
         run.error_kind,
         run.reason,
         json.dumps([asdict(step) for step in run.steps]),
+        json.dumps(run.inputs, default=str),
         json.dumps(run.outputs, default=str),
         json.dumps(paused) if paused else None,
     )
@@ -74,8 +76,8 @@ class PostgreSQLSkillExecutionRecordRepository:
                 INSERT INTO skill_execution_records
                     (id, tenant_id, skill_id, skill_version, principal_id, agent_run_id,
                      started_at, created_at, status, completed_at, failure_code, failure_message,
-                     steps, outputs, metadata_json)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $14)
+                     steps, inputs, outputs, metadata_json)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13, $14, $15)
                 """,
                 run.id,
                 run.tenant_id,
@@ -93,7 +95,7 @@ class PostgreSQLSkillExecutionRecordRepository:
                 """
                 UPDATE skill_execution_records
                 SET status = $3, completed_at = $4, failure_code = $5, failure_message = $6,
-                    steps = $7, outputs = $8, metadata_json = $9
+                    steps = $7, inputs = $8, outputs = $9, metadata_json = $10
                 WHERE id = $1 AND tenant_id = $2
                 """,
                 run.id,

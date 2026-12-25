@@ -1330,6 +1330,7 @@ class SkillRun:
     reason: Optional[str] = None
     error_kind: Optional[str] = None
     steps: List[SkillRunStep] = field(default_factory=list)
+    inputs: Dict[str, Any] = field(default_factory=dict)
     outputs: Dict[str, Any] = field(default_factory=dict)
     agent_run_id: Optional[str] = None
     approval_id: Optional[str] = None
@@ -1373,6 +1374,7 @@ class AgentStepOutcome:
     error_kind: Optional[str] = None
     run_id: Optional[str] = None
     reason: Optional[str] = None
+    inputs: Dict[str, Any] = field(default_factory=dict)
     outputs: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
