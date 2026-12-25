@@ -24,7 +24,7 @@ Status is what the code does today, not what is planned.
 | # | Module | Today | Missing |
 |---|---|---|---|
 | 1 | Multi-tenant platform | Tenants, memberships, isolation in every query, usage per tenant | Row-level security in Postgres, billing |
-| 2 | Enterprise SSO | Google sign-in, sessions, five roles | SAML, generic OIDC, SCIM, roles stored per tenant (they are one global role per user, set in an environment variable) |
+| 2 | Enterprise SSO | Google sign-in, sessions, five roles stored per tenant | SAML, generic OIDC, SCIM |
 | 3 | Connector pack | GitHub, Slack and Linear read sync; Slack posting | Salesforce, HubSpot, Google Workspace, scheduled and incremental sync |
 | 4 | Secure RAG | Upload, hybrid search, citations, tenant filter | Permissions per document, audit log of questions, measured quality with real models |
 | 5 | Customer health dashboard | Usage summary, component health | Adoption, SLA targets, alerts |

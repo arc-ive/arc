@@ -24,7 +24,7 @@ from arc.db.connection import NotFoundError
 from arc.domain.models import TenantContext, User
 from arc.security.authorization import AuthorizationService
 from arc.security.jwt import AuthenticationError, JwtService
-from arc.security.models import AuthenticatedPrincipal, Permission
+from arc.security.models import ApplicationRole, AuthenticatedPrincipal, Permission
 from arc.security.session import SESSION_COOKIE_NAME, SessionService
 from arc.security.settings import SecurityConfigurationError
 from arc.security.settings import get_security_settings as load_security_settings
@@ -43,19 +43,6 @@ def _security_settings():
 def get_jwt_service() -> JwtService:
     """Return the shared JWT service (internal authentication concern)."""
     return JwtService(_security_settings())
-
-
-@lru_cache(maxsize=None)
-def get_authorization_service() -> AuthorizationService:
-    """Return the shared authorization service.
-
-    If the security configuration is invalid, deny everything (fail closed):
-    an empty assignment mapping authorizes nobody.
-    """
-    try:
-        return AuthorizationService(_security_settings().application_role_assignments)
-    except SecurityConfigurationError:
-        return AuthorizationService({})
 
 
 def _unauthorized() -> HTTPException:
@@ -107,6 +94,45 @@ async def get_authenticated_principal(
     return AuthenticatedPrincipal(user_id=user_id)
 
 
+class _RequestAuthorization(AuthorizationService):
+    """The caller's role for this request: platform flag, else their role in the trusted tenant.
+
+    Read at check time, because some routes build this before the context exists.
+    """
+
+    def __init__(self, request: Request, user_id: str, platform_admin: bool):
+        super().__init__()
+        self._request = request
+        self._user_id = user_id
+        self._platform_admin = platform_admin
+
+    def role_for(self, user_id: str) -> Optional[ApplicationRole]:
+        if user_id != self._user_id:
+            return None
+        if self._platform_admin:
+            return ApplicationRole.PLATFORM_ADMINISTRATOR
+        return getattr(self._request.state, "application_role", None)
+
+
+async def get_authorization_service(
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_authenticated_principal),
+) -> AuthorizationService:
+    """Return the authorization service for this request. No role means denied."""
+    from arc.api.context import app_context  # deferred: avoids import cycle
+
+    # An established context already carries the answer; only load the user without one.
+    role = getattr(request.state, "application_role", None)
+    platform_admin = role is ApplicationRole.PLATFORM_ADMINISTRATOR
+    if role is None:
+        try:
+            user = await app_context.user_service.get_user(principal.user_id)
+            platform_admin = user.is_platform_admin
+        except NotFoundError:
+            pass
+    return _RequestAuthorization(request, principal.user_id, platform_admin)
+
+
 #: Request-state attribute carrying the authorized tenant ID resolved by
 #: ``get_trusted_tenant_context``. Written only after membership is
 #: verified, so request telemetry can attribute the resolved tenant
@@ -156,6 +182,7 @@ async def get_trusted_tenant_context(
     except NotFoundError:
         raise _forbidden("Access to the requested tenant is denied")
     request.state.resolved_tenant_id = context.tenant_id
+    request.state.application_role = context.application_role
     return context
 
 
@@ -252,13 +279,13 @@ def require_membership_administration() -> Callable:
         if authorization.has_permission(principal, MEMBERSHIP_CREATE):
             return tenant_id
 
+        # The scoped permission only exists inside a tenant the caller
+        # belongs to, so membership is proved before it is checked.
+        context = await get_trusted_tenant_context(request, tenant_id, principal)
+
         if not authorization.has_permission(principal, MEMBERSHIP_MANAGE):
             raise _forbidden("Insufficient permissions")
 
-        # Holding the scoped permission is not enough on its own: the
-        # caller must also prove membership of this tenant, which is what
-        # establishing the trusted context does.
-        context = await get_trusted_tenant_context(request, tenant_id, principal)
         return context.tenant_id
 
     return dependency

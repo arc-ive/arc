@@ -1,18 +1,12 @@
 import { useAuth } from '../../auth/useAuth.js'
 import { useMe } from '../../auth/useMe.js'
+import { ROLE_LABELS } from '../../auth/roles.js'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { PageHeader } from '../../components/ui/PageHeader.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Avatar } from '../../components/ui/Avatar.jsx'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
-
-const ROLE_LABELS = {
-  platform_administrator: 'Platform Administrator',
-  company_administrator: 'Company Administrator',
-  operations_user: 'Operations User',
-  employee: 'Employee',
-}
 
 /**
  * What a role actually lets someone do, in a sentence.
@@ -42,11 +36,10 @@ const ROLE_SUMMARY = {
 
 export function ProfilePage() {
   const { principal, signOut } = useAuth()
-  const { isEmployee } = useCapabilities()
+  const { isEmployee, role } = useCapabilities()
   const me = useMe()
 
   const name = me.data?.display_name || principal?.sub
-  const role = me.data?.role
   const memberships = me.data?.memberships ?? []
 
   if (me.isError) {
@@ -117,7 +110,9 @@ export function ProfilePage() {
                   {memberships.map((m) => (
                     <li key={m.tenant_id} className="flex flex-wrap items-baseline gap-x-3">
                       <span className="text-fg">{m.tenant_id}</span>
-                      <span className="type-label text-fg-muted">{m.role}</span>
+                      <span className="type-label text-fg-muted">
+                        {ROLE_LABELS[m.application_role]}
+                      </span>
                     </li>
                   ))}
                 </ul>

@@ -112,15 +112,13 @@ async def _initialize_schema():
 def _test_security_environment():
     """Pin the security environment before any application code runs.
 
-    Role assignments default to an empty mapping: unassigned users are
-    denied by default. Tests that need roles use ``authorization_override``
-    instead of the environment.
+    A new membership is an employee and nobody is a platform administrator
+    by default. Tests that need roles use ``authorization_override``.
     """
     os.environ["JWT_SECRET"] = TEST_JWT_SECRET
     os.environ["JWT_ISSUER"] = "arc"
     os.environ["JWT_AUDIENCE"] = "arc-api"
     os.environ["JWT_EXPIRY_SECONDS"] = "3600"
-    os.environ["APPLICATION_ROLE_ASSIGNMENTS"] = "{}"
     # A fixed, non-secret key so encryption-at-rest paths are exercised
     # rather than silently skipped. Without it EncryptionService cannot
     # be constructed, connector credentials degrade to the ENV fallback,

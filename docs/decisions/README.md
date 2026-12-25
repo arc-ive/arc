@@ -26,7 +26,8 @@ Records of why ARC is built the way it is. They are history: older ones mention 
 | Record | Said | Now |
 |---|---|---|
 | ADR-002 | Three connectors are enough | Salesforce, HubSpot and Google Workspace join them |
-| ADR-008 | One global application role per user, set in the environment | Roles become per tenant and stored |
+| ADR-008 | One global application role per user, set in the environment | The role is stored on each membership; platform administrator is a flag on the user, first set by `PLATFORM_ADMIN_EMAIL` |
+| ADR-009 | Only the platform changes what someone may do | A company administrator also sets their members' roles, never platform administrator |
 | V2-ADR-021 | No incident entity | Incidents are module 9 |
 | The old product specs (deleted) | Row-level security, enterprise SSO and billing are out of scope | All three are core: modules 1, 2 and 10 |
 | V2-ADR-027 | Team pull-request rules | One maintainer, see [AGENTS.md](../../AGENTS.md) |
