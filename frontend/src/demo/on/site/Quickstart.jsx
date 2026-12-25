@@ -31,7 +31,7 @@ export function Quickstart({ repository }) {
           The demo is the real web app, playing back a recording with fictional companies. Pick a person, open anything,
           change nothing.
         </p>
-        <a className="button" href="/login">Look around the demo</a>
+        <a className="button" href="/login">See the demo</a>
       </div>
     </section>
   )

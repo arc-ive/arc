@@ -51,6 +51,11 @@ function Approval() {
       <div className="slip">
         <p className="slip-title">Refund 14,500 for order 1042</p>
         <p role="status">{APPROVAL[state]}</p>
+        <dl>
+          <dt>Asked by</dt><dd>Asha</dd>
+          <dt>Decided by</dt><dd>{open ? 'Nobody yet' : 'Ravi'}</dd>
+          <dt>Good for</dt><dd>{open ? 'Nothing yet' : state === 'approved' ? 'One use' : 'Nothing more'}</dd>
+        </dl>
         <span className={open ? 'stamp' : 'stamp stamp-on'} aria-hidden="true">Approved</span>
       </div>
       <div className="acts">

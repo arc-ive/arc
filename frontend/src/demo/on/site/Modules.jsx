@@ -77,7 +77,7 @@ export function Modules({ still }) {
   return (
     <section id="modules" className="modules" aria-labelledby="modules-title">
       <div className="lead">
-        <h2 id="modules-title">Thirteen modules, and how far each one is</h2>
+        <h2 id="modules-title">Thirteen modules, not all built</h2>
         <p>
           Today: {counts}. The solid part of a folder is built, the dashed part is not. This list is read from the{' '}
           <a href="https://github.com/crystalknife/arc#the-13-modules">README</a>.

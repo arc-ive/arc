@@ -79,13 +79,19 @@ export function StoryStage({ children, onFail }) {
             <div className="cap cap-arrive"><p>A request comes in.</p></div>
             <div className="cap cap-check cap-ink"><p>The date is fine.</p></div>
             <div className="cap cap-decide cap-ink"><p>The amount needs a manager.</p></div>
-            <div className="cap cap-wait cap-ink"><p>So it stops, and waits.</p></div>
+            <div className="cap cap-wait cap-ink">
+              <p>So it stops, and waits.</p>
+              <small><code>approval_required</code></small>
+            </div>
             <div className="cap cap-stamp cap-ink"><p>The manager says yes.</p></div>
-            <div className="cap cap-tool cap-ink"><p>Finance is told.</p></div>
+            <div className="cap cap-tool cap-ink">
+              <p>Finance is told.</p>
+              <small><code>succeeded</code></small>
+            </div>
             <div className="cap cap-next"><p>The next one is late.</p></div>
             <div className="cap cap-refuse cap-ink">
               <p>Refused, and here is why.</p>
-              <small>{REFUSAL}</small>
+              <small><code>refused</code> {REFUSAL}</small>
             </div>
           </div>
 
@@ -138,22 +144,26 @@ function Marked({ step }) {
   )
 }
 
+export function MarkedSheet() {
+  return (
+    <Sheet>
+      {STEPS.map((step) => (
+        <p key={step.kind} className="slot"><Marked step={step} /></p>
+      ))}
+    </Sheet>
+  )
+}
+
 /** The whole story without movement: what a screen reader reads, and what is shown when motion is off. */
 export function StoryText({ hidden }) {
   const [first, late] = REQUESTS
   return (
     <section className={hidden ? 'sr-only' : 'still'} aria-labelledby="story-title">
       <h2 id="story-title">From a policy to a procedure</h2>
-      <div className="still-part">
-        <h3>ARC marks the rules.</h3>
-        <Sheet>
-          {STEPS.map((step) => (
-            <p key={step.kind} className="slot"><Marked step={step} /></p>
-          ))}
-        </Sheet>
-      </div>
-      <div className="still-part">
-        <h3>Each rule becomes a step that keeps its sentence.</h3>
+      {/* When it is shown, the marked sheet is already next to the title of the page. */}
+      {hidden && <MarkedSheet />}
+      <div className="still-part still-build">
+        <h3>ARC marks the rules. Each one becomes a step that keeps its sentence.</h3>
         <ol className="still-steps">
           {STEPS.map((step) => (
             <li key={step.kind} data-kind={step.kind}>
@@ -173,12 +183,14 @@ export function StoryText({ hidden }) {
             <li key={step.kind} data-kind={step.kind}><b>{KINDS[step.kind].name}</b> {step.result}</li>
           ))}
         </ol>
+        <p>While it waits, the status is <code>approval_required</code>. At the end it is <code>succeeded</code>.</p>
       </div>
       <div className="still-part still-refused">
         <h3>A request that breaks a rule is refused, with the sentence that says why.</h3>
         <Ticket request={late} />
         <div className="still-reason">
-          <p>Refused. {REFUSAL}</p>
+          <p>{REFUSAL}</p>
+          <p>The status is <code>refused</code>.</p>
           <p>The policy says: <q>{sentence(STEPS[0])}</q></p>
         </div>
       </div>

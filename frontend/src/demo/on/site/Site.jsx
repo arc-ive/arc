@@ -3,7 +3,7 @@ import { Mark } from './Mark.jsx'
 import { Modules } from './Modules.jsx'
 import { Quickstart } from './Quickstart.jsx'
 import { Safety } from './Safety.jsx'
-import { StoryStage, StoryText } from './Story.jsx'
+import { MarkedSheet, StoryStage, StoryText } from './Story.jsx'
 
 const REPOSITORY = 'https://github.com/crystalknife/arc'
 
@@ -27,7 +27,7 @@ function Hero() {
         the sentence it came from, and a person approves what matters.
       </p>
       <p className="hero-links">
-        <a className="button" href="/login">Look around the demo</a>
+        <a className="button" href="/login">See the demo</a>
         <a className="link" href={REPOSITORY}>Code on GitHub</a>
       </p>
     </>
@@ -53,7 +53,7 @@ export function Site() {
       </header>
       <main>
         {isStill ? (
-          <section className="still-hero"><Hero /></section>
+          <section className="still-hero"><div><Hero /></div><MarkedSheet /></section>
         ) : (
           <StoryStage onFail={onFail}><Hero /></StoryStage>
         )}
