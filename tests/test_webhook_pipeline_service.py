@@ -16,14 +16,13 @@ import pytest
 
 from arc.db.connection import NotFoundError
 from arc.domain.models import (
-    SkillExecutionResult,
     SkillExecutionStatus,
+    SkillRun,
     Tenant,
     WebhookEvent,
     WebhookEventStatus,
 )
 from arc.security.models import ApplicationRole
-from arc.services.tools import ToolDeniedError
 from arc.services.webhook_config import (
     WebhookActionConfig,
     WebhookEndpointConfig,
@@ -65,28 +64,30 @@ def _make_event(
     )
 
 
-def _success_result(tenant_id: str, skill_id: str = "skill-1") -> SkillExecutionResult:
-    return SkillExecutionResult(
+def _success_result(tenant_id: str, skill_id: str = "skill-1") -> SkillRun:
+    return SkillRun(
         id=str(uuid.uuid4()),
         tenant_id=tenant_id,
-        principal_id="system:webhook",
+        started_by="system:webhook",
+        started_at=datetime.now(timezone.utc),
         skill_id=skill_id,
         skill_name="test-skill",
-        skill_version="1.0",
+        version=1,
         status=SkillExecutionStatus.SUCCEEDED,
     )
 
 
 def _failed_result(
     tenant_id: str, skill_id: str = "skill-1", error_kind: str = "execution_error"
-) -> SkillExecutionResult:
-    return SkillExecutionResult(
+) -> SkillRun:
+    return SkillRun(
         id=str(uuid.uuid4()),
         tenant_id=tenant_id,
-        principal_id="system:webhook",
+        started_by="system:webhook",
+        started_at=datetime.now(timezone.utc),
         skill_id=skill_id,
         skill_name="test-skill",
-        skill_version="1.0",
+        version=1,
         status=SkillExecutionStatus.FAILED,
         error_kind=error_kind,
     )
@@ -226,7 +227,7 @@ class FakeTenantRepository:
 def _build_service(
     action: WebhookActionConfig | None = None,
     tenant: Tenant | None = None,
-    skill_result: SkillExecutionResult | None = None,
+    skill_result: SkillRun | None = None,
     skill_side_effect: Exception | None = None,
     endpoint_store: WebhookEndpointStore | None = None,
 ) -> tuple[WebhookPipelineService, FakeRepository]:
@@ -246,9 +247,7 @@ def _build_service(
             endpoint_data["action"] = {
                 "type": action.type,
                 "skill_id": action.skill_id,
-                "tool_calls": action.tool_calls,
-                "satisfied_conditions": action.satisfied_conditions,
-                "skill_inputs": action.skill_inputs,
+                "inputs": action.inputs,
             }
         endpoint_store = WebhookEndpointStore(raw=json.dumps({endpoint_id: endpoint_data}))
 
@@ -259,9 +258,9 @@ def _build_service(
 
     skill_execution = AsyncMock()
     if skill_side_effect:
-        skill_execution.execute = AsyncMock(side_effect=skill_side_effect)
+        skill_execution.run = AsyncMock(side_effect=skill_side_effect)
     else:
-        skill_execution.execute = AsyncMock(return_value=skill_result or _success_result(tenant_id))
+        skill_execution.run = AsyncMock(return_value=skill_result or _success_result(tenant_id))
 
     pii_guard = MagicMock()
     pii_guard.sanitize = MagicMock(return_value=MagicMock(sanitized_text="push"))
@@ -285,8 +284,6 @@ async def test_process_success():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -309,13 +306,10 @@ async def test_process_success():
 @pytest.mark.asyncio
 async def test_process_delegates_to_skill_execution():
     """Pipeline calls SkillExecutionService.execute with correct args."""
-    tool_calls = [{"tool_name": "noop", "input": {"key": "val"}}]
-    satisfied = ["cond-a"]
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-42",
-        tool_calls=tool_calls,
-        satisfied_conditions=satisfied,
+        inputs={"incident": "outage"},
     )
     svc, repo = _build_service(action=action)
 
@@ -324,13 +318,12 @@ async def test_process_delegates_to_skill_execution():
 
     await svc.process("tenant-1", event.event_id)
 
-    svc._skill_execution_service.execute.assert_called_once()
-    call_args = svc._skill_execution_service.execute.call_args
+    svc._skill_execution_service.run.assert_called_once()
+    call_args = svc._skill_execution_service.run.call_args
 
     # Directly-known arguments (from action config and constants).
     assert call_args.args[2] == "skill-42"
-    assert call_args.args[3] == tool_calls
-    assert call_args.args[4] == satisfied
+    assert call_args.args[3] == {"incident": "outage"}
 
     # Context: pipeline-constructed TenantContext.
     ctx = call_args.args[0]
@@ -341,52 +334,11 @@ async def test_process_delegates_to_skill_execution():
     assert call_args.args[1].user_id == "system:webhook"
 
     # Authorization: system principal -> WEBHOOK_PROCESSOR.
-    auth = call_args.args[5]
+    auth = call_args.args[4]
     assert auth.role_for("system:webhook") is ApplicationRole.WEBHOOK_PROCESSOR
 
     # Idempotency key is passed through.
     assert call_args.kwargs.get("idempotency_key") is not None
-
-
-@pytest.mark.asyncio
-async def test_process_passes_action_skill_inputs():
-    """Issue #241: configured static skill inputs reach skill execution."""
-    action = WebhookActionConfig(
-        type="skill",
-        skill_id="skill-42",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
-        skill_inputs={"incident_description": "outage"},
-    )
-    svc, repo = _build_service(action=action)
-
-    event = _make_event("tenant-1", event_id="evt-inputs")
-    await repo.create(event)
-
-    await svc.process("tenant-1", event.event_id)
-
-    call_args = svc._skill_execution_service.execute.call_args
-    assert call_args.kwargs.get("skill_inputs") == {"incident_description": "outage"}
-
-
-@pytest.mark.asyncio
-async def test_process_defaults_to_empty_skill_inputs():
-    """Actions without skill_inputs execute with an empty mapping."""
-    action = WebhookActionConfig(
-        type="skill",
-        skill_id="skill-42",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
-    )
-    svc, repo = _build_service(action=action)
-
-    event = _make_event("tenant-1", event_id="evt-noinputs")
-    await repo.create(event)
-
-    await svc.process("tenant-1", event.event_id)
-
-    call_args = svc._skill_execution_service.execute.call_args
-    assert call_args.kwargs.get("skill_inputs") == {}
 
 
 # --- No action configured ---
@@ -419,8 +371,6 @@ async def test_process_unknown_action_type():
     fake_action = WebhookActionConfig(
         type="unsupported",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
 
     class FakeStore:
@@ -456,8 +406,6 @@ async def test_process_tenant_not_found():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
     # Replace tenant repo with empty one (no tenants).
@@ -480,50 +428,37 @@ async def test_process_tenant_not_found():
 
 
 @pytest.mark.asyncio
-async def test_process_skill_execution_denied():
-    """disallowed_tool is a permanent failure — goes straight to failed."""
-    action = WebhookActionConfig(
-        type="skill",
-        skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
-    )
-    result = _failed_result("tenant-1", error_kind="disallowed_tool")
+@pytest.mark.parametrize(
+    "error_kind",
+    ["tool_denied", "missing_value", "role_not_allowed", "approval_required", "invalid_input"],
+)
+async def test_an_outcome_that_repeats_goes_to_dead_letter(error_kind):
+    """The inputs come from fixed configuration, so a retry cannot help."""
+    action = WebhookActionConfig(type="skill", skill_id="skill-1")
+    result = _failed_result("tenant-1", error_kind=error_kind)
     svc, repo = _build_service(action=action, skill_result=result)
-
     event = _make_event("tenant-1")
     await repo.create(event)
 
     with pytest.raises(WebhookProcessingError) as exc_info:
         await svc.process("tenant-1", event.event_id)
 
-    assert exc_info.value.error_kind == "disallowed_tool"
-
+    assert exc_info.value.error_kind == error_kind
     stored = await repo.get_by_event_id(event.event_id, "tenant-1")
-    assert stored.status is WebhookEventStatus.FAILED
-    assert stored.error_kind == "disallowed_tool"
+    assert stored.status is WebhookEventStatus.DEAD_LETTER
 
 
 @pytest.mark.asyncio
-async def test_process_skill_execution_precondition_failed():
-    """The conditions come from fixed configuration, so a retry cannot help."""
-    action = WebhookActionConfig(
-        type="skill",
-        skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
-    )
-    result = _failed_result("tenant-1", error_kind="precondition_failed")
-    svc, repo = _build_service(action=action, skill_result=result)
-
+async def test_a_refusal_counts_as_processed():
+    """A company rule that says no is an answer. Repeating the question would not change it."""
+    action = WebhookActionConfig(type="skill", skill_id="skill-1")
+    refused = _success_result("tenant-1")
+    refused.status = SkillExecutionStatus.REFUSED
+    svc, repo = _build_service(action=action, skill_result=refused)
     event = _make_event("tenant-1")
     await repo.create(event)
 
-    with pytest.raises(WebhookProcessingError):
-        await svc.process("tenant-1", event.event_id)
-
-    stored = await repo.get_by_event_id(event.event_id, "tenant-1")
-    assert stored.status is WebhookEventStatus.DEAD_LETTER
+    assert (await svc.process("tenant-1", event.event_id))["status"] == "processed"
 
 
 # --- Skill execution raises exception ---
@@ -535,8 +470,6 @@ async def test_process_skill_execution_raises_value_error():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action, skill_side_effect=ValueError("invalid"))
 
@@ -559,8 +492,6 @@ async def test_process_skill_execution_raises_not_found():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action, skill_side_effect=NotFoundError("skill missing"))
 
@@ -578,30 +509,6 @@ async def test_process_skill_execution_raises_not_found():
 # --- Authorization/policy errors ---
 
 
-@pytest.mark.asyncio
-async def test_process_tool_denied_error_is_permanent():
-    """ToolDeniedError (authorization/policy) is permanent — goes to failed."""
-    action = WebhookActionConfig(
-        type="skill",
-        skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
-    )
-    svc, repo = _build_service(action=action, skill_side_effect=ToolDeniedError("noop"))
-
-    event = _make_event("tenant-1")
-    await repo.create(event)
-
-    with pytest.raises(WebhookProcessingError) as exc_info:
-        await svc.process("tenant-1", event.event_id)
-
-    assert exc_info.value.error_kind == "authorization_error"
-
-    stored = await repo.get_by_event_id(event.event_id, "tenant-1")
-    assert stored.status is WebhookEventStatus.FAILED
-    assert stored.error_kind == "authorization_error"
-
-
 # --- Unexpected exception ---
 
 
@@ -611,8 +518,6 @@ async def test_process_unexpected_exception():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action, skill_side_effect=RuntimeError("boom"))
 
@@ -646,8 +551,6 @@ async def test_process_already_processing():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -691,8 +594,6 @@ async def test_process_pii_guard_called():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -714,8 +615,6 @@ async def test_process_retry_failure():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     # Skill execution fails -> pipeline tries mark_retrying -> which also fails.
     failed_result = _failed_result("tenant-1", error_kind="downstream_execution_error")
@@ -750,12 +649,11 @@ def test_is_transient_failure():
     """Downstream and internal errors are transient; config/action/auth errors are not."""
     assert is_transient_failure("downstream_execution_error") is True
     assert is_transient_failure("pipeline_internal_error") is True
-    assert is_transient_failure("precondition_failed") is False
+    assert is_transient_failure("missing_value") is False
     assert is_transient_failure("no_action_configured") is False
     assert is_transient_failure("unknown_action_type") is False
     assert is_transient_failure("configuration_error") is False
-    assert is_transient_failure("disallowed_tool") is False
-    assert is_transient_failure("authorization_error") is False
+    assert is_transient_failure("tool_denied") is False
 
 
 def test_classify_failure_transient_with_retries_left():
@@ -780,8 +678,7 @@ def test_classify_failure_permanent():
     assert classify_failure("no_action_configured", retry_count=0, max_retries=5) == "failed"
     assert classify_failure("unknown_action_type", retry_count=5, max_retries=5) == "failed"
     assert classify_failure("configuration_error", retry_count=0, max_retries=5) == "failed"
-    assert classify_failure("disallowed_tool", retry_count=0, max_retries=5) == "failed"
-    assert classify_failure("authorization_error", retry_count=0, max_retries=5) == "failed"
+    assert classify_failure("tool_denied", retry_count=0, max_retries=5) == "dead_letter"
 
 
 def test_compute_retry_delay_exponential():
@@ -821,8 +718,6 @@ async def test_transient_failure_schedules_retry():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     result = _failed_result("tenant-1", error_kind="downstream_execution_error")
     svc, repo = _build_service(action=action, skill_result=result)
@@ -864,8 +759,6 @@ async def test_retries_exhausted_goes_to_dead_letter():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     result = _failed_result("tenant-1", error_kind="downstream_execution_error")
     svc, repo = _build_service(action=action, skill_result=result)
@@ -889,8 +782,6 @@ async def test_retry_from_retrying_status():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -911,8 +802,6 @@ async def test_retry_backoff_increases():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     result = _failed_result("tenant-1", error_kind="downstream_execution_error")
     svc, repo = _build_service(action=action, skill_result=result)
@@ -949,8 +838,6 @@ async def test_unexpected_exception_retries_when_transient():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action, skill_side_effect=RuntimeError("boom"))
 
@@ -1052,8 +939,6 @@ async def test_stuck_processing_recovery_processes_event():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -1077,8 +962,6 @@ async def test_concurrent_claim_for_processing_only_one_wins():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -1148,11 +1031,9 @@ async def test_idempotency_prevents_duplicate_tool_execution():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
-    svc._skill_execution_service.execute = counting_execute
+    svc._skill_execution_service.run = counting_execute
 
     event = _make_event("tenant-1")
     await repo.create(event)
@@ -1194,8 +1075,6 @@ async def test_idempotency_key_passed_to_skill_execution():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     svc, repo = _build_service(action=action)
 
@@ -1204,7 +1083,7 @@ async def test_idempotency_key_passed_to_skill_execution():
 
     await svc.process("tenant-1", event.event_id)
 
-    call_args = svc._skill_execution_service.execute.call_args
+    call_args = svc._skill_execution_service.run.call_args
     assert call_args.kwargs.get("idempotency_key") == "webhook:tenant-1:evt-idem"
 
 
@@ -1214,8 +1093,6 @@ async def test_idempotency_key_same_for_retry():
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
-        tool_calls=[{"tool_name": "noop", "input": {}}],
-        satisfied_conditions=[],
     )
     result = _failed_result("tenant-1", error_kind="downstream_execution_error")
     svc, repo = _build_service(action=action, skill_result=result)
@@ -1225,7 +1102,7 @@ async def test_idempotency_key_same_for_retry():
 
     # First attempt.
     await svc.process("tenant-1", event.event_id)
-    call_args_1 = svc._skill_execution_service.execute.call_args
+    call_args_1 = svc._skill_execution_service.run.call_args
     key_1 = call_args_1.kwargs.get("idempotency_key")
 
     # Simulate retry.
@@ -1234,7 +1111,7 @@ async def test_idempotency_key_same_for_retry():
     stored.next_retry_at = datetime.now(timezone.utc) - timedelta(seconds=1)
 
     await svc.process("tenant-1", event.event_id)
-    call_args_2 = svc._skill_execution_service.execute.call_args
+    call_args_2 = svc._skill_execution_service.run.call_args
     key_2 = call_args_2.kwargs.get("idempotency_key")
 
     assert key_1 == key_2 == "webhook:tenant-1:evt-idem-retry"

@@ -5,7 +5,16 @@ multi-tenant environment on application startup. These tests verify
 that provisioning is idempotent and creates the expected data.
 """
 
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from arc.app import Application
+from arc.main import app
 from arc.setup.reference_data import seed_reference_data
+
+# Taken before conftest switches seeding off for the whole session.
+_REAL_SEEDING = Application._seed_reference_data
 
 
 async def _seed(db):
@@ -113,21 +122,6 @@ async def test_reference_knowledge_documents_exist(db):
     assert len(rows) == 8
 
 
-async def test_reference_skills_exist(db):
-    """After provisioning, skills must exist for each tenant."""
-    await _seed(db)
-
-    async with db._connection_pool.acquire() as conn:
-        rows = await conn.fetch(
-            "SELECT id, tenant_id, name, status FROM skills "
-            "WHERE tenant_id LIKE 'ref-%' ORDER BY tenant_id"
-        )
-    # 4 tenants x 1 skill each = 4
-    assert len(rows) == 4
-    for r in rows:
-        assert r["status"] == "active"
-
-
 async def test_provisioning_is_idempotent(db):
     """Running provisioning twice must not create duplicate rows."""
     await _seed(db)
@@ -145,16 +139,11 @@ async def test_provisioning_is_idempotent(db):
         knowledge_count = await conn.fetchval(
             "SELECT COUNT(*) FROM knowledge_documents WHERE tenant_id LIKE 'ref-%'"
         )
-        skill_count = await conn.fetchval(
-            "SELECT COUNT(*) FROM skills WHERE tenant_id LIKE 'ref-%'"
-        )
-
     assert tenant_count == 4
     assert user_count == 17
     assert membership_count == 16
     assert connector_count == 8
     assert knowledge_count == 8
-    assert skill_count == 4
 
 
 async def test_provisioning_preserves_existing_data(db):
@@ -268,8 +257,33 @@ async def test_no_cross_tenant_resource_ownership(db):
         )
         assert knowledge_tenants == 4
 
-        # Each skill belongs to exactly one tenant
-        skill_tenants = await conn.fetchval(
-            "SELECT COUNT(DISTINCT tenant_id) FROM skills WHERE tenant_id LIKE 'ref-%'"
-        )
-        assert skill_tenants == 4
+
+def test_a_development_start_creates_the_demo_skills(make_token):
+    """The sample company starts with five published skills whose tools exist."""
+    headers = {"Authorization": f"Bearer {make_token('ref-acme-technologies-company-admin')}"}
+    with (
+        patch.object(Application, "_seed_reference_data", _REAL_SEEDING),
+        TestClient(app) as client,
+    ):
+        skills = client.get("/tenants/ref-acme-technologies/skills", headers=headers).json()[
+            "items"
+        ]
+        assert len(skills) == 5
+        assert all(skill["published_version"] == 1 for skill in skills)
+
+        escalation = next(skill for skill in skills if skill["name"] == "Client escalation")
+        run = client.post(
+            f"/tenants/ref-acme-technologies/skills/{escalation['id']}/runs",
+            headers=headers,
+            json={
+                "inputs": {
+                    "client": "Harbour Freight",
+                    "problem": "Nobody can log in",
+                    "kind": "cannot_work",
+                    "days_open": 0,
+                }
+            },
+        ).json()
+        assert run["status"] == "succeeded", run
+        assert run["outputs"]["team"] == "Client Delivery"
+        assert run["inputs"]["kind"] == "cannot_work"

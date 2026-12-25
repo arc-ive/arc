@@ -13,8 +13,8 @@ from typing import List, Optional
 from unittest.mock import AsyncMock, MagicMock
 
 from arc.domain.models import (
-    SkillExecutionResult,
     SkillExecutionStatus,
+    SkillRun,
     Tenant,
     WebhookEvent,
     WebhookEventStatus,
@@ -212,14 +212,15 @@ class FakeRepository:
         ]
 
 
-def _success_result(tenant_id: str) -> SkillExecutionResult:
-    return SkillExecutionResult(
+def _success_result(tenant_id: str) -> SkillRun:
+    return SkillRun(
         id=str(uuid.uuid4()),
         tenant_id=tenant_id,
-        principal_id="system:webhook",
+        started_by="system:webhook",
+        started_at=datetime.now(timezone.utc),
         skill_id="skill-1",
         skill_name="test-skill",
-        skill_version="1.0",
+        version=1,
         status=SkillExecutionStatus.SUCCEEDED,
     )
 
@@ -243,8 +244,7 @@ def _build_pipeline(tenant_id: str, skill_side_effect=None, idempotency_calls=No
                     "action": {
                         "type": "skill",
                         "skill_id": "skill-1",
-                        "tool_calls": [{"tool_name": "noop", "input": {}}],
-                        "satisfied_conditions": [],
+                        "inputs": {},
                     },
                 }
             }
@@ -254,7 +254,7 @@ def _build_pipeline(tenant_id: str, skill_side_effect=None, idempotency_calls=No
     tenant_repo = MagicMock()
     tenant_repo.get_by_id = AsyncMock(return_value=Tenant(id=tenant_id, name="Acme"))
     skill_execution = AsyncMock()
-    skill_execution.execute = AsyncMock(side_effect=_execute)
+    skill_execution.run = AsyncMock(side_effect=_execute)
     pii_guard = MagicMock()
     pii_guard.sanitize = MagicMock(return_value=MagicMock(sanitized_text="push"))
     svc = WebhookPipelineService(
@@ -279,7 +279,7 @@ class TestStuckEventRecovery:
         stored = await repo.get_by_event_id("evt-recover", "tenant-1")
         assert stored.status is WebhookEventStatus.PROCESSED
         assert stored.retry_count == 0  # resumed attempt, not a new one
-        assert skill.execute.await_count == 1
+        assert skill.run.await_count == 1
 
     async def test_failed_recovery_moves_to_dead_letter(self):
         """TEST 2 — failed recovery ends dead_letter after exactly one attempt."""
@@ -292,7 +292,7 @@ class TestStuckEventRecovery:
         stored = await repo.get_by_event_id("evt-fail", "tenant-1")
         assert stored.status is WebhookEventStatus.DEAD_LETTER
         assert stored.error_kind == "stuck_processing"
-        assert skill.execute.await_count == 1
+        assert skill.run.await_count == 1
 
     async def test_recovery_uses_stable_idempotency_key_once(self):
         """TEST 3/4 — one downstream side effect; second sweep is a no-op."""
@@ -304,7 +304,7 @@ class TestStuckEventRecovery:
         await _sweep_stuck_for_tenant(svc, "tenant-1", STUCK_THRESHOLD_SECONDS)
         await _sweep_stuck_for_tenant(svc, "tenant-1", STUCK_THRESHOLD_SECONDS)
 
-        assert skill.execute.await_count == 1
+        assert skill.run.await_count == 1
         assert calls == [compute_idempotency_key("tenant-1", "evt-idem")]
         stored = await repo.get_by_event_id("evt-idem", "tenant-1")
         assert stored.status is WebhookEventStatus.PROCESSED
@@ -318,7 +318,7 @@ class TestStuckEventRecovery:
         await _sweep_stuck_for_tenant(svc, "tenant-1", STUCK_THRESHOLD_SECONDS)
         await _sweep_stuck_for_tenant(svc, "tenant-1", STUCK_THRESHOLD_SECONDS)
 
-        assert skill.execute.await_count == 1
+        assert skill.run.await_count == 1
         stored = await repo.get_by_event_id("evt-once", "tenant-1")
         assert stored.status is WebhookEventStatus.DEAD_LETTER
 
@@ -365,7 +365,7 @@ class TestStuckEventRecovery:
         assert (await repo.get_by_event_id("evt-recent", "tenant-1")).status is (
             WebhookEventStatus.PROCESSING
         )
-        assert skill.execute.await_count == 0
+        assert skill.run.await_count == 0
 
     async def test_tenant_isolation(self):
         """TEST 7 — sweeping tenant A never touches tenant B's stuck event."""
@@ -378,7 +378,7 @@ class TestStuckEventRecovery:
         assert (await repo.get_by_event_id("evt-other", "tenant-2")).status is (
             WebhookEventStatus.PROCESSING
         )
-        assert skill.execute.await_count == 0
+        assert skill.run.await_count == 0
 
     async def test_one_bad_event_does_not_stop_sweep(self):
         """TEST 8 — dead-letter failure is contained; other events recover."""
@@ -402,4 +402,4 @@ class TestStuckEventRecovery:
         assert (await repo.get_by_event_id("evt-second", "tenant-1")).status is (
             WebhookEventStatus.DEAD_LETTER
         )
-        assert skill.execute.await_count == 2
+        assert skill.run.await_count == 2

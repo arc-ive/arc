@@ -34,7 +34,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("arc.services.webhook_config")
 
@@ -50,27 +50,13 @@ class WebhookConfigurationError(Exception):
 class WebhookActionConfig:
     """Downstream action configuration for a webhook endpoint.
 
-    Defines how a received webhook event is routed to an existing Skill.
-    The ``type`` field determines the routing strategy; only ``"skill"``
-    is supported in V1. The ``skill_id`` is resolved within the
-    endpoint's tenant via ``SkillService.get_skill()``. The
-    ``tool_calls``, ``satisfied_conditions``, and ``skill_inputs`` are
-    passed directly to ``SkillExecutionService.execute()`` which
-    enforces all gates (active status, preconditions, declared skill
-    inputs, allowed tools, RBAC). Static ``skill_inputs`` let an
-    operator satisfy an input-declaring skill; they are never derived
-    from webhook payload fields.
-
-    This configuration is platform-operator-controlled (environment
-    variable), not tenant-controlled. Tool calls are deterministic and
-    static — no LLM or arbitrary code execution.
+    Each event runs the published version of one Skill with fixed ``inputs``. They come from
+    the operator's environment, never from the event: a sender cannot influence what runs.
     """
 
     type: str
     skill_id: str
-    tool_calls: List[Dict[str, Any]]
-    satisfied_conditions: List[str]
-    skill_inputs: Dict[str, str] = field(default_factory=dict)
+    inputs: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -173,47 +159,19 @@ def _parse_action(raw: Any, endpoint_id: str) -> Optional[WebhookActionConfig]:
         raise WebhookConfigurationError(
             f"Webhook endpoint '{endpoint_id}' action must define a non-empty 'skill_id'"
         )
-    tool_calls = raw.get("tool_calls", [])
-    if not isinstance(tool_calls, list) or not tool_calls:
+    inputs = raw.get("inputs", {})
+    if not isinstance(inputs, dict):
         raise WebhookConfigurationError(
-            f"Webhook endpoint '{endpoint_id}' action must define a non-empty 'tool_calls' list"
+            f"Webhook endpoint '{endpoint_id}' action 'inputs' must be a JSON object"
         )
-    for i, call in enumerate(tool_calls):
-        if not isinstance(call, dict):
-            raise WebhookConfigurationError(
-                f"Webhook endpoint '{endpoint_id}' action tool_call {i} must be a JSON object"
-            )
-        tool_name = call.get("tool_name")
-        if not isinstance(tool_name, str) or not tool_name:
-            raise WebhookConfigurationError(
-                f"Webhook endpoint '{endpoint_id}' action tool_call {i} must "
-                f"define a non-empty 'tool_name'"
-            )
-        tool_input = call.get("input", {})
-        if not isinstance(tool_input, dict):
-            raise WebhookConfigurationError(
-                f"Webhook endpoint '{endpoint_id}' action tool_call {i} input must be a JSON object"
-            )
-    satisfied_conditions = raw.get("satisfied_conditions", [])
-    if not isinstance(satisfied_conditions, list):
+    # A deployment that still names its own tool calls must not look configured.
+    unknown = raw.keys() - {"type", "skill_id", "inputs"}
+    if unknown:
         raise WebhookConfigurationError(
-            f"Webhook endpoint '{endpoint_id}' action 'satisfied_conditions' must be a list"
+            f"Webhook endpoint '{endpoint_id}' action has unknown fields: "
+            f"{', '.join(sorted(unknown))}"
         )
-    skill_inputs = raw.get("skill_inputs", {})
-    if not isinstance(skill_inputs, dict) or not all(
-        isinstance(key, str) and isinstance(value, str) for key, value in skill_inputs.items()
-    ):
-        raise WebhookConfigurationError(
-            f"Webhook endpoint '{endpoint_id}' action 'skill_inputs' must be an "
-            f"object mapping input names to strings"
-        )
-    return WebhookActionConfig(
-        type=action_type,
-        skill_id=skill_id,
-        tool_calls=tool_calls,
-        satisfied_conditions=satisfied_conditions,
-        skill_inputs=skill_inputs,
-    )
+    return WebhookActionConfig(type=action_type, skill_id=skill_id, inputs=inputs)
 
 
 class WebhookEndpointStore:

@@ -272,6 +272,7 @@ class TestResponseContentSafety:
             "failed",
             "approval_required",
             "denied",
+            "refused",
         }
         assert set(body["connectors"]) == {"total_syncs", "successful", "failed", "items_fetched"}
         assert set(body["webhooks"]) == {

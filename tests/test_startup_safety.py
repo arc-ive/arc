@@ -74,8 +74,15 @@ def test_refuses_fake_providers_outside_development(monkeypatch, app_env):
     require_production_config()
 
 
-def test_accepts_real_providers_and_rejects_the_example_secret(monkeypatch):
-    for name, value in {
+@pytest.mark.parametrize(
+    "name, example",
+    [
+        ("JWT_SECRET", "arc-dev-jwt-secret-change-me-please-32chars"),
+        ("CONNECTOR_ENCRYPTION_KEY", "YXJjLWRldi1rZXktY2hhbmdlLW1lLTMyLWJ5dGVzISE="),
+    ],
+)
+def test_accepts_real_providers_and_rejects_the_example_secrets(monkeypatch, name, example):
+    for setting, value in {
         "APP_ENV": "production",
         "LLM_PROVIDER": "openrouter",
         "LLM_MODEL": "some/model",
@@ -84,9 +91,9 @@ def test_accepts_real_providers_and_rejects_the_example_secret(monkeypatch):
         "OPENAI_API_KEY": "placeholder",
         "CONNECTOR_PROVIDER_MODE": "live",
     }.items():
-        monkeypatch.setenv(name, value)
+        monkeypatch.setenv(setting, value)
     require_production_config()
 
-    monkeypatch.setenv("JWT_SECRET", "arc-dev-jwt-secret-change-me-please-32chars")
-    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+    monkeypatch.setenv(name, example)
+    with pytest.raises(RuntimeError, match=name):
         require_production_config()

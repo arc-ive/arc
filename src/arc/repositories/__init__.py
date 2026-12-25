@@ -17,8 +17,6 @@ from arc.domain.models import (
     KnowledgeSource,
     Membership,
     PlatformCapability,
-    Skill,
-    SkillExecutionRecord,
     Tenant,
     TenantCapability,
     ToolExecutionActivityMetrics,
@@ -279,6 +277,7 @@ class KnowledgeRepository(Protocol):
         embeddings: List[List[float]],
         expected_version: Optional[int] = None,
         expected_updated_at: Optional[datetime] = None,
+        changed_by: Optional[str] = None,
     ) -> KnowledgeDocument:
         """Apply an accepted content change to an existing logical document.
 
@@ -296,6 +295,16 @@ class KnowledgeRepository(Protocol):
         row raises ``NotFoundError``. ``expected_updated_at`` adds the same
         lock against metadata-only writes.
         """
+        ...
+
+    async def list_versions(
+        self, document_id: str, tenant_id: str, limit: int, offset: int
+    ) -> tuple:
+        """Versions of a document, newest first, and the total count."""
+        ...
+
+    async def get_version(self, document_id: str, tenant_id: str, version: int) -> dict:
+        """One version with its text. Raises ``NotFoundError`` when there is none."""
         ...
 
     async def update_document_metadata(
@@ -375,34 +384,6 @@ class KnowledgeChunkRepository(Protocol):
         ...
 
 
-class SkillRepository(Protocol):
-    """Repository for Skill entities."""
-
-    async def create(self, skill: Skill) -> Skill:
-        """Create a new skill."""
-        ...
-
-    async def get_by_id(self, skill_id: str, tenant_id: str) -> Skill:
-        """Get a skill by ID, scoped to a tenant."""
-        ...
-
-    async def list_for_tenant(self, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT) -> List[Skill]:
-        """List all skills for a tenant."""
-        ...
-
-    async def exists(self, skill_id: str, tenant_id: str) -> bool:
-        """Check if a skill exists within a tenant."""
-        ...
-
-    async def update(self, skill: Skill) -> Skill:
-        """Update an existing skill, scoped to a tenant."""
-        ...
-
-    async def delete(self, skill_id: str, tenant_id: str) -> None:
-        """Delete a skill, scoped to a tenant."""
-        ...
-
-
 class ToolExecutionRepository(Protocol):
     """Repository for ToolExecutionRecord entities.
 
@@ -428,43 +409,6 @@ class ToolExecutionRepository(Protocol):
         given key and tenant, or None. Used by the webhook retry
         pipeline to prevent duplicate side effects (V2-ADR-019).
         """
-        ...
-
-
-class SkillExecutionRecordRepository(Protocol):
-    """Repository for SkillExecutionRecord entities (Issue #208).
-
-    Every operation is tenant scoped: callers pass the trusted tenant ID
-    and the repository enforces it in SQL. A record created for tenant A
-    must never be retrievable or listable by tenant B.
-
-    Records are append-oriented audit artifacts: each
-    ``SkillExecutionService.execute()`` call produces exactly one row,
-    created before execution and updated with the terminal state.
-    """
-
-    async def create_record(self, record: SkillExecutionRecord) -> SkillExecutionRecord:
-        """Persist a skill execution record (initial state, typically started)."""
-        ...
-
-    async def update_record(self, record: SkillExecutionRecord) -> SkillExecutionRecord:
-        """Update a skill execution record with terminal state."""
-        ...
-
-    async def find_paused(
-        self,
-        tenant_id: str,
-        principal_id: str,
-        approval_id: str,
-        skill_id: Optional[str] = None,
-    ) -> Optional[SkillExecutionRecord]:
-        """Return the principal's own run that stopped on this approval, if any."""
-        ...
-
-    async def list_for_tenant(
-        self, tenant_id: str, limit: int = DEFAULT_LIST_LIMIT
-    ) -> List[SkillExecutionRecord]:
-        """List the most recent skill execution records for a tenant."""
         ...
 
 

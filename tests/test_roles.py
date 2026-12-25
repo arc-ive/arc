@@ -3,6 +3,7 @@
 import uuid
 
 from fastapi.testclient import TestClient
+from skill_support import definition
 
 from arc.main import app
 from arc.security.models import ApplicationRole
@@ -46,7 +47,7 @@ def _create_skill(client, tenant_id, headers):
     return client.post(
         f"/tenants/{tenant_id}/skills",
         headers=headers,
-        json={"name": _id("skill"), "purpose": "p", "allowed_tools": []},
+        json={"name": _id("skill"), "purpose": "p", "definition": definition()},
     )
 
 

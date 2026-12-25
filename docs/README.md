@@ -6,7 +6,7 @@
 | [`ROADMAP.md`](ROADMAP.md) | What gets built next, and in what order |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How a request, an answer and an action travel through the system, and the known limits |
 | [`capabilities/ASK_ARC.md`](capabilities/ASK_ARC.md) | How questions are answered from company knowledge |
-| [`capabilities/SKILLS.md`](capabilities/SKILLS.md) | What a skill is and how it runs |
+| [`capabilities/SKILLS.md`](capabilities/SKILLS.md) | What a skill consists of, how it is reviewed, and how it runs |
 | [`capabilities/AGENT_TOOLS.md`](capabilities/AGENT_TOOLS.md) | How the agent selects and calls tools |
 | [`capabilities/APPROVALS.md`](capabilities/APPROVALS.md) | How a second person approves a risky action |
 | [`evaluation/PII_SPACY_MODEL.md`](evaluation/PII_SPACY_MODEL.md) | Why the larger language model is used for finding names |

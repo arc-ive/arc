@@ -6,6 +6,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
+from arc.domain.skill_definition import SkillDefinition, SkillInput
 from arc.security.models import ApplicationRole
 
 
@@ -95,14 +96,18 @@ class RetrievalMethod(str, Enum):
 
 
 class SkillStatus(str, Enum):
-    """Lifecycle status of a Skill.
-
-    Mirrors the ConnectorStatus lifecycle used by the connector foundation.
-    """
+    """Whether a Skill may run. Without a published version it never does."""
 
     ACTIVE = "active"
-    INACTIVE = "inactive"
+    PAUSED = "paused"
     ARCHIVED = "archived"
+
+
+class SkillVersionStatus(str, Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    REJECTED = "rejected"
+    SUPERSEDED = "superseded"
 
 
 class ToolRiskLevel(str, Enum):
@@ -111,21 +116,6 @@ class ToolRiskLevel(str, Enum):
     High-risk tool execution requires human approval before the tool is
     executed; the human-approval gate is part of the Human
     Intervention capability and is not implemented here.
-    """
-
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-
-
-class SkillRiskLevel(str, Enum):
-    """Risk classification of a Skill (Issue #140).
-
-    Values match ToolRiskLevel for consistency across the platform.
-    The risk level is an input to the deterministic execution policy
-    layer; it does NOT create an approval mapping. The
-    skill-level ``approval_required`` boolean remains independent
-    (V2-ADR-011).
     """
 
     LOW = "low"
@@ -790,64 +780,39 @@ class IntelligenceAnswer:
 
 
 @dataclass
-class Skill:
-    """Tenant-owned Skill domain model.
+class SkillVersion:
+    """One numbered form of a Skill. It never changes once it was published."""
 
-    A Skill converts a company procedure into a structured, reusable
-    workflow that Unified Intelligence can apply. The
-    typed fields are the application-level contract; persistence may split
-    the body into a JSONB ``definition`` column without changing this
-    model. The exact Skill serialization format remains open
-    (ADR-001).
-    """
+    skill_id: str
+    version: int
+    name: str
+    purpose: str
+    definition: SkillDefinition
+    status: SkillVersionStatus
+    #: ``person`` or ``extracted``.
+    origin: str
+    created_by: str
+    created_at: datetime
+    reviewed_by: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    note: Optional[str] = None
+
+
+@dataclass
+class Skill:
+    """One procedure of one company, with the version that runs and the one being written."""
 
     id: str
     tenant_id: str
     name: str
     purpose: str
-    version: str = "1"
-    inputs: List[str] = field(default_factory=list)
-    preconditions: List[str] = field(default_factory=list)
-    steps: List[str] = field(default_factory=list)
-    constraints: List[str] = field(default_factory=list)
-    allowed_tools: List[str] = field(default_factory=list)
-    approval_required: bool = False
-    expected_output: Optional[str] = None
-    failure_behavior: Optional[str] = None
-    provenance: Optional[str] = None
-    risk: Optional[SkillRiskLevel] = None
-    status: SkillStatus = SkillStatus.ACTIVE
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-
-    def __post_init__(self):
-        if not self.id:
-            raise ValueError("Skill ID cannot be empty")
-        if not self.tenant_id:
-            raise ValueError("Tenant ID cannot be empty")
-        if not self.name:
-            raise ValueError("Skill name cannot be empty")
-        if not self.purpose:
-            raise ValueError("Skill purpose cannot be empty")
-        if not isinstance(self.version, str) or not self.version:
-            raise ValueError("Skill version must be a non-empty string")
-        if not isinstance(self.status, SkillStatus):
-            raise ValueError(f"Invalid skill status: {self.status!r}")
-        if not isinstance(self.approval_required, bool):
-            raise ValueError("approval_required must be a boolean")
-        if self.risk is not None and not isinstance(self.risk, SkillRiskLevel):
-            raise ValueError(f"Invalid skill risk: {self.risk!r}")
-        for list_field_name, list_value in (
-            ("inputs", self.inputs),
-            ("preconditions", self.preconditions),
-            ("steps", self.steps),
-            ("constraints", self.constraints),
-            ("allowed_tools", self.allowed_tools),
-        ):
-            if not isinstance(list_value, list) or not all(
-                isinstance(item, str) for item in list_value
-            ):
-                raise ValueError(f"{list_field_name} must be a list of strings")
+    status: SkillStatus
+    created_at: datetime
+    updated_at: datetime
+    published: Optional[SkillVersion] = None
+    draft: Optional[SkillVersion] = None
+    #: ``{reason, document_id, since}`` while a person should look at it again.
+    needs_review: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -885,6 +850,8 @@ class ToolExecutionRecord:
     output_summary: Optional[str] = None
     error_kind: Optional[str] = None
     idempotency_key: Optional[str] = None
+    #: Only with an idempotency key: what a repeated call returns instead of acting again.
+    encrypted_output: Optional[bytes] = field(default=None, repr=False)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self):
@@ -1245,8 +1212,10 @@ class ApprovalRequest:
     # Never serialized into an API response. See the class docstring.
     encrypted_input: Optional[bytes] = None
     input_key_version: Optional[int] = None
-    # Read-side only: the Skill whose paused run this approval resumes, if any.
+    # Read-side only: the Skill run waiting on this approval, if any, and its Agent run.
     skill_id: Optional[str] = None
+    run_id: Optional[str] = None
+    agent_run_id: Optional[str] = None
 
     def __post_init__(self):
         import re
@@ -1312,142 +1281,80 @@ class ApprovalRequest:
 
 
 class SkillExecutionStatus(str, Enum):
-    """Terminal status of a Skill execution.
-
-    ``SUCCEEDED`` means every proposed step ran. Every other value is a
-    controlled, fail-closed outcome: nothing executes after a failure,
-    and blocked executions (preconditions/approval) never execute at all.
-    """
+    """Outcome of a Skill run. ``REFUSED`` is normal: a company rule said no."""
 
     SUCCEEDED = "succeeded"
+    REFUSED = "refused"
     FAILED = "failed"
-    PRECONDITION_FAILED = "precondition_failed"
     APPROVAL_REQUIRED = "approval_required"
     DENIED = "denied"
 
 
+class SkillStepStatus(str, Enum):
+    DONE = "done"
+    SKIPPED = "skipped"
+    REFUSED = "refused"
+    WAITING = "waiting"
+    FAILED = "failed"
+    PENDING = "pending"
+
+
 @dataclass
-class SkillExecutionStepOutcome:
-    """Outcome of exactly one proposed tool call within a Skill execution.
+class SkillRunStep:
+    """What happened at one step, for a person to read."""
 
-    A successful step carries its tool version and output; a failed step
-    carries a safe ``error_kind`` instead. The two shapes are mutually
-    exclusive so an outcome can never blur success and failure.
-    """
-
-    sequence: int
-    tool_name: str
-    status: ToolExecutionStatus
-    tool_version: Optional[str] = None
-    output: Optional[Dict[str, Any]] = None
+    id: str
+    kind: str
+    title: str
+    status: SkillStepStatus = SkillStepStatus.PENDING
+    detail: Optional[str] = None
     error_kind: Optional[str] = None
-
-    def __post_init__(self):
-        if not isinstance(self.sequence, int) or isinstance(self.sequence, bool):
-            raise ValueError("Step sequence must be an integer")
-        if self.sequence < 0:
-            raise ValueError("Step sequence cannot be negative")
-        if not isinstance(self.tool_name, str) or not self.tool_name:
-            raise ValueError("Step tool name cannot be empty")
-        if not isinstance(self.status, ToolExecutionStatus):
-            raise ValueError(f"Invalid skill execution step status: {self.status!r}")
-        if self.status is ToolExecutionStatus.SUCCESS:
-            if self.error_kind is not None:
-                raise ValueError("Successful steps cannot have an error kind")
-            if self.output is None:
-                raise ValueError("Successful steps must carry an output")
-            if not self.tool_version:
-                raise ValueError("Successful steps must record a tool version")
-        elif self.status is ToolExecutionStatus.FAILED:
-            if not self.error_kind:
-                raise ValueError("Failed steps require an error kind")
-            if self.output is not None:
-                raise ValueError("Failed steps cannot carry an output")
+    sources: List[Dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
-class SkillExecutionResult:
-    """Structured result of one Skill execution (controlled outcomes only).
+class SkillRun:
+    """One run of one Skill version, from start to end, pauses included.
 
-    Terminal-state invariants are enforced fail closed:
-
-    - ``SUCCEEDED`` carries no error kind and no failed steps.
-    - Blocked executions (``PRECONDITION_FAILED``,
-      ``APPROVAL_REQUIRED``) never record steps and always carry an
-      error kind.
-    - ``FAILED`` / ``DENIED`` always carry an error kind; their step
-      list preserves the completed prefix plus the failing step.
+    A run without ``finished_at`` that does not wait for an approval is still going, or its
+    process died: it is stored as failed from the start, so a crash never looks like success.
     """
 
     id: str
     tenant_id: str
-    principal_id: str
     skill_id: str
     skill_name: str
-    skill_version: str
-    status: SkillExecutionStatus
-    steps: List[SkillExecutionStepOutcome] = field(default_factory=list)
+    version: int
+    started_by: str
+    started_at: datetime
+    status: SkillExecutionStatus = SkillExecutionStatus.FAILED
+    reason: Optional[str] = None
     error_kind: Optional[str] = None
-    approval_id: Optional[str] = None
+    steps: List[SkillRunStep] = field(default_factory=list)
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    outputs: Dict[str, Any] = field(default_factory=dict)
     agent_run_id: Optional[str] = None
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-
-    def __post_init__(self):
-        if not self.id:
-            raise ValueError("Skill execution result ID cannot be empty")
-        if not self.tenant_id:
-            raise ValueError("Skill execution result tenant ID cannot be empty")
-        if not self.principal_id:
-            raise ValueError("Skill execution result principal ID cannot be empty")
-        if not self.skill_id:
-            raise ValueError("Skill execution result skill ID cannot be empty")
-        if not self.skill_name:
-            raise ValueError("Skill execution result skill name cannot be empty")
-        if not self.skill_version:
-            raise ValueError("Skill execution result skill version cannot be empty")
-        if not isinstance(self.status, SkillExecutionStatus):
-            raise ValueError(f"Invalid skill execution status: {self.status!r}")
-        if not isinstance(self.steps, list) or not all(
-            isinstance(step, SkillExecutionStepOutcome) for step in self.steps
-        ):
-            raise ValueError("steps must be a list of SkillExecutionStepOutcome instances")
-        if self.status is SkillExecutionStatus.SUCCEEDED:
-            if self.error_kind is not None:
-                raise ValueError("Succeeded results cannot have an error kind")
-            if any(step.status is ToolExecutionStatus.FAILED for step in self.steps):
-                raise ValueError("Succeeded results cannot contain failed steps")
-        elif self.status in (
-            SkillExecutionStatus.PRECONDITION_FAILED,
-            SkillExecutionStatus.APPROVAL_REQUIRED,
-        ):
-            if self.status is SkillExecutionStatus.APPROVAL_REQUIRED and self.approval_id:
-                # Per-tool-call approval: steps before the approval gate
-                # are permitted when an approval_id is present.
-                pass
-            elif self.steps:
-                raise ValueError("Blocked results cannot record steps")
-            if not self.error_kind:
-                raise ValueError("Blocked results require an error kind")
-        else:
-            # FAILED and DENIED are terminal failure states.
-            if not self.error_kind:
-                raise ValueError("Failed or denied results requires an error kind")
+    approval_id: Optional[str] = None
+    finished_at: Optional[datetime] = None
+    #: Encrypted position and values of a paused run. Never serialized into a response.
+    state: Optional[str] = field(default=None, repr=False)
 
 
 class AgentRunStatus(str, Enum):
     """Terminal status of one bounded Agent run.
 
     ``SUCCEEDED`` means the Agent completed its goal through at least one
-    successful Skill execution. Every other value is a controlled,
-    fail-closed outcome: a Skill failure stops the run immediately (no
-    retries), ``APPROVAL_REQUIRED`` propagates the engine's escalation
-    state for the future Human Intervention capability, and
-    ``MAX_STEPS_REACHED`` enforces the hard execution bound.
+    successful Skill execution. ``REFUSED`` means a company rule or a person
+    said no. ``APPROVAL_REQUIRED`` and ``NEEDS_INPUT`` wait for a person and
+    can continue. Any other Skill failure stops the run immediately (no
+    retries), and ``MAX_STEPS_REACHED`` enforces the hard execution bound.
     """
 
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    REFUSED = "refused"
     APPROVAL_REQUIRED = "approval_required"
+    NEEDS_INPUT = "needs_input"
     MAX_STEPS_REACHED = "max_steps_reached"
 
 
@@ -1466,6 +1373,10 @@ class AgentStepOutcome:
     skill_name: str
     status: SkillExecutionStatus
     error_kind: Optional[str] = None
+    run_id: Optional[str] = None
+    reason: Optional[str] = None
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    outputs: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         if not isinstance(self.sequence, int) or isinstance(self.sequence, bool):
@@ -1508,6 +1419,11 @@ class AgentExecutionResult:
     steps: List[AgentStepOutcome] = field(default_factory=list)
     error_kind: Optional[str] = None
     approval_id: Optional[str] = None
+    #: Why it was refused or stopped, in words for the person.
+    reason: Optional[str] = None
+    #: What a run with ``NEEDS_INPUT`` asks, and the Skill inputs it is about.
+    question: Optional[str] = None
+    missing_inputs: List[SkillInput] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self):
@@ -1541,61 +1457,49 @@ class AgentExecutionResult:
 
 @dataclass(frozen=True)
 class AgentDecision:
-    """One untrusted LLM decision: which tenant Skill to run next.
+    """One untrusted LLM decision: run a Skill, ask the person, or finish.
 
-    A decision is UNTRUSTED model output: a request that the application
-    may validate against the trusted tenant's Skill catalog and execute
-    exclusively through ``SkillExecutionService`` — never a grant. Use
-    :meth:`parse` to strictly validate raw model output; anything that is
-    not exactly this shape parses to ``None`` (fail closed, no coercion,
-    no exception escapes).
-
-    Deep structural validation of ``tool_calls`` remains owned by
-    ``SkillExecutionService``: the decision boundary checks only enough
-    shape to guarantee the proposal is a well-formed request.
+    It is a request, never a grant. Anything that is not exactly one of the three shapes
+    parses to ``None`` (fail closed, no coercion).
     """
 
-    skill_id: str
-    tool_calls: List[Dict[str, Any]]
-    satisfied_preconditions: List[str]
+    action: str
+    skill_id: str = ""
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    #: The person's own words behind a value that is not a literal copy.
+    evidence: Dict[str, str] = field(default_factory=dict)
+    question: str = ""
 
     MAX_SKILL_ID_LENGTH = 255
-    _REQUIRED_KEYS = frozenset({"skill_id", "tool_calls", "satisfied_preconditions"})
+    MAX_QUESTION_LENGTH = 500
 
     @classmethod
     def parse(cls, raw: Any) -> Optional["AgentDecision"]:
-        """Strictly parse untrusted raw model output into a decision.
-
-        Returns ``None`` (never raises) unless ``raw`` is exactly a
-        mapping with exactly the keys ``skill_id`` (non-empty string of at
-        most 255 characters), ``tool_calls`` (non-empty list of mapping
-        objects), and ``satisfied_preconditions`` (list of strings).
-        Unknown or missing fields are rejected; values are NOT coerced.
-        """
         if not isinstance(raw, dict):
             return None
-        if set(raw.keys()) != cls._REQUIRED_KEYS:
-            return None
-        skill_id = raw["skill_id"]
-        tool_calls = raw["tool_calls"]
-        preconditions = raw["satisfied_preconditions"]
-        if not isinstance(skill_id, str) or not skill_id.strip():
-            return None
-        if len(skill_id) > cls.MAX_SKILL_ID_LENGTH:
-            return None
-        if not isinstance(tool_calls, list) or not tool_calls:
-            return None
-        if not all(isinstance(call, dict) for call in tool_calls):
-            return None
-        if not isinstance(preconditions, list) or not all(
-            isinstance(condition, str) for condition in preconditions
-        ):
-            return None
-        return cls(
-            skill_id=skill_id,
-            tool_calls=list(tool_calls),
-            satisfied_preconditions=list(preconditions),
-        )
+        action, keys = raw.get("action"), raw.keys() - {"action"}
+        if action == "finish" and not keys:
+            return cls("finish")
+        if action == "ask" and keys == {"question"}:
+            question = raw["question"]
+            if isinstance(question, str) and 0 < len(question.strip()) <= cls.MAX_QUESTION_LENGTH:
+                return cls("ask", question=question.strip())
+        if action == "run" and {"skill_id"} <= keys <= {"skill_id", "inputs", "evidence"}:
+            skill_id = raw["skill_id"]
+            inputs, evidence = raw.get("inputs", {}), raw.get("evidence", {})
+            if (
+                isinstance(skill_id, str)
+                and 0 < len(skill_id.strip()) <= cls.MAX_SKILL_ID_LENGTH
+                and isinstance(inputs, dict)
+                and all(
+                    value is None or isinstance(value, (str, int, float))
+                    for value in inputs.values()
+                )
+                and isinstance(evidence, dict)
+                and all(isinstance(words, str) for words in evidence.values())
+            ):
+                return cls("run", skill_id=skill_id, inputs=dict(inputs), evidence=dict(evidence))
+        return None
 
 
 @dataclass
@@ -1612,6 +1516,7 @@ class AgentRunRecordStep:
     skill_name: str
     status: str
     error_kind: Optional[str] = None
+    run_id: Optional[str] = None
 
     def __post_init__(self):
         if not isinstance(self.sequence, int) or isinstance(self.sequence, bool):
@@ -1634,6 +1539,8 @@ class AgentRunRecordStep:
         }
         if self.error_kind is not None:
             d["error_kind"] = self.error_kind
+        if self.run_id is not None:
+            d["run_id"] = self.run_id
         return d
 
     @classmethod
@@ -1644,53 +1551,8 @@ class AgentRunRecordStep:
             skill_name=data["skill_name"],
             status=data["status"],
             error_kind=data.get("error_kind"),
+            run_id=data.get("run_id"),
         )
-
-
-@dataclass
-class SkillExecutionRecord:
-    """Tenant-scoped audit record for one Skill execution (V2-ADR-014).
-
-    Persisted for every ``SkillExecutionService.execute()`` call,
-    including controlled failures and approval-required outcomes. The
-    record completes the execution hierarchy:
-
-        Agent -> agent_run_records
-        Skill -> skill_execution_records
-        Tool  -> tool_execution_records
-
-    ``agent_run_id`` links to the owning ``agent_run_records.id`` when
-    the skill was invoked by an Agent; NULL for direct execution.
-    """
-
-    id: str
-    tenant_id: str
-    skill_id: str
-    skill_version: str
-    principal_id: str
-    agent_run_id: Optional[str] = None
-    status: SkillExecutionStatus = SkillExecutionStatus.SUCCEEDED
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    failure_code: Optional[str] = None
-    failure_message: Optional[str] = None
-    metadata_json: Optional[str] = None
-    result_summary: Optional[str] = None
-    created_at: datetime = field(default_factory=datetime.now)
-
-    def __post_init__(self):
-        if not self.id:
-            raise ValueError("Skill execution record ID cannot be empty")
-        if not self.tenant_id:
-            raise ValueError("Skill execution record tenant_id cannot be empty")
-        if not self.skill_id:
-            raise ValueError("Skill execution record skill_id cannot be empty")
-        if not self.skill_version:
-            raise ValueError("Skill execution record skill_version cannot be empty")
-        if not self.principal_id:
-            raise ValueError("Skill execution record principal_id cannot be empty")
-        if not isinstance(self.status, SkillExecutionStatus):
-            raise ValueError(f"Invalid skill execution status: {self.status!r}")
 
 
 @dataclass
@@ -1780,6 +1642,7 @@ class SkillExecutionActivityMetrics:
     failed: int
     approval_required: int
     denied: int
+    refused: int = 0
 
     def __post_init__(self):
         if (
@@ -1789,12 +1652,13 @@ class SkillExecutionActivityMetrics:
                 self.failed,
                 self.approval_required,
                 self.denied,
+                self.refused,
             )
             < 0
         ):
             raise ValueError("Skill execution activity counts cannot be negative")
         if (
-            self.succeeded + self.failed + self.approval_required + self.denied
+            self.succeeded + self.failed + self.approval_required + self.denied + self.refused
             > self.total_executions
         ):
             raise ValueError("Status breakdown cannot exceed total executions")
@@ -1807,7 +1671,13 @@ class SkillExecutionActivityMetrics:
 LLM_CALL_TYPE_COMPLETE = "complete"
 LLM_CALL_TYPE_PROPOSE_TOOL = "propose_tool"
 LLM_CALL_TYPE_PROPOSE_SKILL = "propose_skill"
-LLM_CALL_TYPES = (LLM_CALL_TYPE_COMPLETE, LLM_CALL_TYPE_PROPOSE_TOOL, LLM_CALL_TYPE_PROPOSE_SKILL)
+LLM_CALL_TYPE_EXTRACT_SKILL = "extract_skill"
+LLM_CALL_TYPES = (
+    LLM_CALL_TYPE_COMPLETE,
+    LLM_CALL_TYPE_PROPOSE_TOOL,
+    LLM_CALL_TYPE_PROPOSE_SKILL,
+    LLM_CALL_TYPE_EXTRACT_SKILL,
+)
 
 
 @dataclass

@@ -6,7 +6,6 @@ from arc.domain.models import (
     ConnectorSyncStatus,
     KnowledgeDocument,
     KnowledgeSource,
-    Skill,
     ToolExecutionRecord,
     ToolExecutionStatus,
     ToolRiskLevel,
@@ -15,12 +14,6 @@ from arc.domain.models import (
 
 class TestModelDefaultFactoriesProduceTimezoneAwareUTC:
     """Verify representative model default_factory timestamps are timezone-aware UTC."""
-
-    def test_skill_created_at_is_aware_utc(self):
-        skill = Skill(id="s1", tenant_id="t", name="s", purpose="p", allowed_tools=[])
-        assert skill.created_at.tzinfo is not None
-        assert skill.created_at.utcoffset() is not None
-        assert skill.created_at.utcoffset().total_seconds() == 0
 
     def test_knowledge_document_timestamps_are_aware_utc(self):
         doc = KnowledgeDocument(

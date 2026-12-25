@@ -8,6 +8,8 @@ listings, and search.
 
 import uuid
 
+from skill_support import definition, publish_via_api
+
 from arc.domain.models import Membership, Tenant, User, UserRole, WebhookEvent
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
 from arc.security.models import ApplicationRole
@@ -55,63 +57,52 @@ def _auth(token):
 
 
 class TestSkillsIsolation:
-    async def test_cross_tenant_skill_get_is_404(
+    async def test_another_companys_skills_and_runs_do_not_exist(
         self, client, repositories, make_token, authorization_override
     ):
         tenant_a, token_a, tenant_b, token_b = await _two_tenants(
             client, repositories, make_token, authorization_override
         )
-        created = client.post(
-            f"/tenants/{tenant_b.id}/skills",
-            headers=_auth(token_b),
-            json={"name": _unique("skill"), "purpose": "p", "allowed_tools": []},
-        )
-        assert created.status_code == 200
-        skill_id = created.json()["id"]
+        skill_id = publish_via_api(client, tenant_b.id, _auth(token_b))
+        own = f"/tenants/{tenant_b.id}/skills/{skill_id}"
+        draft = {"definition": definition()}
+        assert client.put(f"{own}/draft", headers=_auth(token_b), json=draft).status_code == 200
+        run = client.post(f"{own}/runs", headers=_auth(token_b), json={"inputs": {}}).json()
+        assert run["status"] == "succeeded"
 
-        response = client.get(f"/tenants/{tenant_a.id}/skills/{skill_id}", headers=_auth(token_a))
-        assert response.status_code == 404
+        skill = f"/skills/{skill_id}"
+        run_path = f"/skill-runs/{run['id']}"
+        calls = [
+            ("GET", skill, None),
+            ("DELETE", skill, None),
+            ("PUT", f"{skill}/draft", draft),
+            ("PUT", f"{skill}/status", {"status": "archived"}),
+            ("GET", f"{skill}/versions", None),
+            ("GET", f"{skill}/versions/1", None),
+            ("POST", f"{skill}/versions/2/publish", {}),
+            ("POST", f"{skill}/versions/2/reject", {}),
+            ("POST", f"{skill}/review/dismiss", {}),
+            ("POST", f"{skill}/runs", {"inputs": {}}),
+            ("GET", run_path, None),
+            ("POST", f"{run_path}/resume", None),
+        ]
+        for method, path, body in calls:
+            # Through the own company the ids are unknown; the other company is closed.
+            for tenant_id, status in ((tenant_a.id, 404), (tenant_b.id, 403)):
+                response = client.request(
+                    method, f"/tenants/{tenant_id}{path}", headers=_auth(token_a), json=body
+                )
+                assert response.status_code == status, (method, path, response.text)
 
-    async def test_cross_tenant_skills_excluded_from_list(
-        self, client, repositories, make_token, authorization_override
-    ):
-        tenant_a, token_a, tenant_b, token_b = await _two_tenants(
-            client, repositories, make_token, authorization_override
+        for path in ("/skills", "/skill-runs"):
+            listing = client.get(f"/tenants/{tenant_a.id}{path}", headers=_auth(token_a)).json()
+            assert (listing["items"], listing["total"]) == ([], 0)
+        kept = client.get(own, headers=_auth(token_b)).json()
+        assert (kept["status"], kept["published_version"], kept["draft_version"]) == (
+            "active",
+            1,
+            2,
         )
-        created = client.post(
-            f"/tenants/{tenant_b.id}/skills",
-            headers=_auth(token_b),
-            json={"name": _unique("skill"), "purpose": "p", "allowed_tools": []},
-        )
-        skill_id = created.json()["id"]
-
-        listing = client.get(f"/tenants/{tenant_a.id}/skills", headers=_auth(token_a))
-        assert listing.status_code == 200
-        ids = [item["id"] for item in listing.json()["items"]]
-        assert skill_id not in ids
-
-    async def test_cross_tenant_skill_execute_denied(
-        self, client, repositories, make_token, authorization_override
-    ):
-        tenant_a, token_a, tenant_b, token_b = await _two_tenants(
-            client, repositories, make_token, authorization_override
-        )
-        created = client.post(
-            f"/tenants/{tenant_b.id}/skills",
-            headers=_auth(token_b),
-            json={"name": _unique("skill"), "purpose": "p", "allowed_tools": []},
-        )
-        skill_id = created.json()["id"]
-
-        response = client.post(
-            f"/tenants/{tenant_a.id}/skills/{skill_id}/execute",
-            headers=_auth(token_a),
-            json={
-                "tool_calls": [{"tool_name": "check_service_health", "input": {}}],
-                "satisfied_preconditions": [],
-            },
-        )
-        assert response.status_code in (403, 404)
 
 
 class TestKnowledgeIsolation:

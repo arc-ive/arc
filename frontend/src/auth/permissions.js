@@ -22,6 +22,7 @@ export const PERMISSIONS = {
   SKILL_UPDATE: 'skill:update',
   SKILL_DELETE: 'skill:delete',
   SKILL_EXECUTE: 'skill:execute',
+  SKILL_PUBLISH: 'skill:publish',
 
   TOOL_READ: 'tool:read',
   TOOL_EXECUTE: 'tool:execute',

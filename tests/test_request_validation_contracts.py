@@ -143,15 +143,6 @@ class TestInvalidEnumValuesReturn422:
         )
         _assert_structured_422(response)
 
-    async def test_skill_status(self, client, admin):
-        tenant, _, token = admin
-        response = client.post(
-            f"/tenants/{tenant.id}/skills",
-            json={"name": "S", "purpose": "P", "status": "banana"},
-            headers=_auth(token),
-        )
-        _assert_structured_422(response)
-
     async def test_knowledge_source(self, client, admin):
         tenant, _, token = admin
         response = client.post(

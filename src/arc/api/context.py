@@ -17,6 +17,7 @@ from arc.services.jobs import JobService
 from arc.services.knowledge import KnowledgeService
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
+from arc.services.skill_extraction import SkillExtractionService
 from arc.services.skills import SkillService
 from arc.services.tools import (
     ToolExecutionService,
@@ -120,6 +121,10 @@ class ApplicationContext:
     @property
     def skill_execution_service(self) -> SkillExecutionService:
         return self.services.get("skill_execution_service")
+
+    @property
+    def skill_extraction_service(self) -> SkillExtractionService:
+        return self.services.get("skill_extraction_service")
 
     @property
     def agent_service(self) -> AgentExecutionService:

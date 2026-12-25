@@ -276,6 +276,7 @@ def _agent_run_trace_payload(record) -> Dict[str, Any]:
                 "skill_name": step.skill_name,
                 "status": step.status,
                 "error_kind": step.error_kind,
+                "run_id": step.run_id,
             }
             for step in record.steps
         ],

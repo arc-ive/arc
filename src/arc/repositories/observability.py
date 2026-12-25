@@ -18,7 +18,7 @@ module). No raw rows are returned by any method.
 
 from typing import Optional
 
-from arc.db.connection import ArcDatabase
+from arc.db.connection import ArcDatabase, NotFoundError
 from arc.domain.models import (
     AgentRunActivityMetrics,
     AgentRunRecord,
@@ -198,7 +198,8 @@ class PostgreSQLObservabilityRepository:
                        COUNT(*) FILTER (WHERE status = 'succeeded') AS succeeded,
                        COUNT(*) FILTER (WHERE status = 'failed') AS failed,
                        COUNT(*) FILTER (WHERE status = 'approval_required') AS approval_required,
-                       COUNT(*) FILTER (WHERE status = 'denied') AS denied
+                       COUNT(*) FILTER (WHERE status = 'denied') AS denied,
+                       COUNT(*) FILTER (WHERE status = 'refused') AS refused
                 FROM skill_execution_records
                 WHERE {self._scope_clause()}
                 """,
@@ -211,6 +212,7 @@ class PostgreSQLObservabilityRepository:
             failed=row["failed"],
             approval_required=row["approval_required"],
             denied=row["denied"],
+            refused=row["refused"],
         )
 
     async def connector_sync_activity(
@@ -296,8 +298,10 @@ class PostgreSQLObservabilityRepository:
     # ------------------------------------------------------------------
     # Agent execution trace
     # ------------------------------------------------------------------
-    async def create_agent_run_record(self, record: AgentRunRecord) -> AgentRunRecord:
-        """Persist one agent execution trace (best-effort callers only).
+    async def create_agent_run_record(
+        self, record: AgentRunRecord, encrypted_state: Optional[bytes] = None
+    ) -> AgentRunRecord:
+        """Persist one agent execution trace, with what a waiting run needs to go on.
 
         The ``agent_run_records`` table is the authoritative write path
         for agent runs; no prior table persisted them.  Steps are stored
@@ -311,8 +315,14 @@ class PostgreSQLObservabilityRepository:
                 """
                 INSERT INTO agent_run_records
                     (id, tenant_id, principal_id, goal, status, error_kind,
-                     steps, created_at, started_at, completed_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10)
+                     steps, created_at, started_at, completed_at, encrypted_state)
+                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+                -- A run that waited is stored already.
+                ON CONFLICT (id) DO UPDATE
+                SET status = EXCLUDED.status, error_kind = EXCLUDED.error_kind,
+                    steps = EXCLUDED.steps, completed_at = EXCLUDED.completed_at,
+                    encrypted_state = EXCLUDED.encrypted_state
+                WHERE agent_run_records.tenant_id = EXCLUDED.tenant_id
                 RETURNING created_at
                 """,
                 record.id,
@@ -325,9 +335,40 @@ class PostgreSQLObservabilityRepository:
                 record.created_at,
                 record.started_at,
                 record.completed_at,
+                encrypted_state,
             )
         record.created_at = row["created_at"]
         return record
+
+    async def get_agent_run_state(self, record_id: str, tenant_id: str, started_by: str) -> tuple:
+        """``(status, encrypted state or None)`` of the caller's own agent run."""
+        async with self.db._connection_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT status, encrypted_state FROM agent_run_records
+                WHERE id = $1 AND tenant_id = $2 AND principal_id = $3
+                """,
+                record_id,
+                tenant_id,
+                started_by,
+            )
+        if row is None:
+            raise NotFoundError("Agent run not found")
+        return row["status"], row["encrypted_state"]
+
+    async def claim_agent_run(self, record_id: str, tenant_id: str) -> bool:
+        """Take a waiting run out of its pause. Of two callers, exactly one gets it."""
+        async with self.db.transaction() as conn:
+            result = await conn.execute(
+                """
+                UPDATE agent_run_records
+                SET status = 'failed', error_kind = 'interrupted', encrypted_state = NULL
+                WHERE id = $1 AND tenant_id = $2 AND encrypted_state IS NOT NULL
+                """,
+                record_id,
+                tenant_id,
+            )
+        return result == "UPDATE 1"
 
     async def get_agent_run_record(self, record_id: str, tenant_id: str) -> AgentRunRecord:
         """Read one agent run trace within the trusted tenant."""
@@ -345,8 +386,6 @@ class PostgreSQLObservabilityRepository:
                 tenant_id,
             )
         if row is None:
-            from arc.db.connection import NotFoundError
-
             raise NotFoundError(f"Agent run record {record_id} not found")
         steps_raw = row["steps"]
         if isinstance(steps_raw, str):
@@ -523,7 +562,8 @@ class PostgreSQLObservabilityRepository:
                     (id, tenant_id, request_id, agent_run_id, principal_id,
                      provider, model, input_tokens, output_tokens, total_tokens,
                      latency_ms, cost_usd, call_type, succeeded, created_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                        COALESCE($15, CURRENT_TIMESTAMP))
                 """,
                 record.id,
                 record.tenant_id,

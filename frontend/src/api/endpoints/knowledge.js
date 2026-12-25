@@ -66,3 +66,15 @@ export async function updateKnowledge(tenantId, documentId, payload) {
   )
   return data
 }
+
+const documentUrl = (tenantId, documentId) =>
+  `/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}`
+
+export function listDocumentVersions(tenantId, documentId) {
+  return getPage(`${documentUrl(tenantId, documentId)}/versions`)
+}
+
+export async function getDocumentVersion(tenantId, documentId, version) {
+  const { data } = await client.get(`${documentUrl(tenantId, documentId)}/versions/${version}`)
+  return data
+}

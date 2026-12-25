@@ -18,6 +18,7 @@ from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
 from arc.repositories.skill_execution import PostgreSQLSkillExecutionRecordRepository
+from arc.repositories.skill_extraction import PostgreSQLSkillExtractionRepository
 from arc.repositories.skills import PostgreSQLSkillRepository
 from arc.repositories.tenancy import (
     PostgreSQLMembershipRepository,
@@ -26,7 +27,7 @@ from arc.repositories.tenancy import (
 )
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
-from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE
+from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE, SKILL_CREATE
 from arc.security.encryption import EncryptionError, EncryptionService
 from arc.services.agent import AgentExecutionService
 from arc.services.approvals import HumanApprovalService
@@ -47,11 +48,13 @@ from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.job_handlers import (
     APPROVAL_SWEEP_JOB,
     CONNECTOR_SYNC_JOB,
+    EXTRACTION_JOB,
     PRUNE_JOB,
     REINDEX_JOB,
     UPLOAD_JOB,
     WEBHOOK_SWEEP_JOB,
     connector_sync_handler,
+    extraction_handler,
     upload_handler,
 )
 from arc.services.jobs import JobService
@@ -63,11 +66,13 @@ from arc.services.ocr import build_ocr_provider
 from arc.services.pii import PiiGuardService
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
+from arc.services.skill_extraction import SkillExtractionService
 from arc.services.skills import SkillService
 from arc.services.tools import ToolExecutionService, build_platform_tool_registry
 from arc.services.webhook_config import WebhookEndpointStore, validate_webhook_endpoints
 from arc.services.webhook_ingestion import WebhookIngestionService
 from arc.services.webhook_pipeline import WebhookPipelineService, sweep_webhooks
+from arc.setup.demo_skills import OPEN_TASK_TOOL, seed_demo_skills
 
 logger = logging.getLogger(__name__)
 
@@ -77,8 +82,11 @@ PRUNE_SECONDS = 24 * 3600
 REINDEX_SECONDS = 3600
 KEEP_ENDED_JOBS = timedelta(days=30)
 
-# Published in .env.example, so anyone can sign tokens with it.
-_EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
+# Published in .env.example, so anyone can sign tokens or read stored values with them.
+_EXAMPLE_SECRETS = {
+    "JWT_SECRET": "arc-dev-jwt-secret-change-me-please-32chars",
+    "CONNECTOR_ENCRYPTION_KEY": "YXJjLWRldi1rZXktY2hhbmdlLW1lLTMyLWJ5dGVzISE=",
+}
 
 
 def is_development() -> bool:
@@ -101,8 +109,9 @@ def require_production_config() -> None:
         problems.append("EMBEDDING_PROVIDER is the fake embedder (use workers_ai or openai)")
     if get_connector_settings().provider_mode == "simulated":
         problems.append("CONNECTOR_PROVIDER_MODE is simulated (use live)")
-    if os.getenv("JWT_SECRET") == _EXAMPLE_JWT_SECRET:
-        problems.append("JWT_SECRET is the published example value")
+    for name, example in _EXAMPLE_SECRETS.items():
+        if os.getenv(name) == example:
+            problems.append(f"{name} is the published example value")
     if problems:
         raise RuntimeError("Refusing to start outside APP_ENV=development: " + "; ".join(problems))
 
@@ -168,6 +177,7 @@ class Application:
             "knowledge_chunk": PostgreSQLKnowledgeChunkRepository(self.db),
             "skill": PostgreSQLSkillRepository(self.db),
             "skill_execution_record": PostgreSQLSkillExecutionRecordRepository(self.db),
+            "skill_extraction": PostgreSQLSkillExtractionRepository(self.db),
             "tool_execution": PostgreSQLToolExecutionRepository(self.db),
             "webhook_events": PostgreSQLWebhookEventRepository(self.db),
             "observability": PostgreSQLObservabilityRepository(self.db),
@@ -274,7 +284,7 @@ class Application:
         self.services["ocr_provider"] = build_ocr_provider()
 
         self.services["tool_service"] = ToolExecutionService(
-            build_platform_tool_registry(),
+            build_platform_tool_registry((OPEN_TASK_TOOL,) if is_development() else ()),
             self.repositories["tool_execution"],
             pii_guard=pii_guard,
             capability_service=self.services["capability_service"],
@@ -283,17 +293,22 @@ class Application:
 
         # Initialize skill service
         self.services["skill_service"] = SkillService(
-            self.repositories["skill"], pii_guard=pii_guard
+            self.repositories["skill"],
+            pii_guard=pii_guard,
+            tool_registry=self.services["tool_service"].registry,
+            knowledge_repo=self.repositories["knowledge"],
         )
 
+        # A changed document flags the skills that quote it.
+        self.services["knowledge_service"].skill_service = self.services["skill_service"]
+
         # Initialize the skill execution engine (delegates ALL actions to
-        # the tool service above). The skill execution record repository
-        # is wired here (Issue #208) so every terminal outcome persists
-        # a skill_execution_records row for audit/observability.
+        # the tool service above).
         self.services["skill_execution_service"] = SkillExecutionService(
             skill_service=self.services["skill_service"],
             tool_service=self.services["tool_service"],
-            record_repo=self.repositories["skill_execution_record"],
+            run_repo=self.repositories["skill_execution_record"],
+            pii_guard=pii_guard,
             capability_service=self.services["capability_service"],
         )
 
@@ -317,8 +332,6 @@ class Application:
             self.services["tool_service"].encryption_service = EncryptionService()
         except EncryptionError:
             self.services["tool_service"].encryption_service = None
-        # Wire approval service to skill execution service for
-        # skill-level resume verification (V2-ADR-011)
         self.services["skill_execution_service"].approval_service = self.services[
             "human_approval_service"
         ]
@@ -353,6 +366,19 @@ class Application:
             observability_service=self.services["observability_service"],
             capability_service=self.services["capability_service"],
             pii_guard=pii_guard,
+            run_repo=self.repositories["observability"],
+            encryption_service=self.services["tool_service"].encryption_service,
+        )
+
+        self.services["skill_extraction_service"] = SkillExtractionService(
+            repository=self.repositories["skill_extraction"],
+            knowledge_service=self.services["knowledge_service"],
+            skill_service=self.services["skill_service"],
+            retrieval_service=retrieval_service,
+            tool_registry=self.services["tool_service"].registry,
+            llm_provider=build_llm_provider(get_llm_settings()),
+            pii_guard=pii_guard,
+            observability_service=observability_service,
         )
 
         # Initialize connector synchronization (provider integrations):
@@ -453,6 +479,12 @@ class Application:
             retryable=False,
         )
 
+        jobs.register(
+            EXTRACTION_JOB,
+            extraction_handler(tenant_contexts, self.services["skill_extraction_service"]),
+            permission=SKILL_CREATE,
+        )
+
         async def expire_approvals(job):
             await self.services["human_approval_service"].sweep_expired_approvals()
 
@@ -500,6 +532,7 @@ class Application:
 
         async with self.db._connection_pool.acquire() as conn:
             await seed_reference_data(conn, knowledge_service=knowledge_service)
+        await seed_demo_skills(knowledge_service, self.services["skill_service"])
 
     async def shutdown(self) -> None:
         """Shutdown the application."""

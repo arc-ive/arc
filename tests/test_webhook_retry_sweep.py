@@ -17,8 +17,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from arc.domain.models import (
-    SkillExecutionResult,
     SkillExecutionStatus,
+    SkillRun,
     Tenant,
     WebhookEvent,
     WebhookEventStatus,
@@ -190,8 +190,7 @@ def _build_pipeline_service():
         "action": {
             "type": "skill",
             "skill_id": "skill-1",
-            "tool_calls": [{"tool_name": "noop", "input": {}}],
-            "satisfied_conditions": [],
+            "inputs": {},
         },
     }
     endpoint_store = WebhookEndpointStore(raw=json.dumps({endpoint_id: endpoint_data}))
@@ -202,14 +201,15 @@ def _build_pipeline_service():
     tenant_repo.get_by_id = AsyncMock(return_value=tenant)
 
     skill_execution = AsyncMock()
-    skill_execution.execute = AsyncMock(
-        return_value=SkillExecutionResult(
+    skill_execution.run = AsyncMock(
+        return_value=SkillRun(
             id=str(uuid.uuid4()),
             tenant_id=tenant_id,
-            principal_id="system:webhook",
+            started_by="system:webhook",
+            started_at=datetime.now(timezone.utc),
             skill_id="skill-1",
             skill_name="test-skill",
-            skill_version="1.0",
+            version=1,
             status=SkillExecutionStatus.SUCCEEDED,
         )
     )

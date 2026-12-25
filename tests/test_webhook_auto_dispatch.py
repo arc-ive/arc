@@ -51,8 +51,7 @@ def _provision_endpoint(
         entry["action"] = {
             "type": "skill",
             "skill_id": "skill-webhook-handler",
-            "tool_calls": [{"tool_name": "echo", "input": {"source": "webhook"}}],
-            "satisfied_conditions": [],
+            "inputs": {},
         }
     previous = os.environ.get("WEBHOOK_INGESTION_ENDPOINTS")
     os.environ["WEBHOOK_INGESTION_ENDPOINTS"] = json.dumps({endpoint_id: entry})
