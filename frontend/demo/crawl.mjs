@@ -20,7 +20,8 @@ export function seedsFor(me) {
   ]
 }
 
-export function tracker(page) {
+/** `pause` in ms: how often to look; four quiet looks mean the page is done. */
+export function tracker(page, pause = 100) {
   const pending = new Set()
   page.on('request', (request) => {
     // A new page drops the requests of the last one, and the browser does not report the end of all of them.
@@ -31,15 +32,15 @@ export function tracker(page) {
   page.on('requestfailed', (request) => pending.delete(request))
   return async function settle() {
     let quiet = 0
-    for (let waited = 0; quiet < 4 && waited < 200; waited += 1) {
-      await page.waitForTimeout(100)
+    for (let waited = 0; quiet < 4 && waited < 20_000 / pause; waited += 1) {
+      await page.waitForTimeout(pause)
       quiet = pending.size === 0 ? quiet + 1 : 0
     }
   }
 }
 
-export async function crawl(page, base, seeds, onPage = () => {}) {
-  const settle = tracker(page)
+export async function crawl(page, base, seeds, onPage = () => {}, pause) {
+  const settle = tracker(page, pause)
   const queue = [...seeds]
   const seen = new Set()
   const pathOf = () => new URL(page.url()).pathname
@@ -75,8 +76,11 @@ export async function crawl(page, base, seeds, onPage = () => {}) {
       await page.keyboard.press('Escape')
     }
 
+    // The clicks above may have added rows with more lists (the skill editor), so start from a fresh page.
     const selects = page.locator('main select:visible:enabled')
-    for (let i = 0; i < (await selects.count()); i += 1) {
+    if (await selects.count()) await open(here)
+    const lists = await selects.count()
+    for (let i = 0; i < lists; i += 1) {
       const values = await selects.nth(i).locator('option').evaluateAll((all) => all.map((o) => o.value))
       for (const value of values) {
         await selects.nth(i).selectOption(value, { timeout: 2000 }).catch(() => {})
@@ -104,7 +108,7 @@ export async function walkDemo(browser, base, person) {
   const pages = await crawl(page, base, seedsFor(recording.responses['/auth/me'].data), async () => {
     const shown = await page.locator('main').allInnerTexts()
     if (!shown.join('').trim()) report('the page is blank')
-  })
+  }, 25) // The built site answers from memory, so it needs no longer pause.
   await context.close()
   return { pages: pages.size, problems: [...problems] }
 }

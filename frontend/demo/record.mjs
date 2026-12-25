@@ -25,6 +25,41 @@ function setting(name) {
 
 const quiet = { reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } }
 
+const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+const RUNS = [
+  ['Pricing exception', { client: 'Harbour Books', seats: 40, discount: 30 }],
+  ['Hardware refund', { order: 'HW-2041', amount: 950, delivered_on: daysAgo(3), reason: 'wrong_item' }, 'approve'],
+  ['Pricing exception', { client: 'Northwind Clinic', seats: 60, discount: 15 }],
+]
+
+/** Runs a few procedures first, so the site shows one that is done, one refused and one that waits. */
+async function runProcedures(browser, base) {
+  const signIn = async (userId) => {
+    const { request } = await browser.newContext()
+    const call = async (method, path, data) => {
+      const csrf = (await request.storageState()).cookies.find((c) => c.name === 'arc_csrf_token')?.value
+      const reply = await request.fetch(`${base}/api${path}`, { method, data, headers: csrf ? { 'X-CSRF-Token': csrf } : {} })
+      if (!reply.ok()) throw new Error(`${method} ${path}: ${reply.status()} ${await reply.text()}`)
+      return reply.json()
+    }
+    await call('POST', '/internal/dev/auth/login', { user_id: userId })
+    return call
+  }
+  const [admin, operations] = await Promise.all(
+    ['admin', 'operations'].map((id) => signIn(people.find((person) => person.id === id).userId)),
+  )
+  const tenant = `/tenants/${(await operations('GET', '/auth/me')).memberships[0].tenant_id}`
+  if ((await operations('GET', `${tenant}/skill-runs`)).items.length) return
+  const skills = (await operations('GET', `${tenant}/skills`)).items
+  for (const [name, inputs, decision] of RUNS) {
+    const { id } = skills.find((skill) => skill.name === name)
+    const run = await operations('POST', `${tenant}/skills/${id}/runs`, { inputs })
+    if (!decision) continue
+    await admin('POST', `${tenant}/approvals/${run.approval_id}/decisions`, { decision })
+    await operations('POST', `${tenant}/skill-runs/${run.id}/resume`)
+  }
+}
+
 async function record(browser, base, person, model) {
   const context = await browser.newContext(quiet)
   // Recording must never change the local data: only reads and questions go through.
@@ -87,14 +122,15 @@ async function record(browser, base, person, model) {
 async function verify(browser) {
   const { serve } = await import('./serve.mjs')
   const server = await serve(4181)
-  const found = []
-  for (const person of people) {
-    const { pages, problems } = await walkDemo(browser, 'http://127.0.0.1:4181', person)
-    console.log(`Checked ${person.id}: ${pages} pages`)
-    found.push(...problems)
-  }
+  const found = await Promise.all(
+    people.map(async (person) => {
+      const { pages, problems } = await walkDemo(browser, 'http://127.0.0.1:4181', person)
+      console.log(`Checked ${person.id}: ${pages} pages`)
+      return problems
+    }),
+  )
   server.close()
-  return found
+  return found.flat()
 }
 
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true })
@@ -111,8 +147,8 @@ const vite = await createServer({
 await vite.listen()
 const browser = await chromium.launch()
 try {
-  const recordings = []
-  for (const person of people) recordings.push(await record(browser, 'http://localhost:5199', person, model))
+  await runProcedures(browser, 'http://localhost:5199')
+  const recordings = await Promise.all(people.map((person) => record(browser, 'http://localhost:5199', person, model)))
   await vite.close()
 
   people.forEach((person, i) => {

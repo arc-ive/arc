@@ -66,8 +66,7 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
 running ARC with fictional companies: choose who to be, open pages and documents, change nothing. How it is built and
 re-recorded: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#public-demo).
 
-<!-- When the site is live, replace this one address. -->
-[demo]: #public-demo
+[demo]: https://arc-company-brain.pages.dev
 
 ## Quickstart
 
@@ -216,7 +215,7 @@ ARC began as a four-person project. Since December 2026 it has one maintainer, w
 its direction around the thirteen modules. The foundation works: tenants isolated by the database itself, roles,
 knowledge, cited answers, skills drafted from documents and run by an agent, approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
 
-- a hosted version, with migrations, backups and rollback;
+- one-command installation with backups and rollback, for people who run it themselves;
 - enterprise sign-in and permissions per document;
 - connectors for the systems companies use most, and measured results with real models.
 

@@ -105,10 +105,11 @@ and no database.
 cd frontend && npm run record:demo   # ARC_API_URL if the API is not on http://localhost:8000
 ```
 
-It signs in as each person in `demo/people.json`, asks the questions in `demo/questions.json`, then builds the site and
-fails if a page or button leads to something that was not recorded.
+It runs three demo skills if none ran yet (one done, one refused, one waiting for a person), signs in as each person in
+`demo/people.json`, asks the questions in `demo/questions.json`, then builds the site and fails if a page or button leads to
+something that was not recorded.
 
-**Publish.** Create the Pages project once (`npx wrangler pages project create arc-demo --production-branch main`) and set
+**Publish.** Create the Pages project once (`npx wrangler pages project create arc-company-brain --production-branch main`) and set
 the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`.
 `.github/workflows/demo-site.yml` then deploys every push to `main`. Pages serves `index.html` for unknown paths because
 the site has no `404.html`, so deep links survive a reload.

@@ -8,7 +8,7 @@ import { siteFacts } from './demo/readme.mjs'
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url))
 
 // The address in the social preview, which must be absolute. Change it with the README's demo link.
-const SITE = 'https://arc-demo.pages.dev'
+const SITE = 'https://arc-company-brain.pages.dev'
 const TITLE = 'ARC: your company already wrote the rules'
 const DESCRIPTION =
   'ARC turns a company\'s documents into step-by-step procedures that an AI agent can follow. Every rule keeps the sentence it came from, and a person approves what matters.'

@@ -69,9 +69,10 @@ describe('recorded times', () => {
   const now = Date.parse('2027-03-11T12:00:00Z')
 
   it('moves timestamps by whole days and leaves text alone', () => {
-    const data = { at: '2027-01-01T09:30:00+00:00', note: 'due 2027-01-01', items: [null, 3] }
+    const data = { at: '2027-01-01T09:30:00+00:00', day: '2026-12-30', note: 'due 2027-01-01', items: [null, 3] }
     expect(shiftTimes(data, '2027-01-01T10:00:00Z', now)).toEqual({
       at: '2027-03-11T09:30:00.000Z',
+      day: '2027-03-09',
       note: 'due 2027-01-01',
       items: [null, 3],
     })
