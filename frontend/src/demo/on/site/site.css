@@ -15,7 +15,8 @@ h1, h2, h3 { font: 400 1em/1 var(--site-display); letter-spacing: -0.02em; text-
 code { font-family: 'Geist Mono', ui-monospace, monospace; }
 a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 0.08em; }
 button { font: inherit; color: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+/* Two rings, light and dark: one of them shows on every field. */
+:root :focus-visible, .choice input:focus-visible + span { outline: 3px solid var(--site-ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--site-paper); }
 
 .site {
   --edge: max(4vw, 1.25rem, calc((100vw - 1840px) / 2));
@@ -311,7 +312,6 @@ h2 { font-size: min(9.6vw, clamp(2.6rem, 6vw, 6.6rem)); line-height: 1.02; }
 .choice legend { padding: 0; margin-bottom: 0.7rem; }
 .choice input { position: absolute; opacity: 0; }
 .choice input:checked + span { background: var(--site-paper); color: var(--site-ink); border-color: var(--site-paper); }
-.choice input:focus-visible + span { outline: 3px solid currentColor; outline-offset: 4px; }
 
 .shelf { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.4rem; width: 100%; height: 15rem; overflow: hidden; border-bottom: 5px solid var(--site-paper); }
 .shelf li { border: 1.5px dashed rgb(250 249 246 / 0.45); border-bottom: 0; }
@@ -362,7 +362,7 @@ h2 { font-size: min(9.6vw, clamp(2.6rem, 6vw, 6.6rem)); line-height: 1.02; }
 /* The bar the folders hang from. */
 .rail { border-top: 6px solid var(--site-ink); padding-left: var(--edge); }
 .row { display: flex; user-select: none; touch-action: pan-y; }
-.row:focus-visible { outline-offset: -4px; }
+:root .row:focus-visible { outline-color: var(--site-paper); outline-offset: -4px; box-shadow: none; }
 .row li { flex: none; width: min(25rem, 82vw); padding: 0 1.4rem 1rem 0; }
 .row-still { overflow-x: auto; scroll-snap-type: x mandatory; user-select: auto; touch-action: auto; }
 .row-still li { scroll-snap-align: start; }

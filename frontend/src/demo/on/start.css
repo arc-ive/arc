@@ -2,6 +2,7 @@
 .start { display: grid; grid-template-columns: 1fr 1fr; min-height: 100dvh; margin-bottom: -3.5rem; background: var(--site-paper); color: var(--site-ink); }
 .start-field { display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; padding: 1.5rem 4vw 7rem; background: var(--site-blue); color: var(--site-paper); }
 .start-brand { display: inline-flex; align-items: center; gap: 0.55rem; width: fit-content; font: 400 1.35rem/1 var(--site-display); }
+.start-brand:focus-visible { outline: 3px solid var(--site-ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--site-paper); }
 .start .mark { width: 1.6rem; height: 1.6rem; }
 .mark-check { fill: var(--site-check); }
 .mark-decide { fill: var(--site-decide); }

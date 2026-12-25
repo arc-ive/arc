@@ -21,15 +21,19 @@ export function seedsFor(me) {
 }
 
 export function tracker(page) {
-  let pending = 0
-  page.on('request', () => (pending += 1))
-  page.on('requestfinished', () => (pending -= 1))
-  page.on('requestfailed', () => (pending -= 1))
+  const pending = new Set()
+  page.on('request', (request) => {
+    // A new page drops the requests of the last one, and the browser does not report the end of all of them.
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) pending.clear()
+    pending.add(request)
+  })
+  page.on('requestfinished', (request) => pending.delete(request))
+  page.on('requestfailed', (request) => pending.delete(request))
   return async function settle() {
     let quiet = 0
     for (let waited = 0; quiet < 4 && waited < 200; waited += 1) {
       await page.waitForTimeout(100)
-      quiet = pending <= 0 ? quiet + 1 : 0
+      quiet = pending.size === 0 ? quiet + 1 : 0
     }
   }
 }
