@@ -153,3 +153,14 @@ export const fromEditable = (definition) => ({
         : [],
   })),
 })
+
+/** What a person answered, as the words the agent reads. */
+export function answerText(inputs, typed) {
+  return inputs
+    .filter((input) => input.name in typed)
+    .map((input) => {
+      const value = typed[input.name]
+      return `${input.label}: ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}`
+    })
+    .join('\n')
+}

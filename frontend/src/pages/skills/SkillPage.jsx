@@ -297,14 +297,13 @@ export function SkillPage() {
 
       {definition ? (
         <>
-          <Section title={draft ? 'Steps in this draft' : 'Steps'}>
-            <SkillSteps
-              definition={definition}
-              published={published?.definition}
-              diff={diff}
-              hints={hints}
-            />
-          </Section>
+          <SkillSteps
+            title={draft ? 'Steps in this draft' : 'Steps'}
+            definition={definition}
+            published={published?.definition}
+            diff={diff}
+            hints={hints}
+          />
           <About definition={definition} />
         </>
       ) : (

@@ -241,15 +241,14 @@ describe('spending an approved request', () => {
     await user.click(screen.getByRole('button', { name: /run it now/i }))
 
     await waitFor(() =>
-      expect(mockPost).toHaveBeenCalledWith('/tenants/t-123/skill-runs/run-1/resume', undefined),
+      expect(mockPost).toHaveBeenCalledWith('/tenants/t-123/skill-runs/run-1/resume'),
     )
     expect(mockExecuteTool).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('resumes through the agent route for someone without skill:execute', async () => {
-    mockCan.mockImplementation((p) => p === 'agent:execute')
-    mockListApprovals.mockResolvedValue([SKILL_APPROVAL])
+  it('resumes the agent run when the approval has both ids', async () => {
+    mockListApprovals.mockResolvedValue([{ ...SKILL_APPROVAL, agent_run_id: 'agent-1' }])
     mockPost.mockResolvedValue({ data: { status: 'succeeded' } })
     const user = userEvent.setup()
     renderWithProviders()
@@ -259,10 +258,25 @@ describe('spending an approved request', () => {
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith('/agent/runs/resume', {
         tenant_id: 't-123',
-        run_id: 'run-1',
+        run_id: 'agent-1',
       }),
     )
-    expect(mockExecuteTool).not.toHaveBeenCalled()
+    expect(mockPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('links to the question when the agent needs input after resuming', async () => {
+    mockListApprovals.mockResolvedValue([{ ...SKILL_APPROVAL, agent_run_id: 'agent-1' }])
+    mockPost.mockResolvedValue({ data: { status: 'needs_input', question: 'Which order?' } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('link', { name: 'Answer it' })).toHaveAttribute(
+      'href',
+      '/app/t/t-123/agents',
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a refused resume as an answer, not an error', async () => {

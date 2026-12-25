@@ -6,7 +6,6 @@ import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { PERMISSIONS } from '../../auth/permissions.js'
-import { Section } from '../../components/layout/Section.jsx'
 import { Badge } from '../../components/ui/Badge.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
@@ -96,13 +95,14 @@ export function ConflictsSection() {
   return (
     <>
       {open.length > 0 && (
-        <Section title={`Open conflicts · ${open.length}`}>
-          <ul className="border-t border-line">
+        <section>
+          <h2 className="type-label text-fg-muted">Open conflicts · {open.length}</h2>
+          <ul className="mt-3 border-t border-line">
             {open.map((c) => (
               <Conflict key={c.id} conflict={c} titles={titles} onResolve={onResolve} />
             ))}
           </ul>
-        </Section>
+        </section>
       )}
       {resolved.length > 0 && (
         <details className="order-last">

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { useAuth } from '../../auth/useAuth.js'
 import { listApprovals, decideApproval } from '../../api/endpoints/approvals.js'
@@ -52,7 +52,7 @@ const FILTERS = [
   { value: 'rejected', label: 'rejected' },
 ]
 
-function ApprovalRow({ approval, onDecide, onRun, running, runError, refusal, viewerUserId, canDecide, canRun, pending }) {
+function ApprovalRow({ approval, onDecide, onRun, running, runError, result, viewerUserId, canDecide, canRun, pending }) {
   const isPending = approval.status === 'pending'
 
   // approvals.py:255 — the requester may NOT decide their own request.
@@ -112,7 +112,7 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, refusal, vi
         {/* An approved request is not finished — it is a licence the
             requester still has to use. Without somewhere to spend it, the
             approval is a dead end and the action never runs. */}
-        {(runnable || runError || refusal) && (
+        {(runnable || runError || result) && (
           <div className="flex shrink-0 flex-col items-stretch gap-2 lg:w-56">
             {runnable && (
               <>
@@ -125,10 +125,23 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, refusal, vi
                 </p>
               </>
             )}
-            {refusal && (
-              // A company rule said no. That is an answer, not a fault.
+            {/* A rule saying no, or a question, is an answer and not a fault. */}
+            {result?.status === 'refused' && (
               <p role="status" className="text-[12.5px] leading-relaxed text-fg">
-                Refused by a rule: {refusal}
+                Refused by a rule: {result.reason}
+              </p>
+            )}
+            {result?.status === 'needs_input' && (
+              <p role="status" className="text-[12.5px] leading-relaxed text-fg">
+                The agent has a question.{' '}
+                <Link
+                  to="../agents"
+                  relative="path"
+                  state={{ run: result }}
+                  className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-indigo-400"
+                >
+                  Answer it
+                </Link>
               </p>
             )}
             {runError && (
@@ -277,19 +290,18 @@ export function ApprovalsPage() {
   // approval digest, so nothing here re-asserts what was approved.
   const runMutation = useMutation({
     mutationFn: async ({ approval }) => {
-      if (!approval.run_id) {
+      // The approval says what waits for it: an agent run, a skill run or one tool call.
+      if (!approval.agent_run_id && !approval.run_id) {
         return executeTool(tenantId, approval.tool_name, {}, approval.id)
       }
-      // Skill and agent runs look alike here. The server tells them apart
-      // from its own record, so the caller's permission picks the route.
-      const result = can(PERMISSIONS.SKILL_EXECUTE)
-        ? await resumeRun(tenantId, approval.run_id)
-        : await resumeAgentRun(tenantId, approval.run_id)
+      const result = approval.agent_run_id
+        ? await resumeAgentRun(tenantId, approval.agent_run_id)
+        : await resumeRun(tenantId, approval.run_id)
       // A resume that did not finish is still a 200.
       if (result.status === 'approval_required') {
         throw new Error('A later step needs its own approval before the run can finish.')
       }
-      if (result.status !== 'succeeded' && result.status !== 'refused') {
+      if (!['succeeded', 'refused', 'needs_input'].includes(result.status)) {
         throw new Error(
           result.reason || (runFailureReason(result.error_kind) ?? 'The run did not finish.'),
         )
@@ -303,10 +315,10 @@ export function ApprovalsPage() {
   })
 
   const handleRun = (approval) => runMutation.mutate({ approval })
-  const canRun = (approval) =>
-    approval.run_id
-      ? can(PERMISSIONS.SKILL_EXECUTE) || can(PERMISSIONS.AGENT_EXECUTE)
-      : can(PERMISSIONS.TOOL_EXECUTE)
+  const canRun = (approval) => {
+    if (approval.agent_run_id) return can(PERMISSIONS.AGENT_EXECUTE)
+    return can(approval.run_id ? PERMISSIONS.SKILL_EXECUTE : PERMISSIONS.TOOL_EXECUTE)
+  }
 
   const rows = approvals ?? []
   const waiting = pendingList.total
@@ -417,11 +429,8 @@ export function ApprovalsPage() {
                     ? errorMessage(runMutation.error)
                     : null
                 }
-                refusal={
-                  runMutation.data?.status === 'refused' &&
-                  runMutation.variables?.approval?.id === approval.id
-                    ? runMutation.data.reason
-                    : null
+                result={
+                  runMutation.variables?.approval?.id === approval.id ? runMutation.data : null
                 }
                 viewerUserId={principal?.sub}
                 canDecide={canDecide}

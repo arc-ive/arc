@@ -33,15 +33,17 @@ export function RunView({ run }) {
   const queryClient = useQueryClient()
   const titles = useDocumentTitles(run.steps.flatMap((s) => s.sources.map((x) => x.document_id)))
   const mine = run.started_by === principal?.sub
+  const byAgent = Boolean(run.agent_run_id)
+  const mayContinue = can(byAgent ? PERMISSIONS.AGENT_EXECUTE : PERMISSIONS.SKILL_EXECUTE)
   const waiting = run.status === 'approval_required'
 
   const resume = useMutation({
     mutationFn: () =>
-      can(PERMISSIONS.SKILL_EXECUTE)
-        ? resumeRun(tenantId, run.id)
-        : resumeAgentRun(tenantId, run.id),
+      byAgent ? resumeAgentRun(tenantId, run.agent_run_id) : resumeRun(tenantId, run.id),
     onSuccess: (next) => {
-      queryClient.setQueryData(queryKeys.skillRun(tenantId, run.id), next)
+      // The agent answers with its own run, so this one is read again.
+      if (byAgent) queryClient.invalidateQueries({ queryKey: queryKeys.skillRun(tenantId, run.id) })
+      else queryClient.setQueryData(queryKeys.skillRun(tenantId, run.id), next)
       queryClient.invalidateQueries({ queryKey: queryKeys.skillRuns(tenantId, run.skill_id) })
       queryClient.invalidateQueries({ queryKey: queryKeys.approvals(tenantId) })
     },
@@ -69,10 +71,22 @@ export function RunView({ run }) {
             </Link>
             . {mine ? 'Continue once it is decided.' : 'Only the person who started it can continue it.'}
           </p>
-          {mine && (
+          {mine && mayContinue && (
             <Button onClick={() => resume.mutate()} isLoading={resume.isPending}>
               Continue
             </Button>
+          )}
+          {resume.data?.status === 'needs_input' && (
+            <p role="status" className="text-[13.5px] text-fg">
+              The agent has a question.{' '}
+              <Link
+                to={`/app/t/${encodeURIComponent(tenantId)}/agents`}
+                state={{ run: resume.data }}
+                className="underline underline-offset-2"
+              >
+                Answer it
+              </Link>
+            </p>
           )}
           {resume.isError && <InlineError>{errorMessage(resume.error)}</InlineError>}
         </div>

@@ -80,7 +80,7 @@ const CHANGE = { added: ['success', 'Added'], changed: ['info', 'Changed'] }
  * The procedure, each rule next to the words it came from. With `diff`, marks what the draft
  * changes against the published version.
  */
-export function SkillSteps({ definition, published, diff, hints = [] }) {
+export function SkillSteps({ title, definition, published, diff, hints = [] }) {
   const titles = useDocumentTitles(
     [...definition.steps, ...(published?.steps ?? [])].flatMap((step) =>
       (step.sources ?? []).map((source) => source.document_id),
@@ -88,6 +88,8 @@ export function SkillSteps({ definition, published, diff, hints = [] }) {
   )
 
   return (
+    <section>
+      <h2 className="type-label mb-3 text-fg-muted">{title}</h2>
     <ol className="border-t border-line">
       {definition.steps.map((step, index) => {
         const change = diff?.changes[step.id]
@@ -161,5 +163,6 @@ export function SkillSteps({ definition, published, diff, hints = [] }) {
         </li>
       ))}
     </ol>
+    </section>
   )
 }
