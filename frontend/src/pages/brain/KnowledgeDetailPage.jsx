@@ -18,6 +18,7 @@ import { Textarea } from '../../components/ui/Textarea.jsx'
 import { Select } from '../../components/ui/Select.jsx'
 import { Input } from '../../components/ui/Input.jsx'
 import { Section, DataRow } from '../../components/layout/Section.jsx'
+import { DocumentVersions } from './DocumentVersions.jsx'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { PERMISSIONS } from '../../auth/permissions.js'
@@ -302,6 +303,10 @@ export function KnowledgeDetailPage() {
               </p>
             )}
           </article>
+
+          {doc.version > 1 && (
+            <DocumentVersions tenantId={tenantId} documentId={documentId} current={doc.version} />
+          )}
 
           <Section title="Filed as" className="mt-14">
             <dl className="border-t border-line">
