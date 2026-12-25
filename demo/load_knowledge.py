@@ -18,7 +18,9 @@ endpoint, which exists only when APP_ENV=development.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from http.cookiejar import CookieJar
@@ -65,8 +67,6 @@ def main() -> int:
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
     def post(path: str, payload: dict) -> tuple[int, str]:
-        import json
-
         body = json.dumps(payload).encode()
         request = urllib.request.Request(
             f"{args.base_url}{path}",
@@ -128,6 +128,18 @@ def main() -> int:
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read().decode()
 
+    def wait_for_job(tenant: str, job_id: str) -> dict:
+        """Uploads are read and indexed in the background; follow one to its end."""
+        deadline = time.monotonic() + 180
+        while True:
+            with opener.open(
+                f"{args.base_url}/tenants/{tenant}/jobs/{job_id}", timeout=30
+            ) as reply:
+                job = json.loads(reply.read())
+            if job["status"] in ("succeeded", "failed") or time.monotonic() > deadline:
+                return job
+            time.sleep(1)
+
     status, _ = post("/internal/dev/auth/login", {"user_id": args.user})
     if status != 200:
         print(f"Sign-in failed as {args.user} (HTTP {status}).", file=sys.stderr)
@@ -144,18 +156,20 @@ def main() -> int:
                 print(f"  missing  {filename} — run demo/build_formats.py", file=sys.stderr)
                 continue
             status, body = post_file(f"/tenants/{args.tenant}/knowledge/upload", path, source)
-            if status in (200, 201):
+            if status != 202:
+                print(f"  FAILED   {filename} (HTTP {status}) {body[:180]}", file=sys.stderr)
+                continue
+            job = wait_for_job(args.tenant, json.loads(body)["job_id"])
+            if job["status"] == "succeeded":
                 loaded += 1
-                import json as _json
-
-                extraction = _json.loads(body).get("extraction", {})
+                result = job["result"]
                 print(
                     f"  loaded   {filename} "
-                    f"({extraction.get('detected_format')}, "
-                    f"{extraction.get('extracted_characters')} chars)"
+                    f"({result['detected_format']}, {result['extracted_characters']} chars)"
                 )
             else:
-                print(f"  FAILED   {filename} (HTTP {status}) {body[:180]}", file=sys.stderr)
+                reason = job.get("error") or f"still {job['status']}"
+                print(f"  FAILED   {filename} ({reason})", file=sys.stderr)
         print(f"\n{loaded} of {len(FILE_DOCUMENTS)} files loaded into {args.tenant}.")
         return 0 if loaded == len(FILE_DOCUMENTS) else 1
 

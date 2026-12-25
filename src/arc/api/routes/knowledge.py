@@ -11,7 +11,6 @@ from fastapi import (
     UploadFile,
     status,
 )
-from starlette.concurrency import run_in_threadpool
 
 from arc.api.context import app_context
 from arc.api.pagination import PaginationParams, paginate
@@ -30,6 +29,7 @@ from arc.domain.models import (
     KnowledgeSource,
     TenantContext,
 )
+from arc.repositories.jobs import JobUpload
 from arc.security.authorization import (
     KNOWLEDGE_CREATE,
     KNOWLEDGE_DELETE,
@@ -45,18 +45,17 @@ from arc.security.dependencies import (
 from arc.security.models import AuthenticatedPrincipal
 from arc.services.document_extraction import (
     MAX_UPLOAD_BYTES,
-    EmptyExtractionError,
     ExtractionError,
-    ExtractionUnavailableError,
     FileTooLargeError,
     UnsupportedFormatError,
+    check_readable,
 )
-from arc.services.document_extraction import extract as extract_document
 from arc.services.embeddings import EmbeddingError
 from arc.services.intelligence import UnifiedIntelligenceService
+from arc.services.job_handlers import MAX_WAITING_UPLOADS, UPLOAD_JOB
+from arc.services.jobs import JobService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import LlmError
-from arc.services.ocr import get_ocr_settings
 from arc.services.pii import PiiGuardError
 from arc.services.retrieval import RetrievalService
 
@@ -286,7 +285,11 @@ async def create_knowledge_document(
     return _knowledge_document_payload(document)
 
 
-@router.post("/tenants/{tenant_id}/knowledge/upload", responses=AUTHENTICATED_ERROR_RESPONSES)
+@router.post(
+    "/tenants/{tenant_id}/knowledge/upload",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=AUTHENTICATED_ERROR_RESPONSES,
+)
 async def upload_knowledge_document(
     tenant_id: str,
     request: Request,
@@ -295,7 +298,7 @@ async def upload_knowledge_document(
     provenance: Optional[str] = Form(default=None),
     external_id: Optional[str] = Form(default=None),
     context: TenantContext = Depends(require_tenant_permission(KNOWLEDGE_CREATE)),
-    knowledge_service: KnowledgeService = Depends(lambda: app_context.knowledge_service),
+    jobs: JobService = Depends(lambda: app_context.job_service),
 ) -> Dict[str, Any]:
     """Ingest a document file into the Company Brain (issue #299).
 
@@ -312,15 +315,15 @@ async def upload_knowledge_document(
     parser on either is how a parser gets handed something it was never
     meant to read.
 
-    The response says whether OCR was used. Text a machine guessed at and
-    text a document carried retrieve and cite identically, so a caller
-    that cares about provenance has to be told which one it got.
+    Extraction and indexing are slow, so they run as a job: this answers 202
+    with its id. The job's result names the document and says whether OCR was
+    used (ADR-014); a failed job says why.
 
-    Nothing is accepted silently. An unsupported format is refused with a
-    reason naming what Arc can read (415), an oversized file is refused
-    before any parser sees it (413), and a file that yields no usable
-    text is refused (422) rather than stored as a document that would
-    retrieve as an empty citation.
+    Nothing is accepted silently. An unsupported format is refused here with a
+    reason naming what Arc can read (415), an oversized file before any parser
+    sees it (413), and an empty one (422). A file that yields no usable text
+    fails the job rather than becoming a document that would retrieve as an
+    empty citation.
 
     ``provenance`` defaults to the uploaded filename, which is the
     closest thing to a human name the upload carries.
@@ -347,61 +350,41 @@ async def upload_knowledge_document(
     # Word parser without having passed this.
     data = await _read_upload_capped(file, MAX_UPLOAD_BYTES)
 
-    try:
-        # Off the event loop. PDF and Word parsing were already blocking
-        # here; OCR makes that a real problem, because recognising a
-        # twenty-page scan takes seconds per page and would stall every
-        # other request on this worker for the duration.
-        extracted = await run_in_threadpool(
-            extract_document,
-            data,
-            file.filename,
-            app_context.ocr_provider,
-            get_ocr_settings()["max_pages"],
+    name = (provenance or file.filename or "Uploaded document").strip()
+    if not name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Knowledge document provenance cannot be empty",
         )
+    try:
+        check_readable(data, file.filename, app_context.ocr_provider)
     except FileTooLargeError as exc:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc))
     except UnsupportedFormatError as exc:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc))
-    except EmptyExtractionError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
-    except ExtractionUnavailableError as exc:
-        # The deployment cannot read this format right now, which is a
-        # different answer from "Arc will never read this".
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     except ExtractionError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
-    try:
-        document = await knowledge_service.ingest_document(
-            context=context,
-            source=source,
-            provenance=(provenance or file.filename or "Uploaded document").strip(),
-            content=extracted.text,
-            version=1,
-            external_id=external_id,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except (PiiGuardError, EmbeddingError):
+    if await jobs.repository.waiting_uploads(context.tenant_id) >= MAX_WAITING_UPLOADS:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Knowledge ingestion failed",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many uploads are waiting. Try again when some have finished.",
         )
 
-    payload = _knowledge_document_payload(document)
-    # What was actually read, so a caller can tell a text-layer PDF from
-    # a scan that silently contributed nothing.
-    payload["extraction"] = {
-        "detected_format": extracted.detected_format.value,
-        "extracted_characters": extracted.char_count,
-        # Machine-read text retrieves and cites exactly like a document's
-        # own text layer, so the difference has to be stated here or it
-        # is lost the moment the document is stored (ADR-014).
-        "ocr_used": extracted.ocr_used,
-        "ocr_provider": extracted.ocr_provider,
-    }
-    return payload
+    job = await jobs.enqueue(
+        UPLOAD_JOB,
+        tenant_id=context.tenant_id,
+        created_by=context.user_id,
+        max_attempts=3,
+        upload=JobUpload(
+            data=data,
+            filename=file.filename,
+            source=source.value,
+            provenance=name,
+            external_id=external_id,
+        ),
+    )
+    return {"job_id": job.id, "status": job.status}
 
 
 @router.get("/tenants/{tenant_id}/knowledge/{document_id}", responses=AUTHENTICATED_ERROR_RESPONSES)

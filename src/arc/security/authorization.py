@@ -1,9 +1,9 @@
 """X-11 application authorization.
 
 ``AuthorizationService`` is the application-enforced RBAC boundary. It
-resolves the authenticated principal's application role from the explicit
-development configuration assignments and checks the minimal X-11 permission
-matrix.
+checks a principal's application role against the minimal X-11 permission
+matrix. For a request, the role is the caller's role in the trusted tenant,
+or platform administrator (see ``security.dependencies``).
 
 Design decisions (X-11 implementation decisions, NOT defined by X-10):
 
@@ -113,8 +113,7 @@ USER_CREATE = Permission(resource="user", action="create")
 USER_READ = Permission(resource="user", action="read")
 # Suspending or restoring a tenant (ADR-011). Deliberately NOT
 # tenant:update: that is held by COMPANY_ADMINISTRATOR for editing their
-# own company profile and is checked globally, so reusing it would let
-# any company administrator suspend any tenant. Stopping a customer is
+# own company profile. Stopping a customer is
 # platform authority and needs a permission only the platform holds.
 TENANT_SUSPEND = Permission(resource="tenant", action="suspend")
 MEMBERSHIP_CREATE = Permission(resource="membership", action="create")

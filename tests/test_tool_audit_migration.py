@@ -21,7 +21,6 @@ dropped, so it cannot interfere with the main test database.
 
 import os
 import uuid
-from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
 import asyncpg
@@ -48,7 +47,6 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://arc:arc-dev-password@localhost:5432/arc_test",
 )
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 # The tenants table as it existed before the audit contract.
 _OLD_TENANTS = """
@@ -109,14 +107,6 @@ async def _create_migration_database() -> None:
         await admin.close()
 
 
-async def _run_schema(database: ArcDatabase) -> None:
-    """Apply the current schema.sql exactly like the application bootstrap."""
-    async with database._connection_pool.acquire() as conn:
-        for statement in SCHEMA_PATH.read_text().split(";"):
-            if statement.strip():
-                await conn.execute(statement)
-
-
 async def test_legacy_audit_migration_preserves_history_and_stays_strict():
     await _drop_migration_database()
     await _create_migration_database()
@@ -175,8 +165,8 @@ async def test_legacy_audit_migration_preserves_history_and_stays_strict():
 
         # Current bootstrap runs against the legacy database, twice, to
         # prove the migration is idempotent.
-        await _run_schema(database)
-        await _run_schema(database)
+        await database.ensure_schema()
+        await database.ensure_schema()
 
         async with database._connection_pool.acquire() as conn:
             columns = await conn.fetch(

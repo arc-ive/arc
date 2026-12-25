@@ -12,7 +12,7 @@ package: the shared schema-bootstrap path must be able to connect before
 the ``vector`` extension exists, and vector values are only ever written
 (insert) or compared (similarity search), never decoded back into Python.
 
-The embedding column is fixed at ``EMBEDDING_DIMENSIONS`` (1536)
+The embedding column is fixed at ``EMBEDDING_DIMENSIONS`` (1024)
 dimensions, matching the production embedding provider. The single
 source of truth is ``EMBEDDING_DIMENSIONS`` in ``arc.services.embeddings``.
 
@@ -26,7 +26,13 @@ from typing import List, Optional
 import asyncpg
 
 from arc.db.connection import ArcDatabase
-from arc.domain.models import KnowledgeChunk, KnowledgeMatch, KnowledgeSource
+from arc.domain.models import (
+    KnowledgeChunk,
+    KnowledgeDocument,
+    KnowledgeMatch,
+    KnowledgeSource,
+    KnowledgeStatus,
+)
 
 
 def _vector_to_text(vector: List[float]) -> str:
@@ -167,6 +173,72 @@ class PostgreSQLKnowledgeChunkRepository:
                 for row in rows
             ]
 
+    async def documents_without_chunks(self, embedding_model: str) -> List[KnowledgeDocument]:
+        """Documents of every tenant with no chunk from ``embedding_model``. Scheduled job only."""
+        async with self.db._connection_pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT d.id, d.tenant_id, d.source, d.provenance, d.version, d.status,
+                       d.content, d.external_id
+                FROM knowledge_documents d
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM knowledge_chunks c
+                    WHERE c.document_id = d.id AND c.tenant_id = d.tenant_id
+                      AND c.embedding_model = $1
+                )
+                ORDER BY d.id
+                """,
+                embedding_model,
+            )
+        return [
+            KnowledgeDocument(
+                **{
+                    **dict(row),
+                    "source": KnowledgeSource(row["source"]),
+                    "status": KnowledgeStatus(row["status"]),
+                }
+            )
+            for row in rows
+        ]
+
+    async def index_document(
+        self,
+        document: KnowledgeDocument,
+        chunks: List[KnowledgeChunk],
+        embeddings: List[List[float]],
+        embedding_model: str,
+    ) -> None:
+        """Replace one document's chunks, unless it changed or was indexed meanwhile."""
+        async with self.db.transaction() as conn:
+            unchanged = await conn.fetchval(
+                """
+                SELECT 1 FROM knowledge_documents
+                WHERE id = $1 AND tenant_id = $2 AND content = $3
+                FOR UPDATE
+                """,
+                document.id,
+                document.tenant_id,
+                document.content,
+            )
+            indexed = await conn.fetchval(
+                """
+                SELECT 1 FROM knowledge_chunks
+                WHERE document_id = $1 AND tenant_id = $2 AND embedding_model = $3
+                LIMIT 1
+                """,
+                document.id,
+                document.tenant_id,
+                embedding_model,
+            )
+            if not unchanged or indexed:
+                return
+            await conn.execute(
+                "DELETE FROM knowledge_chunks WHERE document_id = $1 AND tenant_id = $2",
+                document.id,
+                document.tenant_id,
+            )
+            await insert_chunks(conn, chunks, embeddings)
+
     async def label_unlabelled_chunks(self, embedding_model: str) -> None:
         """Record the current model on chunks stored before models were tracked."""
         async with self.db.transaction() as conn:
@@ -187,8 +259,8 @@ class PostgreSQLKnowledgeChunkRepository:
         Uses PostgreSQL full-text search: ``plainto_tsquery`` converts the
         user query to a tsquery (implicit AND between terms), and
         ``ts_rank`` scores matches against the pre-computed
-        ``search_vector``. The GIN index on ``search_vector`` accelerates
-        the ``@@`` match.
+        ``search_vector``. ``arc_matching_chunks`` finds the matches, because
+        row-level security keeps this query from using the GIN index itself.
 
         The SQL boundary is the security boundary: chunks are filtered by
         ``tenant_id`` and joined to their owning document within the same
@@ -218,7 +290,7 @@ class PostgreSQLKnowledgeChunkRepository:
                 JOIN knowledge_documents d
                   ON d.id = c.document_id AND d.tenant_id = c.tenant_id
                 WHERE c.tenant_id = $1
-                  AND c.search_vector @@ plainto_tsquery('english', $2)
+                  AND c.id IN (SELECT arc_matching_chunks($1, plainto_tsquery('english', $2)))
                   AND d.status = 'active'
                   AND d.source = $4
                 ORDER BY rank DESC
@@ -242,7 +314,7 @@ class PostgreSQLKnowledgeChunkRepository:
                 JOIN knowledge_documents d
                   ON d.id = c.document_id AND d.tenant_id = c.tenant_id
                 WHERE c.tenant_id = $1
-                  AND c.search_vector @@ plainto_tsquery('english', $2)
+                  AND c.id IN (SELECT arc_matching_chunks($1, plainto_tsquery('english', $2)))
                   AND d.status = 'active'
                 ORDER BY rank DESC
                 LIMIT $3

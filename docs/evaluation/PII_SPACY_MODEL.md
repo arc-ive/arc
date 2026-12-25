@@ -116,3 +116,19 @@ Measure first, on your own corpus, using the matrix in
 `tests/test_pii_spacy_model.py` as the shape. Do not adopt this document's
 numbers as a substitute for that — they are from a synthetic 80-case matrix,
 not from your data.
+
+## Names of things (Skill titles)
+
+The model often reads a title as a person: "E2E Smoke Skill" became `<PERSON>`. For a title (no lower-case word),
+`PiiGuardService.sanitize_label` keeps a name only if the model also finds it in "We follow the ... process.". Pattern
+detections (email, phone, ids, credentials) and all document content are unchanged.
+
+Measured with `en_core_web_lg` on 70 titles without a person and 22 labels with one:
+
+| | Titles wrongly masked | Names masked |
+|---|---|---|
+| Before | 7 of 70 | 20 of 22 |
+| After | 1 of 70 ("Postgres Failover Runbook") | 18 of 22 |
+
+The cost: a person's name in a title can stay readable (two more cases here, for example "Offboard Priya Raghunathan").
+The frame sentence was picked on the same list, so expect somewhat worse on new titles.

@@ -7,7 +7,6 @@ They verify the repository contract end-to-end instead of relying on mocks.
 
 import os
 import uuid
-from pathlib import Path
 
 import pytest
 
@@ -23,7 +22,6 @@ from arc.services.domain import ServiceFactory
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://arc:arc-dev-password@localhost:5432/arc_test"
 )
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 
 def _unique(prefix: str) -> str:
@@ -33,14 +31,9 @@ def _unique(prefix: str) -> str:
 
 @pytest.fixture
 async def db():
-    """Connect to PostgreSQL and ensure the tenancy schema exists."""
+    """Connect to PostgreSQL."""
     database = ArcDatabase(DATABASE_URL)
     await database.connect()
-    async with database._connection_pool.acquire() as conn:
-        schema = SCHEMA_PATH.read_text()
-        for statement in schema.split(";"):
-            if statement.strip():
-                await conn.execute(statement)
     yield database
     await database.disconnect()
 

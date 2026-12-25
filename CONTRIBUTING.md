@@ -35,7 +35,8 @@ Pull requests that break these rules are not merged.
 
 1. **Every query on tenant data filters by the tenant id from `TenantContext`.** Never take a tenant id from a request body
    or from model output. A new tenant table or endpoint gets a cross-tenant test in
-   `tests/test_tenant_isolation_matrix.py`.
+   `tests/test_tenant_isolation_matrix.py`. Its migration calls `SELECT arc_enable_tenant_rls('table_name');`.
+   Work outside a tenant request names its scope with `tenant_scope` or `platform_scope` from `arc.db.scope`, or it sees no rows.
 2. **Deny by default.** Every endpoint declares a permission, or the tests list it as public. Hiding a button is not a
    check.
 3. **Actions run only through `ToolExecutionService`, and models see only `ApprovedContext`.** Documents, messages, webhook
@@ -50,7 +51,8 @@ Pull requests that break these rules are not merged.
 
 - Python 3.14 and Ruff. SQL lives in `repositories/`, decisions in `services/`, HTTP in `api/`.
 - Never call a blocking library from async code: use `call_llm` for models and `run_in_threadpool` for the rest.
-- `schema.sql` runs in full at every start. Write idempotent statements that accept existing rows in every state.
+- A schema change is a new file in `src/arc/db/migrations/`, numbered after the last one. It runs once, never changes after it
+  is merged, and must keep the previous release working, because a rollback does not roll back the database.
 - The web app uses plain React, the shared components in `components/ui`, TanStack Query with keys from
   `api/queryKeys.js`, and colours only through the tokens in `index.css`.
 - Comments explain a reason that the code cannot show.

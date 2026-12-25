@@ -6,6 +6,8 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
+from arc.security.models import ApplicationRole
+
 
 class UserRole(str, Enum):
     """Initial role for membership."""
@@ -192,6 +194,7 @@ class User:
     provider_subject: Optional[str] = None
     display_name: Optional[str] = None
     avatar_url: Optional[str] = None
+    is_platform_admin: bool = False
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -235,6 +238,7 @@ class Membership:
     user_id: str
     tenant_id: str
     role: UserRole = UserRole.MEMBER
+    application_role: ApplicationRole = ApplicationRole.EMPLOYEE
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -259,6 +263,8 @@ class TenantContext:
     tenant_name: str
     user_id: str
     role: UserRole
+    #: What the caller may do here; None grants nothing.
+    application_role: Optional[ApplicationRole] = None
     # This context must not trust arbitrary tenant IDs from clients
     # It must be established from authenticated principals
 
@@ -1959,3 +1965,25 @@ class TenantCapability:
             raise ValueError("Capability ID cannot be empty")
         if self.capability_id not in KNOWN_CAPABILITIES:
             raise ValueError(f"Unknown capability: {self.capability_id!r}")
+
+
+@dataclass(frozen=True)
+class Job:
+    """One piece of background work. ``status``: queued, running, succeeded or failed."""
+
+    id: str
+    tenant_id: Optional[str]
+    kind: str
+    payload: Dict[str, Any]
+    result: Optional[Dict[str, Any]]
+    status: str
+    attempts: int
+    max_attempts: int
+    run_at: datetime
+    error_kind: Optional[str]
+    unique_key: Optional[str]
+    repeat_seconds: Optional[int]
+    created_by: Optional[str]
+    created_at: datetime
+    updated_at: datetime
+    lock_token: Optional[str] = None

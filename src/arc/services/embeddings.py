@@ -8,12 +8,12 @@ an unknown provider or an invalid configuration raises
 Supported providers:
 
 - ``deterministic`` — local word-hash provider for development and tests.
-- ``openai`` — production OpenAI provider (text-embedding-3-small),
-  routed through the project's configured gateway (OmniRoute/OpenRouter)
-  or directly to OpenAI per ADR-007.
+- ``openai`` — OpenAI (text-embedding-3-small), directly or through
+  ``EMBEDDING_BASE_URL``.
+- ``workers_ai`` — Cloudflare Workers AI (bge-m3) over the same client.
 
 Embedding storage is fixed at ``EMBEDDING_DIMENSIONS`` dimensions
-(``vector(1536)`` in the schema); providers produce exactly this dimension,
+(``vector(1024)`` in the schema); providers produce exactly this dimension,
 and the retrieval service validates provider output against it so that
 storage-dimension mismatches fail fast with a clear error instead of a
 database error.
@@ -23,10 +23,14 @@ import math
 import os
 import re
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Protocol, runtime_checkable
 
-EMBEDDING_DIMENSIONS = 1536
+from arc.services.llm import quota_error, workers_ai_base_url
+
+EMBEDDING_DIMENSIONS = 1024
+_WORKERS_AI_DEFAULT_MODEL = "@cf/baai/bge-m3"
+_WORKERS_AI_BATCH = 100
 
 
 class EmbeddingError(Exception):
@@ -41,8 +45,7 @@ class EmbeddingConfigurationError(Exception):
     """Raised when the embedding configuration is missing or invalid.
 
     Configuration failures fail closed: the application refuses to start
-    with an unsupported provider, a dimension that disagrees with the
-    storage schema, or an invalid value.
+    with an unsupported provider or an invalid value.
     """
 
 
@@ -67,70 +70,55 @@ class EmbeddingProvider(Protocol):
 class EmbeddingSettings:
     """Embedding configuration derived from the environment.
 
-    ``provider`` selects the embedding implementation. Supported providers:
-    ``deterministic`` (development/tests) and ``openai`` (production).
+    ``provider`` is ``deterministic`` (development/tests), ``openai`` or
+    ``workers_ai``.
 
-    ``model`` is the model identifier (e.g. ``text-embedding-3-small``).
-
-    ``dimensions`` must equal ``EMBEDDING_DIMENSIONS``: the pgvector
-    column is fixed at ``vector(1536)``, so a configured dimension that
-    disagrees with storage fails closed instead of failing at query time.
-
-    ``api_key`` is required for the ``openai`` provider when connecting
-    directly to OpenAI. When routing through the configured gateway
-    (OmniRoute/OpenRouter, ``base_url`` set), the gateway manages the
-    provider credential per ADR-007 and ``OPENAI_API_KEY`` is optional.
-
-    ``base_url`` configures the API endpoint. When set, embedding
-    requests are routed through the configured gateway. When omitted,
-    the OpenAI SDK default endpoint is used.
+    ``api_key`` is the OpenAI key or the Cloudflare token. With ``openai``
+    behind a gateway (``base_url`` set) the gateway holds the credential and
+    the key is optional.
     """
 
     provider: str = "deterministic"
     model: Optional[str] = None
-    dimensions: int = EMBEDDING_DIMENSIONS
-    api_key: Optional[str] = None
+    api_key: Optional[str] = field(default=None, repr=False)
     base_url: Optional[str] = None
+    account_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         if not self.provider or not self.provider.strip():
             raise EmbeddingConfigurationError("EMBEDDING_PROVIDER must not be empty")
-        if not isinstance(self.dimensions, int) or self.dimensions < 1:
-            raise EmbeddingConfigurationError("EMBEDDING_DIMENSION must be a positive integer")
-        if self.dimensions != EMBEDDING_DIMENSIONS:
-            raise EmbeddingConfigurationError(
-                f"EMBEDDING_DIMENSION {self.dimensions} does not match the storage "
-                f"dimension {EMBEDDING_DIMENSIONS} (vector({EMBEDDING_DIMENSIONS}) in "
-                "the schema); changing the storage dimension requires a schema "
-                "migration, which is a deferred decision"
-            )
+        if self.base_url and not self.base_url.startswith(("http://", "https://")):
+            raise EmbeddingConfigurationError("EMBEDDING_BASE_URL must be an http or https URL")
         if self.provider == "openai" and not self.api_key and not self.base_url:
             raise EmbeddingConfigurationError(
-                "OPENAI_API_KEY is required when OMNIROUTE_BASE_URL is not configured"
+                "OPENAI_API_KEY is required when EMBEDDING_BASE_URL is not configured"
             )
-
-
-def _parse_dimension(raw: str) -> int:
-    """Parse EMBEDDING_DIMENSION and fail closed on invalid values."""
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise EmbeddingConfigurationError("EMBEDDING_DIMENSION must be a valid integer") from exc
+        if self.provider == "workers_ai":
+            try:
+                workers_ai_base_url(self.account_id, self.api_key)
+            except ValueError as exc:
+                raise EmbeddingConfigurationError(str(exc)) from exc
+            if self.model and not self.model.startswith("@"):
+                raise EmbeddingConfigurationError(
+                    "EMBEDDING_MODEL must be a Workers AI model id such as "
+                    + _WORKERS_AI_DEFAULT_MODEL
+                )
 
 
 def get_embedding_settings() -> EmbeddingSettings:
     """Build embedding settings from the environment.
 
-    Defaults to the deterministic provider at the storage dimension, so
-    the application runs without configuration while keeping the
-    configuration explicit.
+    Defaults to the deterministic provider, so the application runs without
+    configuration while keeping the configuration explicit.
     """
+    provider = os.getenv("EMBEDDING_PROVIDER", "deterministic")
+    workers = provider == "workers_ai"
     return EmbeddingSettings(
-        provider=os.getenv("EMBEDDING_PROVIDER", "deterministic"),
+        provider=provider,
         model=os.getenv("EMBEDDING_MODEL") or None,
-        dimensions=_parse_dimension(os.getenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))),
-        api_key=os.getenv("OPENAI_API_KEY") or None,
-        base_url=os.getenv("OMNIROUTE_BASE_URL") or None,
+        api_key=os.getenv("CLOUDFLARE_AI_TOKEN" if workers else "OPENAI_API_KEY") or None,
+        base_url=os.getenv("EMBEDDING_BASE_URL") or None,
+        account_id=os.getenv("CLOUDFLARE_ACCOUNT_ID") or None,
     )
 
 
@@ -142,7 +130,7 @@ def build_embedding_provider(settings: EmbeddingSettings) -> EmbeddingProvider:
             Fail closed: unknown providers are never silently substituted.
     """
     if settings.provider == "deterministic":
-        return DeterministicEmbeddingProvider(dimensions=settings.dimensions)
+        return DeterministicEmbeddingProvider()
     if settings.provider == "openai":
         # When routing through a gateway (base_url set), the gateway
         # manages the provider credential per ADR-007. The OpenAI SDK
@@ -152,12 +140,18 @@ def build_embedding_provider(settings: EmbeddingSettings) -> EmbeddingProvider:
         return OpenAIEmbeddingProvider(
             api_key=api_key,
             model=settings.model or "text-embedding-3-small",
-            dimensions=settings.dimensions,
             base_url=settings.base_url,
+        )
+    if settings.provider == "workers_ai":
+        return OpenAIEmbeddingProvider(
+            api_key=settings.api_key,
+            model=settings.model or _WORKERS_AI_DEFAULT_MODEL,
+            base_url=workers_ai_base_url(settings.account_id, settings.api_key),
+            workers_ai=True,
         )
     raise EmbeddingConfigurationError(
         f"Unsupported EMBEDDING_PROVIDER: {settings.provider!r} "
-        "(supported providers: deterministic, openai)"
+        "(supported providers: deterministic, openai, workers_ai)"
     )
 
 
@@ -215,6 +209,9 @@ class OpenAIEmbeddingProvider:
 
     ADR-007 V1: no automatic retry/backoff. Transient errors surface as
     ``EmbeddingError`` in logs.
+
+    With ``workers_ai`` the same client talks to Cloudflare, which is not
+    sent ``dimensions``: bge-m3 always returns 1024.
     """
 
     def __init__(
@@ -224,6 +221,7 @@ class OpenAIEmbeddingProvider:
         dimensions: int = EMBEDDING_DIMENSIONS,
         base_url: Optional[str] = None,
         timeout: float = 30.0,
+        workers_ai: bool = False,
     ):
         if not api_key:
             raise ValueError("api_key is required")
@@ -233,6 +231,11 @@ class OpenAIEmbeddingProvider:
         self.model_name = model
         self._dimensions = dimensions
         self._timeout = timeout
+        # The SDK asks for base64 by default, which Workers AI is not documented to return.
+        self._request_extra = (
+            {"encoding_format": "float"} if workers_ai else {"dimensions": dimensions}
+        )
+        self._batch_size = _WORKERS_AI_BATCH if workers_ai else 2048
 
         try:
             from openai import OpenAI
@@ -245,6 +248,9 @@ class OpenAIEmbeddingProvider:
         client_kwargs = {"api_key": api_key, "timeout": timeout}
         if base_url:
             client_kwargs["base_url"] = base_url
+        if workers_ai:
+            # The SDK would retry a 429 even when the daily allowance is spent.
+            client_kwargs["max_retries"] = 0
         self._client = OpenAI(**client_kwargs)
 
     def _validate_vector(self, vector: List[float]) -> None:
@@ -254,16 +260,21 @@ class OpenAIEmbeddingProvider:
                 f"Embedding provider returned {len(vector)} dimensions; expected {self._dimensions}"
             )
 
-    def embed(self, text: str) -> List[float]:
-        """Return the OpenAI embedding vector for ``text``."""
+    def _create(self, inputs):
         try:
-            response = self._client.embeddings.create(
-                model=self._model,
-                input=text,
-                dimensions=self._dimensions,
+            return self._client.embeddings.create(
+                model=self._model, input=inputs, **self._request_extra
             )
         except Exception as exc:
+            if getattr(exc, "status_code", None) == 429:
+                quota = quota_error(exc.response)
+                if quota is not None:
+                    raise quota from exc
             raise EmbeddingError(f"OpenAI embedding request failed: {type(exc).__name__}") from exc
+
+    def embed(self, text: str) -> List[float]:
+        """Return the OpenAI embedding vector for ``text``."""
+        response = self._create(text)
 
         if not response.data:
             raise EmbeddingError("OpenAI embedding response contained no data")
@@ -274,27 +285,21 @@ class OpenAIEmbeddingProvider:
 
     def embed_many(self, texts: List[str]) -> List[List[float]]:
         """Return the OpenAI embedding vectors for ``texts`` (in order)."""
-        if not texts:
-            return []
+        vectors: List[List[float]] = []
+        for start in range(0, len(texts), self._batch_size):
+            batch = texts[start : start + self._batch_size]
+            response = self._create(batch)
 
-        try:
-            response = self._client.embeddings.create(
-                model=self._model,
-                input=texts,
-                dimensions=self._dimensions,
-            )
-        except Exception as exc:
-            raise EmbeddingError(f"OpenAI embedding request failed: {type(exc).__name__}") from exc
+            if not response.data:
+                raise EmbeddingError("OpenAI embedding response contained no data")
 
-        if not response.data:
-            raise EmbeddingError("OpenAI embedding response contained no data")
+            if len(response.data) != len(batch):
+                raise EmbeddingError(
+                    f"OpenAI returned {len(response.data)} embeddings for {len(batch)} inputs"
+                )
 
-        if len(response.data) != len(texts):
-            raise EmbeddingError(
-                f"OpenAI returned {len(response.data)} embeddings for {len(texts)} inputs"
-            )
+            vectors.extend(item.embedding for item in response.data)
 
-        vectors = [item.embedding for item in response.data]
         for vector in vectors:
             self._validate_vector(vector)
         return vectors

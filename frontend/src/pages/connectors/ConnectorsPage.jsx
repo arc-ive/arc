@@ -21,6 +21,7 @@ import { Dialog } from '../../components/ui/Dialog.jsx'
 import { errorMessage } from '../../api/errors.js'
 import { LoadMore } from '../../components/ui/LoadMore.jsx'
 import { usePagedList } from '../../lib/usePagedList.js'
+import { formatDateTime } from '../../lib/format.js'
 
 const PROVIDERS = [
   { value: 'github', label: 'GitHub', targetHint: 'owner/repo (e.g. crystalknife/arc)' },
@@ -118,6 +119,9 @@ export function ConnectorsPage() {
     queryKey: queryKeys.connectors(tenantId),
     queryFn: (page) => listConnectors(tenantId, page),
     enabled: Boolean(tenantId),
+    // Syncs run in the background, so keep looking while one is going.
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((p) => p.items.some((c) => c.sync.running)) ? 2000 : false,
   })
   const { data: connectors, total, isLoading, isError, error } = connectorList
 
@@ -127,11 +131,6 @@ export function ConnectorsPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.connectors(tenantId) })
     },
   })
-
-  const syncError = syncMutation.error
-  const syncErrorDetail = syncError?.response?.data?.detail || ''
-  const isCredentialError = syncError?.response?.status === 500 &&
-    (syncErrorDetail.includes('credential') || syncErrorDetail.includes('not configured') || syncErrorDetail.includes('synchronization failed'))
 
   return (
     <div className="flex flex-col">
@@ -189,28 +188,9 @@ export function ConnectorsPage() {
         <>
           {syncMutation.isError && (
             <InlineError className="mt-8">
-              <p className="font-medium text-fg">That sync did not run.</p>
-              {isCredentialError ? (
-                <p className="mt-1">
-                  Credentials for this connector are not configured on this
-                  deployment. An administrator has to set them before a sync
-                  can run.
-                </p>
-              ) : (
-                <p className="mt-1">{errorMessage(syncError)}</p>
-              )}
+              <p className="font-medium text-fg">That sync did not start.</p>
+              <p className="mt-1">{errorMessage(syncMutation.error)}</p>
             </InlineError>
-          )}
-
-          {syncMutation.isSuccess && syncMutation.data && (
-            <p className="mt-8 border-l-2 border-success pl-4 text-[14px] text-fg-subtle">
-              Synced{' '}
-              <span className="font-medium text-fg">
-                {syncMutation.data.items_fetched}
-              </span>{' '}
-              {syncMutation.data.items_fetched === 1 ? 'item' : 'items'} into the
-              Company Brain.
-            </p>
           )}
 
           <ul className="mt-8 border-t border-line">
@@ -240,6 +220,18 @@ export function ConnectorsPage() {
                     {connector.provider}
                     {connector.target && ` · ${connector.target}`}
                   </p>
+                  <p className="mt-1 text-[12.5px] text-fg-muted">
+                    {connector.sync.running
+                      ? 'Sync running'
+                      : connector.sync.last_success_at
+                        ? `Last synced ${formatDateTime(connector.sync.last_success_at)}`
+                        : 'Never synced'}
+                  </p>
+                  {!connector.sync.running && connector.sync.last_error && (
+                    <p className="mt-1 text-[12.5px] text-fg">
+                      Last sync failed: {connector.sync.last_error}
+                    </p>
+                  )}
                 </div>
 
                 {canSync && (
@@ -247,10 +239,10 @@ export function ConnectorsPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => syncMutation.mutate(connector.id)}
-                    disabled={syncMutation.isPending}
+                    disabled={syncMutation.isPending || connector.sync.running}
                     isLoading={
-                      syncMutation.isPending &&
-                      syncMutation.variables === connector.id
+                      connector.sync.running ||
+                      (syncMutation.isPending && syncMutation.variables === connector.id)
                     }
                     loadingText="Syncing…"
                   >
@@ -263,12 +255,6 @@ export function ConnectorsPage() {
           </ul>
           <LoadMore list={connectorList} />
 
-          {/* Stated rather than implied: the record carries no last-sync
-              time, so the page cannot claim one. */}
-          <p className="measure mt-5 text-[12.5px] leading-relaxed text-fg-muted">
-            Arc does not record when a source last synced, so this list shows
-            whether a connection is live, not when it last ran.
-          </p>
         </>
       )}
     </div>

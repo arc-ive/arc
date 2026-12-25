@@ -42,6 +42,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from arc.db.connection import DuplicateKeyError, NotFoundError
+from arc.db.scope import enter_tenant_scope
 from arc.domain.models import TenantContext, WebhookEvent, WebhookEventStatus
 from arc.repositories import WebhookEventRepository
 from arc.services.pii import PiiGuardService
@@ -163,6 +164,7 @@ class WebhookIngestionService:
             raise WebhookAuthenticationError()
 
         self._verify_authentication(endpoint, timestamp_header, signature_header, body)
+        enter_tenant_scope(endpoint.tenant_id)
         payload = self._parse_payload(body)
 
         event_id = payload["event_id"]

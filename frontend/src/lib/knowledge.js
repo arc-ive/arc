@@ -108,6 +108,19 @@ export function groupChunksByDocument(chunks = []) {
   return [...byDocument.values()]
 }
 
+/** Markdown as one line of plain text, for a two-line excerpt. */
+export function plainText(markdown) {
+  return (markdown ?? '')
+    .replace(/^\s*\|?[\s:|-]*-{3,}[\s:|-]*$/gm, ' ')
+    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|`)(.+?)\1/g, '$2')
+    .replace(/(^|\s)[*_](\S[^*_\n]*)[*_](?=\W|$)/g, '$1$2')
+    .replace(/\s*\|\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /**
  * Split text around the query terms so a result can show what matched.
  *

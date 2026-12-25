@@ -341,6 +341,7 @@ class TestRaceSafeCreation:
                 "CREATE UNIQUE INDEX uq_approval_requests_open_binding ON approval_requests"
                 "(tenant_id, tool_name, tool_version, arguments_digest) WHERE status = 'pending'"
             )
+            await conn.execute("DELETE FROM schema_migrations WHERE name = '0001_initial'")
 
         await db.ensure_schema()
         await db.ensure_schema()

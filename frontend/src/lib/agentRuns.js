@@ -33,6 +33,8 @@ const REASONS = {
   transport_error: 'Arc could not reach a service the run needed.',
   server_error: 'A service the run needed returned an error.',
   client_error: 'A service the run needed rejected the request.',
+  agent_ai_limit_reached:
+    'The AI usage limit is used up. The free daily limit resets at 00:00 UTC, so try again later.',
   max_steps_reached:
     'The run hit its step limit and stopped. Agent runs are bounded by design.',
 }

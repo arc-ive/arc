@@ -9,7 +9,6 @@ be retrievable or listable by tenant B.
 import os
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 
@@ -29,7 +28,6 @@ from arc.repositories.tenancy import PostgreSQLTenantRepository
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://arc:arc-dev-password@localhost:5432/arc_test"
 )
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
 
 
 def _unique(prefix: str) -> str:
@@ -63,21 +61,16 @@ def _chunks(document: KnowledgeDocument, count: int = 2, **overrides):
     ]
 
 
-def _embeddings(count: int, dimension: int = 1536):
+def _embeddings(count: int, dimension: int = 1024):
     """Non-zero collinear embeddings: safe for presence assertions."""
     return [[float(index) + 1.0] * dimension for index in range(count)]
 
 
 @pytest.fixture
 async def db():
-    """Connect to PostgreSQL and ensure the schema exists."""
+    """Connect to PostgreSQL."""
     database = ArcDatabase(DATABASE_URL)
     await database.connect()
-    async with database._connection_pool.acquire() as conn:
-        schema = SCHEMA_PATH.read_text()
-        for statement in schema.split(";"):
-            if statement.strip():
-                await conn.execute(statement)
     yield database
     await database.disconnect()
 
@@ -219,7 +212,7 @@ class TestKnowledgeDocumentWithChunks:
         fetched = await knowledge_repo.get_by_id(document.id, seeded_tenant.id)
         assert fetched.id == document.id
 
-        matches = await chunk_repo.search(seeded_tenant.id, [1.0] * 1536, limit=10)
+        matches = await chunk_repo.search(seeded_tenant.id, [1.0] * 1024, limit=10)
         assert {match.chunk_id for match in matches} == {chunk.id for chunk in chunks}
         assert all(match.document_id == document.id for match in matches)
 
@@ -238,7 +231,7 @@ class TestKnowledgeDocumentWithChunks:
         # The document insert was rolled back: no row, no chunks.
         with pytest.raises(NotFoundError):
             await knowledge_repo.get_by_id(document.id, seeded_tenant.id)
-        assert await chunk_repo.search(seeded_tenant.id, [1.0] * 1536, limit=10) == []
+        assert await chunk_repo.search(seeded_tenant.id, [1.0] * 1024, limit=10) == []
 
     async def test_length_mismatch_is_rejected_before_any_write(
         self, knowledge_repo, seeded_tenant

@@ -240,7 +240,12 @@ async def test_listing_reports_each_membership_with_its_tenant_name(
     assert response.status_code == 200
     listed = next(u for u in response.json()["items"] if u["id"] == target.id)
     assert listed["memberships"] == [
-        {"tenant_id": tenant.id, "tenant_name": tenant.name, "role": "owner"}
+        {
+            "tenant_id": tenant.id,
+            "tenant_name": tenant.name,
+            "role": "owner",
+            "application_role": "employee",
+        }
     ]
 
 

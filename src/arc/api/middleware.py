@@ -41,6 +41,7 @@ import uuid
 from typing import Callable, Optional
 
 from arc.api.correlation import request_id_var
+from arc.db.scope import no_scope, platform_scope
 from arc.domain.models import ApiRequestRecord
 from arc.security.dependencies import RESOLVED_TENANT_STATE_KEY
 
@@ -75,7 +76,9 @@ class RequestTelemetryMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, send_wrapper)
+            # A pipelined request starts in the context of the one before it.
+            with no_scope():
+                await self.app(scope, receive, send_wrapper)
         finally:
             try:
                 # Response bytes were already delivered by send(); awaiting
@@ -153,4 +156,6 @@ class RequestTelemetryMiddleware:
             return
         # record_api_request never raises (best-effort contract); guard
         # defensively anyway so telemetry can never break a request.
-        await service.record_api_request(record)
+        # Platform scope: requests without a tenant are recorded too.
+        with platform_scope():
+            await service.record_api_request(record)

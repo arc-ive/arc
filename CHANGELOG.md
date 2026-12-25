@@ -8,10 +8,33 @@ ARC moves from a team project to a single maintainer.
 
 - ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
   companies are created only in development.
+- Questions in Ask Arc and agent goals are masked before a model or the embedder sees them.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
+- Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
+  database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
+  `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
+
+### Added
+
+- Cloudflare Workers AI for answers and embeddings (`workers_ai`), within its free daily allowance.
+- A used-up AI allowance gives a clear message and `429` instead of a failure without a reason. An upload that meets it
+  continues after the reset.
+
+### Breaking
+
+- Embeddings have 1024 dimensions. Stored chunks are dropped and rebuilt from the documents in the background.
+  Going back to the previous release needs a database backup: it cannot write to the new column.
+- `OMNIROUTE_BASE_URL` is now `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. `EMBEDDING_DIMENSION` is gone.
+
+### Changed: roles
+
+- Roles are stored per company and changed on the People screen. `APPLICATION_ROLE_ASSIGNMENTS` is gone: set
+  `PLATFORM_ADMIN_EMAIL` for the first platform administrator. After upgrading, every existing member other than the demo
+  people is an employee until someone sets their role.
 
 ### Fixed
 
+- A Skill title is no longer masked as if it were a person's name.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.
 - A dead-lettered webhook event no longer stops the application from starting.
 - Approvals: the status filter and count cover every request, an expired request no longer blocks a new one, two people can
@@ -24,11 +47,16 @@ ARC moves from a team project to a single maintainer.
 - Knowledge: two people editing a document at once no longer lose a change, and search fills its result limit in small tenants.
 - Webhooks: events stuck in `received` are recovered, failures a retry cannot fix go straight to `dead_letter`, and an operator
   can replay them.
+- Web app: one crashed page no longer blanks the whole app, document lists show readable text instead of Markdown, and the
+  header shows a name instead of a user id.
 - Web app: dialogs keep focus while typing, lists load past the first page, buttons follow the caller's permissions, and
   creating a skill, searching and suspending a tenant give clear feedback.
 
 ### Changed
 
+- Connector syncs and file uploads run in the background and survive a restart. Both now answer `202` with a `job_id`
+  instead of the result; follow it at `GET /tenants/{id}/jobs/{job_id}`. The web app shows progress, the last sync and why
+  something failed.
 - New README, contributor guide, code of conduct, security policy and documentation. They replace the team-era documents.
 - API code is split into one module per area under `src/arc/api/routes/`. No endpoint changed.
 - The observability summaries no longer return `webhooks.available` and `webhook_source_available`. They were always true.

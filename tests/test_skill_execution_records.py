@@ -457,33 +457,6 @@ async def test_agent_run_id_null_for_direct_execution(repositories, db):
 
 
 # ---------------------------------------------------------------------------
-# Migration safety: DDL idempotence
-# ---------------------------------------------------------------------------
-
-
-async def test_ddl_is_idempotent(repositories, db):
-    """Run schema creation twice — second run must not fail or duplicate."""
-    from pathlib import Path
-
-    schema_path = Path(__file__).resolve().parents[1] / "src" / "arc" / "db" / "schema.sql"
-    schema = schema_path.read_text()
-
-    async with db._connection_pool.acquire() as conn:
-        for statement in schema.split(";"):
-            if statement.strip():
-                await conn.execute(statement)
-        # Run again
-        for statement in schema.split(";"):
-            if statement.strip():
-                await conn.execute(statement)
-
-    # Verify skill_execution_records still exists and is queryable
-    async with db._connection_pool.acquire() as conn:
-        row = await conn.fetchrow("SELECT to_regclass('public.skill_execution_records') AS rel")
-        assert row["rel"] is not None
-
-
-# ---------------------------------------------------------------------------
 # Skill execution records are append-oriented (multiple executions)
 # ---------------------------------------------------------------------------
 

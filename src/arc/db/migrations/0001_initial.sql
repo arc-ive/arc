@@ -1,3 +1,6 @@
+-- Baseline: the whole schema before numbered migrations existed. Idempotent, because databases
+-- from that time already contain it. Later files run once and need no IF NOT EXISTS.
+
 CREATE TABLE IF NOT EXISTS tenants (
     id VARCHAR(255) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
