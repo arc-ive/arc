@@ -2,6 +2,7 @@
 
 import logging
 import os
+import uuid
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
@@ -10,6 +11,7 @@ import asyncpg
 from arc.db.migrate import migrate
 from arc.domain.models import Membership, Session, Tenant, User, UserRole
 from arc.repositories import DEFAULT_LIST_LIMIT
+from arc.security.models import ApplicationRole
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,11 @@ def _pool_size_from_env(name: str, default: int) -> int:
     if value < 1:
         raise DatabaseError(f"{name} must be at least 1, got {value}")
     return value
+
+
+def _only_admin(rows, user_id: str) -> bool:
+    admin = ApplicationRole.COMPANY_ADMINISTRATOR.value
+    return [row["user_id"] for row in rows if row["application_role"] == admin] == [user_id]
 
 
 class ArcDatabase:
@@ -232,9 +239,9 @@ class ArcDatabase:
                 await conn.execute(
                     """
                     INSERT INTO memberships (
-                        id, user_id, tenant_id, role, created_at, updated_at
+                        id, user_id, tenant_id, role, created_at, updated_at, application_role
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
                     """,
                     membership.id,
                     membership.user_id,
@@ -242,6 +249,7 @@ class ArcDatabase:
                     membership.role.value,
                     membership.created_at,
                     membership.updated_at,
+                    membership.application_role.value,
                 )
                 return tenant
             except asyncpg.UniqueViolationError as e:
@@ -407,7 +415,7 @@ class ArcDatabase:
         async with self._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT id, email, username, status, auth_provider, "
-                "provider_subject, display_name, avatar_url, "
+                "provider_subject, display_name, avatar_url, is_platform_admin, "
                 "created_at, updated_at FROM users WHERE id = $1",
                 user_id,
             )
@@ -422,8 +430,28 @@ class ArcDatabase:
                 provider_subject=row["provider_subject"],
                 display_name=row["display_name"],
                 avatar_url=row["avatar_url"],
+                is_platform_admin=row["is_platform_admin"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
+            )
+
+    async def ensure_platform_admin(self, email: str) -> None:
+        """Make sure this email has a user with the platform flag. Never removes it."""
+        async with self.transaction() as conn:
+            # Sign-in ignores the case of an email, so this must too.
+            updated = await conn.execute(
+                "UPDATE users SET is_platform_admin = TRUE WHERE LOWER(email) = LOWER($1)", email
+            )
+            if updated != "UPDATE 0":
+                return
+            await conn.execute(
+                """
+                INSERT INTO users (id, email, is_platform_admin)
+                VALUES ($1, $2, TRUE)
+                ON CONFLICT (email) DO UPDATE SET is_platform_admin = TRUE
+                """,
+                str(uuid.uuid4()),
+                email,
             )
 
     async def create_membership(self, membership: Membership) -> Membership:
@@ -433,9 +461,9 @@ class ArcDatabase:
                 await conn.execute(
                     """
                     INSERT INTO memberships (
-                        id, user_id, tenant_id, role, created_at, updated_at
+                        id, user_id, tenant_id, role, created_at, updated_at, application_role
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
                     """,
                     membership.id,
                     membership.user_id,
@@ -443,6 +471,7 @@ class ArcDatabase:
                     membership.role.value,
                     membership.created_at,
                     membership.updated_at,
+                    membership.application_role.value,
                 )
                 return membership
             except asyncpg.UniqueViolationError as e:
@@ -456,7 +485,7 @@ class ArcDatabase:
         """Get membership by user and tenant IDs."""
         async with self._connection_pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT id, user_id, tenant_id, role, created_at, "
+                "SELECT id, user_id, tenant_id, role, application_role, created_at, "
                 "updated_at FROM memberships "
                 "WHERE user_id = $1 AND tenant_id = $2",
                 user_id,
@@ -471,6 +500,7 @@ class ArcDatabase:
                 user_id=row["user_id"],
                 tenant_id=row["tenant_id"],
                 role=UserRole(row["role"]),
+                application_role=ApplicationRole(row["application_role"]),
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
             )
@@ -556,7 +586,7 @@ class ArcDatabase:
         async with self._connection_pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT id, user_id, tenant_id, role, created_at, updated_at
+                SELECT id, user_id, tenant_id, role, application_role, created_at, updated_at
                 FROM memberships
                 WHERE user_id = $1
                 ORDER BY created_at DESC, id ASC
@@ -573,16 +603,53 @@ class ArcDatabase:
                         user_id=row["user_id"],
                         tenant_id=row["tenant_id"],
                         role=UserRole(row["role"]),
+                        application_role=ApplicationRole(row["application_role"]),
                         created_at=row["created_at"],
                         updated_at=row["updated_at"],
                     )
                 )
             return memberships
 
+    async def set_application_role(
+        self, user_id: str, tenant_id: str, role: ApplicationRole
+    ) -> str:
+        """Change a member's role. Returns ``"changed"``, ``"not_found"`` or ``"last_admin"``.
+
+        Locks the tenant's rows so two administrators cannot demote each other at once.
+        """
+        async with self.transaction() as conn:
+            rows = await conn.fetch(
+                "SELECT user_id, application_role FROM memberships WHERE tenant_id = $1 FOR UPDATE",
+                tenant_id,
+            )
+            if not any(row["user_id"] == user_id for row in rows):
+                return "not_found"
+            if role is not ApplicationRole.COMPANY_ADMINISTRATOR and _only_admin(rows, user_id):
+                return "last_admin"
+            await conn.execute(
+                "UPDATE memberships SET application_role = $3, updated_at = now() "
+                "WHERE tenant_id = $1 AND user_id = $2",
+                tenant_id,
+                user_id,
+                role.value,
+            )
+            return "changed"
+
+    async def get_application_roles(self, tenant_id: str, user_ids: list[str]) -> dict:
+        """Map user ids to their application role in one tenant."""
+        async with self._connection_pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT user_id, application_role FROM memberships "
+                "WHERE tenant_id = $1 AND user_id = ANY($2::varchar[])",
+                tenant_id,
+                user_ids,
+            )
+        return {row["user_id"]: row["application_role"] for row in rows}
+
     async def remove_membership_preserving_last_owner(self, user_id: str, tenant_id: str) -> str:
         """Remove a membership atomically, never leaving a tenant ownerless.
 
-        Returns ``"removed"``, ``"not_found"`` or ``"last_owner"``.
+        Returns ``"removed"``, ``"not_found"``, ``"last_owner"`` or ``"last_admin"``.
 
         The check and the delete must happen inside ONE transaction
         holding locks, because doing them as two statements is a
@@ -610,7 +677,7 @@ class ArcDatabase:
         async with self.transaction() as conn:
             rows = await conn.fetch(
                 """
-                SELECT user_id, role
+                SELECT user_id, role, application_role
                 FROM memberships
                 WHERE tenant_id = $1
                 FOR UPDATE
@@ -624,6 +691,8 @@ class ArcDatabase:
             owners = [row["user_id"] for row in rows if row["role"] == UserRole.OWNER.value]
             if owners == [user_id]:
                 return "last_owner"
+            if _only_admin(rows, user_id):
+                return "last_admin"
 
             await conn.execute(
                 "DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2",
@@ -654,7 +723,7 @@ class ArcDatabase:
         async with self._connection_pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT m.user_id, m.tenant_id, m.role, t.name AS tenant_name
+                SELECT m.user_id, m.tenant_id, m.role, m.application_role, t.name AS tenant_name
                 FROM memberships m
                 JOIN tenants t ON t.id = m.tenant_id
                 WHERE m.user_id = ANY($1::varchar[])
@@ -669,6 +738,7 @@ class ArcDatabase:
                     "tenant_id": row["tenant_id"],
                     "tenant_name": row["tenant_name"],
                     "role": row["role"],
+                    "application_role": row["application_role"],
                 }
             )
         return grouped
@@ -680,7 +750,7 @@ class ArcDatabase:
         async with self._connection_pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT id, user_id, tenant_id, role, created_at, updated_at
+                SELECT id, user_id, tenant_id, role, application_role, created_at, updated_at
                 FROM memberships
                 WHERE tenant_id = $1
                 ORDER BY created_at DESC, id ASC
@@ -697,6 +767,7 @@ class ArcDatabase:
                         user_id=row["user_id"],
                         tenant_id=row["tenant_id"],
                         role=UserRole(row["role"]),
+                        application_role=ApplicationRole(row["application_role"]),
                         created_at=row["created_at"],
                         updated_at=row["updated_at"],
                     )

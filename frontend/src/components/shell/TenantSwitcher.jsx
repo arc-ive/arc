@@ -4,17 +4,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Building2, Check, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { useAuth } from '../../auth/useAuth.js'
 import { useTenant } from '../../tenant/useTenant.js'
-import { useCapabilities } from '../../auth/capabilities.js'
 import { getUserTenants } from '../../api/endpoints/tenants.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { useDismissable } from '../../lib/useDismissable.js'
 import { cn } from '../../lib/cn.js'
-import { tenantLandingForCapabilities } from './navigation.js'
 
 export function TenantSwitcher() {
   const { principal } = useAuth()
   const { tenantId, setTenantId } = useTenant()
-  const { can } = useCapabilities()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -33,8 +30,8 @@ export function TenantSwitcher() {
   const select = (tenant) => {
     setTenantId(tenant.id)
     setOpen(false)
-    const landing = tenantLandingForCapabilities(can)
-    navigate(`/app/t/${encodeURIComponent(tenant.id)}/${landing}`)
+    // The workspace index picks the landing page for the role held there.
+    navigate(`/app/t/${encodeURIComponent(tenant.id)}`)
   }
 
   return (

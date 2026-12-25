@@ -2,7 +2,6 @@ import { Navigate } from 'react-router-dom'
 import { Building2, ShieldCheck } from 'lucide-react'
 import { useCapabilities } from '../../auth/capabilities.js'
 import { errorMessage } from '../../api/errors.js'
-import { tenantLandingForCapabilities } from '../../components/shell/navigation.js'
 import { Spinner } from '../../components/ui/Spinner.jsx'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
@@ -21,7 +20,7 @@ import { ErrorState } from '../../components/ui/ErrorState.jsx'
  * permissions on every request.
  */
 export function WorkspaceDispatch() {
-  const { me, can, isPlatformAdministrator } = useCapabilities()
+  const { me, isPlatformAdministrator } = useCapabilities()
 
   if (me.isPending) {
     return (
@@ -49,14 +48,9 @@ export function WorkspaceDispatch() {
   const memberships = me.data?.memberships ?? []
   const first = memberships[0]
 
+  // The workspace index picks the landing page for the role held there.
   if (first?.tenant_id) {
-    const landing = tenantLandingForCapabilities(can)
-    return (
-      <Navigate
-        to={`/app/t/${encodeURIComponent(first.tenant_id)}/${landing}`}
-        replace
-      />
-    )
+    return <Navigate to={`/app/t/${encodeURIComponent(first.tenant_id)}`} replace />
   }
 
   return (

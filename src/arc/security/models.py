@@ -7,7 +7,8 @@ context, or JWT internals.
 
 ``ApplicationRole`` is the X-11 application role system. It is deliberately
 separate from the X-10 membership ``UserRole`` (OWNER/MEMBER/VIEWER) and
-must never be derived from or mapped to it.
+must never be derived from or mapped to it. It is stored on each membership
+(platform administrator is a flag on the user).
 """
 
 from dataclasses import dataclass

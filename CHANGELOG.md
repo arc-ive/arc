@@ -22,6 +22,12 @@ ARC moves from a team project to a single maintainer.
   Going back to the previous release needs a database backup: it cannot write to the new column.
 - `OMNIROUTE_BASE_URL` is now `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. `EMBEDDING_DIMENSION` is gone.
 
+### Changed: roles
+
+- Roles are stored per company and changed on the People screen. `APPLICATION_ROLE_ASSIGNMENTS` is gone: set
+  `PLATFORM_ADMIN_EMAIL` for the first platform administrator. After upgrading, every existing member other than the demo
+  people is an employee until someone sets their role.
+
 ### Fixed
 
 - A Skill title is no longer masked as if it were a person's name.
