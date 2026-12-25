@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from arc.db.connection import ArcDatabase
+from arc.db.scope import platform_scope
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
 from arc.repositories.capabilities import PostgreSQLCapabilityRepository
 from arc.repositories.connector_credentials import (
@@ -155,11 +156,10 @@ class Application:
         )
 
         # Initialize database
-        self.db = ArcDatabase(database_url)
-        await self.db.connect()
-
-        # Before any query that touches application tables.
+        self.db = ArcDatabase(database_url, row_level_security=True)
+        # First, because the pool connects as a role that the migrations create.
         await self.db.ensure_schema()
+        await self.db.connect()
 
         # Initialize repositories
         self.repositories = {
@@ -221,9 +221,10 @@ class Application:
         )
         self.services["retrieval_service"] = retrieval_service
         # Chunks stored before models were recorded are taken to be from the configured one.
-        await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
-            retrieval_service.embedding_model
-        )
+        with platform_scope():
+            await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
+                retrieval_service.embedding_model
+            )
         # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
         get_pricing_config()
         self.services["knowledge_service"] = KnowledgeService(
@@ -427,14 +428,16 @@ class Application:
 
         # Demo companies and users belong in development only. Idempotent.
         if is_development():
-            await self._seed_reference_data()
+            with platform_scope():
+                await self._seed_reference_data()
 
         # The first platform administrator. Google sign-in then links them by email.
         admin_email = os.getenv("PLATFORM_ADMIN_EMAIL", "").strip()
         if admin_email:
             if "@" not in admin_email:
                 raise RuntimeError("PLATFORM_ADMIN_EMAIL is not an email address")
-            await self.db.ensure_platform_admin(admin_email)
+            with platform_scope():
+                await self.db.ensure_platform_admin(admin_email)
 
         # Register services in app context
         from arc.api.context import app_context
@@ -496,7 +499,8 @@ class Application:
             (WEBHOOK_SWEEP_JOB, retry_webhooks, WEBHOOK_SWEEP_SECONDS),
         ):
             jobs.register(kind, handler, retryable=False)
-            await jobs.enqueue(kind, tenant_id=None, repeat_seconds=seconds)
+            with platform_scope():
+                await jobs.enqueue(kind, tenant_id=None, repeat_seconds=seconds)
 
     async def _seed_reference_data(self) -> None:
         """Idempotent reference data provisioning.

@@ -5,6 +5,7 @@ import {
   documentTitle,
   documentOrigin,
   originRepeatsTitle,
+  plainText,
   splitOnQuery,
 } from '../../lib/knowledge.js'
 import { relativeTime } from '../../lib/format.js'
@@ -42,7 +43,7 @@ import { cn } from '../../lib/cn.js'
 export function DocumentRow({ document, to, query = '', passageCount = 0, index }) {
   const title = documentTitle(document)
   const origin = originRepeatsTitle(document) ? null : documentOrigin(document)
-  const passage = document.passage ?? ''
+  const passage = plainText(document.passage)
   const updatedAt = document.updated_at
 
   return (
@@ -94,7 +95,7 @@ export function DocumentRow({ document, to, query = '', passageCount = 0, index 
         </span>
 
         {passage && (
-          <span className="measure mt-2 block line-clamp-2 text-[14px] leading-relaxed text-fg-subtle">
+          <span className="measure mt-2 line-clamp-2 text-[14px] leading-relaxed text-fg-subtle">
             {splitOnQuery(passage, query).map((seg, i) =>
               seg.match ? (
                 <mark key={i} className="bg-accent/12 px-0.5 font-medium text-fg">

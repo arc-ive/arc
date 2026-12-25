@@ -12,6 +12,7 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 
 - `TenantContext` is built by the server from the membership table. A tenant id in a path must match it; one in a body is never trusted.
 - Membership role (owner, member, viewer) and application role (what you may do) are separate. The application role is stored on each membership, so it differs per company; platform administrator is a flag on the user. Permissions live in `security/authorization.py` and deny by default.
+- Postgres repeats the tenant check. The app connects as the role `arc_app`, and row-level security shows it the rows of one tenant, every tenant (platform scope: platform routes, sign-in, startup, the job worker) or, by default, none. The scope lives in `db/scope.py` and is applied each time a connection leaves the pool. Migrations run as the table owner, which is not restricted.
 - Services are wired by hand in `src/arc/app.py`. At start the app applies the files in `src/arc/db/migrations/` that a database does not have yet, each in its own transaction.
 
 ## From document to answer
@@ -71,5 +72,7 @@ Model, embedding, PII and key-fetch calls are blocking libraries, so they always
 
 ## Known limits
 
-- Isolation is enforced by application code only; Postgres row-level security is not on yet.
+- Under row-level security Postgres filters with an index only for leakproof operators such as `=` and `<`, not `@@` or `->>`. Migration 0002 shows two ways around it.
+- Row-level security catches a query that forgot its tenant filter. It does not contain SQL injection, because the connection that runs a query can also change its scope.
+- The scope belongs to a database session, so a connection pooler in front of Postgres must use session mode.
 - Rate limits are counted per process, so run one API process until that changes.

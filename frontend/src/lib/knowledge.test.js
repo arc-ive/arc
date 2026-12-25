@@ -6,6 +6,7 @@ import {
   groupChunksByDocument,
   splitOnQuery,
   bestPassage,
+  plainText,
 } from './knowledge.js'
 
 describe('documentTitle', () => {
@@ -167,5 +168,20 @@ describe('bestPassage', () => {
 
   it('handles no passages', () => {
     expect(bestPassage([], 'x')).toBe('')
+  })
+})
+
+describe('plainText', () => {
+  it('reads as text, without the Markdown', () => {
+    expect(
+      plainText(
+        '# Prices\n\n*From 1 April.*\n\n| Tier | Price |\n|---|---:|\n| Basic | **£28** |\n\n- see [the list](https://x.example)\n2. `code`',
+      ),
+    ).toBe('Prices From 1 April. Tier Price Basic £28 see the list code')
+  })
+
+  it('leaves ordinary text and missing content alone', () => {
+    expect(plainText('snake_case_name, 2 * 3 * 4, well-known')).toBe('snake_case_name, 2 * 3 * 4, well-known')
+    expect(plainText(undefined)).toBe('')
   })
 })
