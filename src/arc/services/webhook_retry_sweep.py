@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Optional, Set
 
 from arc.db.connection import NotFoundError
+from arc.db.scope import tenant_scope
 from arc.domain.models import WebhookEvent, WebhookEventStatus
 from arc.services.webhook_pipeline import WebhookPipelineService, WebhookProcessingError
 
@@ -67,10 +68,13 @@ async def _retry_sweep_loop(
         try:
             tenant_ids = _get_configured_tenant_ids()
             for tenant_id in tenant_ids:
-                await _process_retryable_for_tenant(
-                    pipeline_service, tenant_id, stuck_threshold_seconds
-                )
-                await _sweep_stuck_for_tenant(pipeline_service, tenant_id, stuck_threshold_seconds)
+                with tenant_scope(tenant_id):
+                    await _process_retryable_for_tenant(
+                        pipeline_service, tenant_id, stuck_threshold_seconds
+                    )
+                    await _sweep_stuck_for_tenant(
+                        pipeline_service, tenant_id, stuck_threshold_seconds
+                    )
         except Exception:
             logger.exception("webhook_retry_sweep_error")
         try:

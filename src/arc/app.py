@@ -4,6 +4,7 @@ import logging
 import os
 
 from arc.db.connection import ArcDatabase
+from arc.db.scope import platform_scope
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
 from arc.repositories.capabilities import PostgreSQLCapabilityRepository
 from arc.repositories.connector_credentials import (
@@ -131,11 +132,10 @@ class Application:
         )
 
         # Initialize database
-        self.db = ArcDatabase(database_url)
-        await self.db.connect()
-
-        # Before any query that touches application tables.
+        self.db = ArcDatabase(database_url, row_level_security=True)
+        # First, because the pool connects as a role that the migrations create.
         await self.db.ensure_schema()
+        await self.db.connect()
 
         # Initialize repositories
         self.repositories = {
@@ -195,9 +195,10 @@ class Application:
         )
         self.services["retrieval_service"] = retrieval_service
         # Chunks stored before models were recorded are taken to be from the configured one.
-        await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
-            retrieval_service.embedding_model
-        )
+        with platform_scope():
+            await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
+                retrieval_service.embedding_model
+            )
         # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
         get_pricing_config()
         pii_guard = PiiGuardService()
@@ -387,7 +388,8 @@ class Application:
 
         # Demo companies and users belong in development only. Idempotent.
         if is_development():
-            await self._seed_reference_data()
+            with platform_scope():
+                await self._seed_reference_data()
 
         # Register services in app context
         from arc.api.context import app_context

@@ -12,6 +12,7 @@ are called from the application startup/shutdown hooks.
 import asyncio
 import logging
 
+from arc.db.scope import platform_scope
 from arc.services.approvals import HumanApprovalService
 
 logger = logging.getLogger("arc.approval_sweep")
@@ -27,7 +28,8 @@ async def _sweep_loop(
     """Periodic sweep loop.  Runs until *stop_event* is set."""
     while not stop_event.is_set():
         try:
-            await approval_service.sweep_expired_approvals()
+            with platform_scope():  # one status update over every tenant
+                await approval_service.sweep_expired_approvals()
         except Exception:
             logger.exception("approval_sweep_error")
         try:

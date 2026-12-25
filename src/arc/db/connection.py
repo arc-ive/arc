@@ -8,6 +8,7 @@ from typing import AsyncGenerator
 import asyncpg
 
 from arc.db.migrate import migrate
+from arc.db.scope import apply_scope
 from arc.domain.models import Membership, Session, Tenant, User, UserRole
 from arc.repositories import DEFAULT_LIST_LIMIT
 
@@ -117,14 +118,20 @@ class ArcDatabase:
         database_url: str = ("postgresql://arc:arc-dev-password@localhost:5432/arc"),
         pool_min: int | None = None,
         pool_max: int | None = None,
+        row_level_security: bool = False,
     ):
         """Create the manager.
+
+        ``row_level_security`` restricts every pooled connection to the
+        scope in ``arc.db.scope``. The application always sets it; without
+        it the connection sees every tenant, as migrations and fixtures need.
 
         ``pool_min``/``pool_max`` default to ``DB_POOL_MIN``/``DB_POOL_MAX``
         from the environment. asyncpg's own default is a fixed 10/10, which
         caps concurrency and cannot be tuned without a code change.
         """
         self.database_url = database_url
+        self.row_level_security = row_level_security
         self.pool_min = (
             pool_min
             if pool_min is not None
@@ -143,10 +150,15 @@ class ArcDatabase:
 
     async def connect(self) -> None:
         """Establish connection pool."""
+        restricted = {}
+        if self.row_level_security:
+            # As a connection setting, the role also survives RESET ALL and RESET ROLE.
+            restricted = {"setup": apply_scope, "server_settings": {"role": "arc_app"}}
         self._connection_pool = await asyncpg.create_pool(
             self.database_url,
             min_size=self.pool_min,
             max_size=self.pool_max,
+            **restricted,
         )
 
     async def disconnect(self) -> None:
@@ -155,14 +167,18 @@ class ArcDatabase:
             await self._connection_pool.close()
 
     async def ensure_schema(self) -> None:
-        """Bring the database to the current schema. A failure stops startup."""
-        if not self._connection_pool:
-            raise DatabaseError("Database not connected")
-        async with self._connection_pool.acquire() as conn:
-            try:
-                await migrate(conn)
-            except Exception as exc:
-                raise DatabaseError(f"Failed to migrate the database: {exc}") from exc
+        """Bring the database to the current schema. A failure stops startup.
+
+        Uses its own connection as the table owner: the pool may be
+        restricted to a role that this creates.
+        """
+        conn = await asyncpg.connect(self.database_url)
+        try:
+            await migrate(conn)
+        except Exception as exc:
+            raise DatabaseError(f"Failed to migrate the database: {exc}") from exc
+        finally:
+            await conn.close()
 
     @asynccontextmanager
     async def transaction(self) -> AsyncGenerator[asyncpg.Connection, None]:

@@ -21,10 +21,11 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from arc.db.connection import NotFoundError
+from arc.db.scope import enter_platform_scope, enter_tenant_scope, platform_scope
 from arc.domain.models import TenantContext, User
-from arc.security.authorization import AuthorizationService
+from arc.security.authorization import ROLE_PERMISSIONS, AuthorizationService
 from arc.security.jwt import AuthenticationError, JwtService
-from arc.security.models import AuthenticatedPrincipal, Permission
+from arc.security.models import ApplicationRole, AuthenticatedPrincipal, Permission
 from arc.security.session import SESSION_COOKIE_NAME, SessionService
 from arc.security.settings import SecurityConfigurationError
 from arc.security.settings import get_security_settings as load_security_settings
@@ -138,10 +139,11 @@ async def get_trusted_tenant_context(
     from arc.api.context import app_context  # deferred: avoids import cycle
 
     try:
-        context = await app_context.tenant_context_service.create_tenant_context(
-            tenant_id=tenant_id,
-            user_id=principal.user_id,
-        )
+        with platform_scope():  # membership is not proven yet
+            context = await app_context.tenant_context_service.create_tenant_context(
+                tenant_id=tenant_id,
+                user_id=principal.user_id,
+            )
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid tenant context"
@@ -156,6 +158,7 @@ async def get_trusted_tenant_context(
     except NotFoundError:
         raise _forbidden("Access to the requested tenant is denied")
     request.state.resolved_tenant_id = context.tenant_id
+    enter_tenant_scope(context.tenant_id)
     return context
 
 
@@ -164,14 +167,22 @@ def require_permission(permission: Permission) -> Callable:
 
     Global permissions (for example ``tenant:create``) do NOT require a
     tenant context. Authentication alone never grants permission.
-    """
 
-    def dependency(
+    The request then sees every tenant in the database, so a permission
+    that a company role also holds is refused when the route is declared.
+    """
+    for role, granted in ROLE_PERMISSIONS.items():
+        if permission in granted and role is not ApplicationRole.PLATFORM_ADMINISTRATOR:
+            raise ValueError(f"{permission.value} is not a platform permission")
+
+    # async: a scope entered in a worker thread would not reach the endpoint.
+    async def dependency(
         principal: AuthenticatedPrincipal = Depends(get_authenticated_principal),
         authorization: AuthorizationService = Depends(get_authorization_service),
     ) -> AuthenticatedPrincipal:
         if not authorization.has_permission(principal, permission):
             raise _forbidden("Insufficient permissions")
+        enter_platform_scope()
         return principal
 
     return dependency
@@ -250,6 +261,7 @@ def require_membership_administration() -> Callable:
         from arc.security.authorization import MEMBERSHIP_CREATE, MEMBERSHIP_MANAGE
 
         if authorization.has_permission(principal, MEMBERSHIP_CREATE):
+            enter_tenant_scope(tenant_id)
             return tenant_id
 
         if not authorization.has_permission(principal, MEMBERSHIP_MANAGE):

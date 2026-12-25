@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from arc.db.connection import ArcDatabase, DatabaseError, NotFoundError
+from arc.db.scope import platform_scope
 from arc.domain.models import Session, User
 
 SESSION_COOKIE_NAME = "arc_session"
@@ -82,7 +83,8 @@ class SessionService:
             ip_address=ip_address,
         )
 
-        return await self._db.create_session(session)
+        with platform_scope():
+            return await self._db.create_session(session)
 
     async def validate_session(self, session_id: str) -> Optional[User]:
         """Validate a session ID and return the associated user.
@@ -91,7 +93,8 @@ class SessionService:
         is not found or inactive. Never raises exceptions.
         """
         try:
-            session = await self._db.get_session(session_id)
+            with platform_scope():
+                session = await self._db.get_session(session_id)
             if session is None:
                 return None
 
@@ -99,7 +102,8 @@ class SessionService:
             if session.is_expired:
                 return None
 
-            user = await self._db.get_user(session.user_id)
+            with platform_scope():
+                user = await self._db.get_user(session.user_id)
             if user is None or user.status != "active":
                 return None
 
@@ -113,7 +117,8 @@ class SessionService:
         Returns None if the session is invalid or expired.
         """
         try:
-            session = await self._db.get_session(session_id)
+            with platform_scope():
+                session = await self._db.get_session(session_id)
             if session is None:
                 return None
             if session.is_expired:
@@ -135,8 +140,10 @@ class SessionService:
 
     async def invalidate_session(self, session_id: str) -> bool:
         """Delete a specific session (logout)."""
-        return await self._db.delete_session(session_id)
+        with platform_scope():
+            return await self._db.delete_session(session_id)
 
     async def invalidate_all_sessions(self, user_id: str) -> int:
         """Delete all sessions for a user (logout everywhere)."""
-        return await self._db.delete_sessions_for_user(user_id)
+        with platform_scope():
+            return await self._db.delete_sessions_for_user(user_id)
