@@ -98,6 +98,8 @@ CREATE FUNCTION arc_matching_chunks(tenant text, query tsquery) RETURNS SETOF va
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT id FROM knowledge_chunks WHERE tenant_id = tenant AND search_vector @@ query
 $$;
+REVOKE EXECUTE ON FUNCTION arc_matching_chunks FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION arc_matching_chunks TO arc_app;
 
 -- The same for the run that an approval stopped: a plain column can use its index, ->> cannot.
 ALTER TABLE skill_execution_records

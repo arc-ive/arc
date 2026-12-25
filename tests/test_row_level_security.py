@@ -22,12 +22,15 @@ from arc.domain.models import ConnectorConfig, ConnectorProvider, ConnectorStatu
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
 from arc.repositories.connectors import PostgreSQLConnectorRepository
 from arc.repositories.jobs import PostgreSQLJobRepository
+from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
 from arc.security.authorization import KNOWLEDGE_READ
 from arc.security.dependencies import require_permission
 from arc.security.models import ApplicationRole
 from arc.services.approvals import HumanApprovalService
+from arc.services.embeddings import DeterministicEmbeddingProvider
 from arc.services.jobs import JobService
+from arc.services.retrieval import RetrievalService
 from arc.services.webhook_pipeline import sweep_webhooks
 
 # Captured at import: the suite switches the background worker off.
@@ -48,6 +51,11 @@ async def tenants(db):
             await conn.execute(
                 "INSERT INTO connector_configs (id, tenant_id, provider, name)"
                 " VALUES ($1, $1, 'github', 'n')",
+                tenant,
+            )
+            await conn.execute(
+                "INSERT INTO knowledge_documents (id, tenant_id, source, provenance, content)"
+                " VALUES ('d-' || $1, $1, 'policy', 'p', 'Annual leave')",
                 tenant,
             )
             await conn.execute(
@@ -296,6 +304,17 @@ async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, mon
         async def process(self, tenant_id, event_id):
             seen[event_id] = await _fetch(database, everything, tenants)
 
+    class Chunks(PostgreSQLKnowledgeChunkRepository):
+        async def index_document(self, document, *args):
+            await super().index_document(document, *args)
+            seen[document.id] = await _fetch(
+                database, "SELECT DISTINCT tenant_id FROM knowledge_chunks"
+            )
+
+    retrieval = RetrievalService(
+        Chunks(database), embedding_provider=DeterministicEmbeddingProvider()
+    )
+
     async def company(job):
         seen["job"] = await _fetch(database, everything, tenants)
 
@@ -303,6 +322,7 @@ async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, mon
         await sweep_webhooks(Pipeline())
         repository = PostgreSQLApprovalRequestRepository(database)
         await HumanApprovalService(repository).sweep_expired_approvals()
+        await retrieval.rebuild_missing_chunks()
         seen["platform"] = await _fetch(database, everything, tenants)
 
     monkeypatch.setattr("arc.services.webhook_pipeline._get_configured_tenant_ids", lambda: tenants)
@@ -320,10 +340,12 @@ async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, mon
                 await jobs.enqueue("rls_company", tenant_id=tenants[1])
             await jobs.enqueue("rls_company", tenant_id=tenants[0])
             async with asyncio.timeout(20):
-                while len(seen) < 4:
+                while not {"job", "platform"} <= seen.keys():
                     await asyncio.sleep(0.05)
         await jobs.stop()
         assert seen == {
+            f"d-{tenants[0]}": [tenants[0]],
+            f"d-{tenants[1]}": [tenants[1]],
             tenants[0]: [tenants[0]],
             tenants[1]: [tenants[1]],
             "job": [tenants[0]],
