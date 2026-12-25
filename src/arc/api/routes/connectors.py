@@ -36,6 +36,8 @@ from arc.services.connector_credentials import (
 )
 from arc.services.connector_sync import ConnectorSyncError, ConnectorSyncService
 from arc.services.connectors import ConnectorService
+from arc.services.job_handlers import CONNECTOR_SYNC_JOB, error_message
+from arc.services.jobs import JobService
 
 router = APIRouter()
 
@@ -83,6 +85,16 @@ def _connector_payload(config) -> Dict[str, Any]:
     }
 
 
+def _sync_payload(sync: dict) -> Dict[str, Any]:
+    last_success = sync["last_success_at"]
+    return {
+        "running": sync["running"],
+        "last_success_at": last_success.isoformat() if last_success else None,
+        # Of the latest attempt only: a later success clears it.
+        "last_error": error_message(sync["error_kind"]),
+    }
+
+
 @router.get("/tenants/{tenant_id}/connectors", responses=AUTHENTICATED_ERROR_RESPONSES)
 async def list_connectors(
     tenant_id: str,
@@ -90,6 +102,9 @@ async def list_connectors(
     offset: Optional[int] = Query(default=None),
     context: TenantContext = Depends(require_tenant_permission(CONNECTOR_READ)),
     connector_service: ConnectorService = Depends(lambda: app_context.connector_service),
+    connector_sync_service: ConnectorSyncService = Depends(
+        lambda: app_context.connector_sync_service
+    ),
 ) -> Dict[str, Any]:
     """List the caller's tenant connector configurations.
 
@@ -105,7 +120,12 @@ async def list_connectors(
     connectors, total = await connector_service.list_connectors_paginated(
         context, params.limit, params.offset
     )
-    return paginate([_connector_payload(connector) for connector in connectors], total, params)
+    syncs = await connector_sync_service.status(context, [c.id for c in connectors])
+    return paginate(
+        [{**_connector_payload(c), "sync": _sync_payload(syncs[c.id])} for c in connectors],
+        total,
+        params,
+    )
 
 
 @router.post("/tenants/{tenant_id}/connectors", responses=AUTHENTICATED_ERROR_RESPONSES)
@@ -138,7 +158,9 @@ async def create_connector(
 
 
 @router.post(
-    "/tenants/{tenant_id}/connectors/{connector_id}/sync", responses=AUTHENTICATED_ERROR_RESPONSES
+    "/tenants/{tenant_id}/connectors/{connector_id}/sync",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=AUTHENTICATED_ERROR_RESPONSES,
 )
 async def sync_connector(
     connector_id: str,
@@ -147,21 +169,20 @@ async def sync_connector(
     connector_sync_service: ConnectorSyncService = Depends(
         lambda: app_context.connector_sync_service
     ),
+    jobs: JobService = Depends(lambda: app_context.job_service),
 ) -> Dict[str, Any]:
-    """Synchronize one tenant-owned connector into Company Brain.
+    """Queue a sync of one tenant-owned connector into Company Brain.
 
     Protected: requires a trusted X-10 tenant context and the
-    ``connector:sync`` permission. The path ``tenant_id`` is validated for
-    consistency against the trusted context (403 on mismatch). Fetching
-    uses code-defined provider endpoints only; external data passes
-    through the PII guard before ingestion. Failures are controlled and
-    generic: no provider details, credentials, or internal information are
-    exposed, and every attempt produces a tenant-scoped audit record.
+    ``connector:sync`` permission, checked again when the job runs. The path
+    ``tenant_id`` is validated for consistency against the trusted context
+    (403 on mismatch). Returns the job to follow; asking again while one is
+    waiting returns that same job.
     """
     _require_path_tenant_matches_context(tenant_id, context)
 
     try:
-        result = await connector_sync_service.sync(context, connector_id)
+        await connector_sync_service.find(context, connector_id)
     except NotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -173,16 +194,14 @@ async def sync_connector(
             detail="Connector synchronization failed",
         )
 
-    return {
-        "connector_id": result.connector_id,
-        "provider": result.provider.value,
-        "status": "success",
-        "items_fetched": result.items_fetched,
-        "items": [
-            {"source_id": item.source_id, "title": item.title, "url": item.url}
-            for item in result.items
-        ],
-    }
+    job = await jobs.enqueue(
+        CONNECTOR_SYNC_JOB,
+        tenant_id=context.tenant_id,
+        payload={"connector_id": connector_id},
+        created_by=context.user_id,
+        unique_key=f"{CONNECTOR_SYNC_JOB}:{connector_id}",
+    )
+    return {"job_id": job.id, "status": job.status}
 
 
 # ---------------------------------------------------------------------------

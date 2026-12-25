@@ -22,8 +22,6 @@ from arc.observability_logging import configure_observability_logging
 from arc.security.google import GoogleConfig, GoogleOIDCService
 from arc.security.session import SessionService
 from arc.security.settings import get_security_settings
-from arc.services.approval_sweep import ApprovalSweepRunner
-from arc.services.webhook_retry_sweep import WebhookRetrySweepRunner
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +32,7 @@ configure_observability_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Start the application and its background sweeps, and stop them on shutdown."""
+    """Start the application and its job worker, and stop them on shutdown."""
     await arc_app.initialize()
 
     # Initialize Google OIDC service (if configured)
@@ -58,31 +56,13 @@ async def lifespan(app: FastAPI):
     )
     app.state.db = arc_app.db
 
-    # Start the background approval expiry sweep
-    approval_service = arc_app.services.get("human_approval_service")
-    if approval_service is not None:
-        sweep_runner = ApprovalSweepRunner(approval_service)
-        await sweep_runner.start()
-        arc_app._sweep_runner = sweep_runner
-
-    # Start the background webhook retry sweep (Issue #136, V2-ADR-019)
-    webhook_pipeline_service = arc_app.services.get("webhook_pipeline_service")
-    if webhook_pipeline_service is not None:
-        retry_sweep_runner = WebhookRetrySweepRunner(webhook_pipeline_service)
-        await retry_sweep_runner.start()
-        arc_app._retry_sweep_runner = retry_sweep_runner
+    jobs = arc_app.services["job_service"]
+    jobs.start()
 
     yield
 
-    # Stop the approval sweep before closing the database
-    sweep_runner = getattr(arc_app, "_sweep_runner", None)
-    if sweep_runner is not None:
-        await sweep_runner.stop()
-
-    # Stop the webhook retry sweep before closing the database
-    retry_sweep_runner = getattr(arc_app, "_retry_sweep_runner", None)
-    if retry_sweep_runner is not None:
-        await retry_sweep_runner.stop()
+    # Before the database closes, so unfinished jobs can be handed back.
+    await jobs.stop()
     await arc_app.shutdown()
 
 

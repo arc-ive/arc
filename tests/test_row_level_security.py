@@ -21,13 +21,17 @@ from arc.db.scope import (
 from arc.domain.models import ConnectorConfig, ConnectorProvider, ConnectorStatus
 from arc.repositories.approvals import PostgreSQLApprovalRequestRepository
 from arc.repositories.connectors import PostgreSQLConnectorRepository
+from arc.repositories.jobs import PostgreSQLJobRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
 from arc.security.authorization import KNOWLEDGE_READ
 from arc.security.dependencies import require_permission
 from arc.security.models import ApplicationRole
-from arc.services.approval_sweep import _sweep_loop
 from arc.services.approvals import HumanApprovalService
-from arc.services.webhook_retry_sweep import _retry_sweep_loop
+from arc.services.jobs import JobService
+from arc.services.webhook_pipeline import sweep_webhooks
+
+# Captured at import: the suite switches the background worker off.
+_START_WORKER = JobService.start
 
 
 @pytest.fixture
@@ -281,35 +285,58 @@ def test_a_company_permission_never_opens_the_platform():
         require_permission(KNOWLEDGE_READ)
 
 
-async def test_background_loops_work_and_stay_in_one_tenant(db, restricted, tenants, monkeypatch):
-    stop = asyncio.Event()
-
-    class Approvals(HumanApprovalService):
-        async def sweep_expired_approvals(self):
-            stop.set()
-            return await super().sweep_expired_approvals()
-
-    await _sweep_loop(Approvals(PostgreSQLApprovalRequestRepository(restricted)), 1, stop)
-    assert await _fetch(
-        db, "SELECT status FROM approval_requests WHERE tenant_id = ANY($1)", tenants
-    ) == ["expired", "expired"]
-
-    stop = asyncio.Event()
-    processed = {}
+async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, monkeypatch):
+    database = await _restricted(pool_max=2)
+    everything = "SELECT id FROM connector_configs WHERE id = ANY($1) ORDER BY id"
+    seen = {}
 
     class Pipeline:
-        _webhook_repository = PostgreSQLWebhookEventRepository(restricted)
+        _webhook_repository = PostgreSQLWebhookEventRepository(database)
 
         async def process(self, tenant_id, event_id):
-            processed[tenant_id] = await _fetch(restricted, "SELECT id FROM connector_configs")
-            if len(processed) == len(tenants):
-                stop.set()
+            seen[event_id] = await _fetch(database, everything, tenants)
 
-    monkeypatch.setattr(
-        "arc.services.webhook_retry_sweep._get_configured_tenant_ids", lambda: tenants
-    )
-    await asyncio.wait_for(_retry_sweep_loop(Pipeline(), 1, 600, stop), timeout=10)
-    assert processed == {tenant: [tenant] for tenant in tenants}
+    async def company(job):
+        seen["job"] = await _fetch(database, everything, tenants)
+
+    async def platform(job):
+        await sweep_webhooks(Pipeline())
+        repository = PostgreSQLApprovalRequestRepository(database)
+        await HumanApprovalService(repository).sweep_expired_approvals()
+        seen["platform"] = await _fetch(database, everything, tenants)
+
+    monkeypatch.setattr("arc.services.webhook_pipeline._get_configured_tenant_ids", lambda: tenants)
+    jobs = JobService(PostgreSQLJobRepository(database))
+    jobs.register("rls_company", company)
+    jobs.register("rls_platform", platform)
+    with tenant_scope(tenants[1]):  # whatever scope starts it, the worker serves every company
+        _START_WORKER(jobs)
+    try:
+        with platform_scope():
+            platform_job = await jobs.enqueue("rls_platform", tenant_id=None)
+        # As a request does: the scope of the one that wakes the worker must not reach the jobs.
+        with tenant_scope(tenants[0]):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await jobs.enqueue("rls_company", tenant_id=tenants[1])
+            await jobs.enqueue("rls_company", tenant_id=tenants[0])
+            async with asyncio.timeout(20):
+                while len(seen) < 4:
+                    await asyncio.sleep(0.05)
+        await jobs.stop()
+        assert seen == {
+            tenants[0]: [tenants[0]],
+            tenants[1]: [tenants[1]],
+            "job": [tenants[0]],
+            "platform": sorted(tenants),
+        }
+        statuses = "SELECT status FROM approval_requests WHERE tenant_id = ANY($1)"
+        assert await _fetch(db, statuses, tenants) == ["expired", "expired"]
+        done = "SELECT status FROM jobs WHERE kind LIKE 'rls\\_%'"
+        assert await _fetch(db, done) == ["succeeded", "succeeded"]
+    finally:
+        await database.disconnect()
+        async with db._connection_pool.acquire() as conn:
+            await conn.execute("DELETE FROM jobs WHERE id = $1", platform_job.id)
 
 
 async def test_migrates_and_restricts_without_a_superuser(db):

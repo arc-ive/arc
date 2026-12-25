@@ -5,11 +5,12 @@ taken from the pool gets the scope held here, which is one of three:
 
 - a tenant: the rows of that tenant only;
 - the platform: every row. For platform-administrator routes, sign-in and sessions, building a
-  tenant context, startup and background loops;
+  tenant context, startup and the job worker (each job runs in the scope of its tenant);
 - nothing, the default: no tenant rows and no writes.
 
 ``with tenant_scope(...)`` and ``with platform_scope()`` cover a block. ``enter_*`` lasts until
-the request ends, for code that authorizes a request and then returns.
+the request or task ends, for code that authorizes a request and then returns. A new task starts
+with the scope of the code that created it.
 """
 
 from collections.abc import Generator

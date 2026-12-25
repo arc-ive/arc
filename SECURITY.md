@@ -7,7 +7,7 @@ ARC has no release yet. Security fixes are made on `main`.
 ## Reporting a vulnerability
 
 Please **do not** open a public issue for a security problem. Report it privately through GitHub:
-**Security → Report a vulnerability** on this repository (<https://github.com/arc-ive/arc/security/advisories/new>).
+**Security → Report a vulnerability** on this repository (<https://github.com/crystalknife/arc/security/advisories/new>).
 
 Include what you found, how to reproduce it, and its impact. You can expect an acknowledgement within a few days and an
 assessment, with a fix plan where needed, after that. Please give us reasonable time to fix the issue before disclosing it

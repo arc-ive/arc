@@ -311,7 +311,7 @@ export function KnowledgeDetailPage() {
               {/* Only when it is not already the heading. A human-written
                   provenance IS the title, and printing it twice on one
                   page tells the reader nothing the second time. A
-                  connector-written one ("connector:github:arc-ive/arc/…")
+                  connector-written one ("connector:github:crystalknife/arc/…")
                   is reduced to a readable label up there, so the raw
                   string is still worth showing here. */}
               {doc.provenance && doc.provenance.trim() !== documentTitle(doc) && (

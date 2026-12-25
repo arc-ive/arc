@@ -12,7 +12,7 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 
 - `TenantContext` is built by the server from the membership table. A tenant id in a path must match it; one in a body is never trusted.
 - Membership role (owner, member, viewer) and application role (what you may do) are separate. The application role is stored on each membership, so it differs per company; platform administrator is a flag on the user. Permissions live in `security/authorization.py` and deny by default.
-- Postgres repeats the tenant check. The app connects as the role `arc_app`, and row-level security shows it the rows of one tenant, every tenant (platform scope: platform routes, sign-in, startup, background loops) or, by default, none. The scope lives in `db/scope.py` and is applied each time a connection leaves the pool. Migrations run as the table owner, which is not restricted.
+- Postgres repeats the tenant check. The app connects as the role `arc_app`, and row-level security shows it the rows of one tenant, every tenant (platform scope: platform routes, sign-in, startup, the job worker) or, by default, none. The scope lives in `db/scope.py` and is applied each time a connection leaves the pool. Migrations run as the table owner, which is not restricted.
 - Services are wired by hand in `src/arc/app.py`. At start the app applies the files in `src/arc/db/migrations/` that a database does not have yet, each in its own transaction.
 
 ## From document to answer
@@ -34,7 +34,24 @@ Agent (at most 3 steps) -> SkillExecutionService -> ToolExecutionService -> tool
 
 ## Work outside a request
 
-Two loops inside the app process: approval expiry and webhook retries. Syncs, uploads and agent runs still happen inside the request that starts them. Model, embedding, PII and key-fetch calls are blocking libraries, so they always run in a worker thread (`call_llm`, `run_in_threadpool`).
+Slow and scheduled work is a row in the `jobs` table, run by one worker loop inside the app process (`services/jobs.py`).
+
+```text
+request: permission check -> enqueue -> 202 {job_id}
+worker:  claim (FOR UPDATE SKIP LOCKED) -> run_handler(tenant_id, ...) -> succeeded | retry later | failed
+```
+
+- Delivery is at least once, so every handler must be idempotent.
+- A claimed job holds a lock that the worker renews. If the process dies, the lock expires and the job is taken over. Shutdown waits a few seconds, then hands unfinished jobs back.
+- Failures retry with exponential backoff and jitter. A handler raises `DoNotRetry` when another attempt cannot help. Only an error category is stored.
+- The company served longest ago is claimed first, so one long queue does not starve the others.
+- A recurring job is the same row queued again after each run: approval expiry and webhook retries. There is no cron syntax.
+- The payload holds ids only. An uploaded file waits in `job_uploads` and is deleted when its job ends; its text passes the PII guard before anything is stored.
+- A job asked for by a person checks again, when it runs, that they are still a member with the permission.
+- Connector syncs and file uploads are jobs. Agent runs and documents created as JSON still happen inside the request.
+- `GET /tenants/{id}/jobs` shows a person their own jobs, or all of the company's with `observability:read`.
+
+Model, embedding, PII and key-fetch calls are blocking libraries, so they always run in a worker thread (`call_llm`, `run_in_threadpool`).
 
 ## Known limits
 
