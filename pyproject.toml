@@ -18,7 +18,7 @@ dependencies = [
     "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl",
     "httpx>=0.28.1,<1.0",
     "openai>=3.24,<4.0",
-    "pypdf>=7.2,<8.0",
+    "pypdf>=7.4.2,<8.0",
     "python-docx>=1.2.0,<2.0",
     # FastAPI needs it for file uploads; nothing imports it directly.
     "python-multipart>=0.0.32,<1.0",
