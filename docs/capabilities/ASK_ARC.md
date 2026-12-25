@@ -50,6 +50,7 @@ python demo/load_knowledge.py \
 |---|---|
 | `LLM_PROVIDER` | `deterministic` returns a fixed, machine-shaped string, not prose. Ask Arc only *looks* like a product with a real provider configured. |
 | `EMBEDDING_PROVIDER` | `deterministic` produces non-semantic vectors: ranking is effectively lexical. |
+| Daily allowance | A real provider that has none left answers `429` with the reset time. Nothing is made up. |
 | `MIN_RELEVANCE_SCORE` | Floor below which a dense match is dropped. Defaults to `0.0` - disabled - which is correct for the deterministic provider, where cosine values do not separate on- from off-corpus queries. **Set a measured value in production.** |
 | `PROMPT_CONTEXT_MAX_CHARS` | Character budget for the context block. |
 | `OCR_PROVIDER` | `none` (default) refuses images and scanned PDFs with a reason. `tesseract` reads them locally — see ADR-014, and note it needs the `ocr` extra plus the binary. |

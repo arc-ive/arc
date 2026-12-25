@@ -75,9 +75,9 @@ def require_production_config() -> None:
         return
     problems = []
     if get_llm_settings().provider == "deterministic":
-        problems.append("LLM_PROVIDER is the fake model (use openrouter)")
+        problems.append("LLM_PROVIDER is the fake model (use workers_ai or openrouter)")
     if get_embedding_settings().provider == "deterministic":
-        problems.append("EMBEDDING_PROVIDER is the fake embedder (use openai)")
+        problems.append("EMBEDDING_PROVIDER is the fake embedder (use workers_ai or openai)")
     if get_connector_settings().provider_mode == "simulated":
         problems.append("CONNECTOR_PROVIDER_MODE is simulated (use live)")
     if os.getenv("JWT_SECRET") == _EXAMPLE_JWT_SECRET:
@@ -181,17 +181,18 @@ class Application:
         # indexer so ingestion and retrieval always agree on the source of
         # truth (sanitized content only). The embedding provider is
         # selected from environment configuration (EMBEDDING_PROVIDER /
-        # EMBEDDING_MODEL); supported providers are ``deterministic``
-        # (development/tests) and ``openai`` (production, ADR-007). Unknown
-        # providers fail closed at startup.
+        # EMBEDDING_MODEL): ``deterministic`` (development/tests),
+        # ``workers_ai`` or ``openai``. Unknown providers fail closed at startup.
         # Chunking is configured explicitly at the composition root
         # (Issue #227): KNOWLEDGE_CHUNK_MAX_CHARS / _OVERLAP_CHARS, with a
         # non-zero overlap so a fact straddling a chunk boundary stays
         # retrievable. Malformed values fail closed at startup.
+        pii_guard = PiiGuardService()
         retrieval_service = RetrievalService(
             chunk_repo=self.repositories["knowledge_chunk"],
             chunker=build_knowledge_chunker(get_chunking_settings()),
             embedding_provider=build_embedding_provider(get_embedding_settings()),
+            pii_guard=pii_guard,
         )
         self.services["retrieval_service"] = retrieval_service
         # Chunks stored before models were recorded are taken to be from the configured one.
@@ -200,7 +201,8 @@ class Application:
         )
         # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
         get_pricing_config()
-        pii_guard = PiiGuardService()
+        # A migration or a change of embedding model can leave documents unsearchable.
+        await retrieval_service.rebuild_missing_chunks()
         self.services["knowledge_service"] = KnowledgeService(
             self.repositories["knowledge"], pii_guard=pii_guard, indexer=retrieval_service
         )
@@ -209,10 +211,7 @@ class Application:
         # over the Approved Context Contract). The ONLY retrieval path is
         # the retrieval service's approved_search; the LLM provider is
         # selected from environment configuration (LLM_PROVIDER /
-        # LLM_MODEL). Only the deterministic local provider is currently
-        # supported; unknown providers fail closed at startup. Production
-        # LLM provider/model selection (OpenRouter primary) is
-        # a deferred decision.
+        # LLM_MODEL). Unknown providers fail closed at startup.
         # Initialize AI Tool execution service (platform-owned catalog)
         # BEFORE Unified Intelligence so the ADR-004 V1 contract can reuse
         # it as the single authorization/execution/audit choke point.
@@ -321,6 +320,7 @@ class Application:
             llm_provider=build_llm_provider(get_llm_settings()),
             tool_service=self.services["tool_service"],
             observability_service=observability_service,
+            pii_guard=pii_guard,
         )
 
         # Initialize the bounded Agent orchestration layer (ADR-006). It

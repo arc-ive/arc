@@ -3,6 +3,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -23,6 +24,7 @@ from arc.security.google import GoogleConfig, GoogleOIDCService
 from arc.security.session import SessionService
 from arc.security.settings import get_security_settings
 from arc.services.approval_sweep import ApprovalSweepRunner
+from arc.services.llm import AiQuotaError
 from arc.services.webhook_retry_sweep import WebhookRetrySweepRunner
 
 logger = logging.getLogger(__name__)
@@ -101,6 +103,16 @@ async def duplicate_key_error_handler(request: Request, exc: DuplicateKeyError):
         status_code=409,
         content={"detail": str(exc)},
     )
+
+
+@app.exception_handler(AiQuotaError)
+async def ai_quota_handler(request: Request, exc: AiQuotaError):
+    """The AI allowance is used up: say so, and when to come back."""
+    headers = {}
+    if exc.resets_at is not None:
+        wait = (exc.resets_at - datetime.now(timezone.utc)).total_seconds()
+        headers["Retry-After"] = str(max(1, int(wait)))
+    return JSONResponse(status_code=429, content={"detail": str(exc)}, headers=headers)
 
 
 @app.exception_handler(Exception)

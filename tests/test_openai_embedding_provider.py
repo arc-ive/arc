@@ -235,7 +235,6 @@ class TestEmbeddingProviderFactoryOpenAI:
     def test_factory_builds_openai_provider(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
 
         with patch("openai.OpenAI"):
             provider = build_embedding_provider(get_embedding_settings())
@@ -245,8 +244,7 @@ class TestEmbeddingProviderFactoryOpenAI:
     def test_factory_builds_openai_with_base_url(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
-        monkeypatch.setenv("OMNIROUTE_BASE_URL", "http://gateway:8080/v1")
+        monkeypatch.setenv("EMBEDDING_BASE_URL", "http://gateway:8080/v1")
 
         with patch("openai.OpenAI"):
             provider = build_embedding_provider(get_embedding_settings())
@@ -256,7 +254,6 @@ class TestEmbeddingProviderFactoryOpenAI:
     def test_factory_still_builds_deterministic(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "deterministic")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        monkeypatch.delenv("EMBEDDING_DIMENSION", raising=False)
 
         from arc.services.embeddings import DeterministicEmbeddingProvider
 
@@ -272,8 +269,7 @@ class TestEmbeddingProviderFactoryOpenAI:
     def test_factory_openai_without_api_key_or_base_url_fails(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        monkeypatch.delenv("OMNIROUTE_BASE_URL", raising=False)
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
+        monkeypatch.delenv("EMBEDDING_BASE_URL", raising=False)
 
         with pytest.raises(EmbeddingConfigurationError, match="OPENAI_API_KEY"):
             build_embedding_provider(get_embedding_settings())
@@ -282,16 +278,15 @@ class TestEmbeddingProviderFactoryOpenAI:
 class TestCredentialModel:
     """Credential model tests per ADR-007 Option A.
 
-    When OMNIROUTE_BASE_URL is configured, OPENAI_API_KEY is optional
+    When EMBEDDING_BASE_URL is configured, OPENAI_API_KEY is optional
     because the gateway manages the upstream provider credential.
-    When OMNIROUTE_BASE_URL is NOT configured, OPENAI_API_KEY is required.
+    When EMBEDDING_BASE_URL is NOT configured, OPENAI_API_KEY is required.
     """
 
     def test_direct_openai_with_key_succeeds(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.delenv("OMNIROUTE_BASE_URL", raising=False)
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
+        monkeypatch.delenv("EMBEDDING_BASE_URL", raising=False)
 
         with patch("openai.OpenAI"):
             provider = build_embedding_provider(get_embedding_settings())
@@ -301,8 +296,7 @@ class TestCredentialModel:
     def test_direct_openai_without_key_fails(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        monkeypatch.delenv("OMNIROUTE_BASE_URL", raising=False)
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
+        monkeypatch.delenv("EMBEDDING_BASE_URL", raising=False)
 
         with pytest.raises(EmbeddingConfigurationError, match="OPENAI_API_KEY"):
             build_embedding_provider(get_embedding_settings())
@@ -310,8 +304,7 @@ class TestCredentialModel:
     def test_gateway_without_key_succeeds(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        monkeypatch.setenv("OMNIROUTE_BASE_URL", "http://gateway:8080/v1")
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
+        monkeypatch.setenv("EMBEDDING_BASE_URL", "http://gateway:8080/v1")
 
         with patch("openai.OpenAI"):
             provider = build_embedding_provider(get_embedding_settings())
@@ -321,8 +314,7 @@ class TestCredentialModel:
     def test_gateway_with_optional_key_succeeds(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
         monkeypatch.setenv("OPENAI_API_KEY", "optional-key")
-        monkeypatch.setenv("OMNIROUTE_BASE_URL", "http://gateway:8080/v1")
-        monkeypatch.setenv("EMBEDDING_DIMENSION", str(EMBEDDING_DIMENSIONS))
+        monkeypatch.setenv("EMBEDDING_BASE_URL", "http://gateway:8080/v1")
 
         with patch("openai.OpenAI"):
             provider = build_embedding_provider(get_embedding_settings())

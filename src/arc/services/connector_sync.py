@@ -59,6 +59,7 @@ from arc.services.connector_providers.registry import ProviderRegistry
 from arc.services.connector_providers.settings import ConnectorCredentialStore
 from arc.services.embeddings import EmbeddingError
 from arc.services.knowledge import KnowledgeService
+from arc.services.llm import AiQuotaError
 from arc.services.pii import PiiGuardError
 
 logger = logging.getLogger("arc.connector_sync")
@@ -98,6 +99,7 @@ _ERROR_KINDS = {
 _INGEST_ERRORS = (
     (PiiGuardError, "pii_guard_failed", "Connector content failed the PII guard"),
     (EmbeddingError, "embedding_failed", "Connector content could not be indexed"),
+    (AiQuotaError, "rate_limited", "The AI usage limit is used up. Sync again later"),
     (ValueError, "invalid_record", "Connector synchronization failed"),
     (Exception, "ingestion_failed", "Connector synchronization failed"),
 )
