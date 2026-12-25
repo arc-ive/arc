@@ -6,6 +6,7 @@ import { Masthead } from './Masthead.jsx'
 import { CommandPalette } from './CommandPalette.jsx'
 import { IconButton } from '../ui/IconButton.jsx'
 import { SkipLink } from './SkipLink.jsx'
+import { PageErrorBoundary } from './PageErrorBoundary.jsx'
 import { RouteAnnouncer } from './RouteAnnouncer.jsx'
 
 /**
@@ -80,7 +81,9 @@ export function AppShell() {
           key={location.pathname}
           className="mx-auto w-full max-w-[1600px] animate-rise px-4 py-10 sm:px-6 lg:px-10 lg:py-14"
         >
-          <Outlet />
+          <PageErrorBoundary>
+            <Outlet />
+          </PageErrorBoundary>
         </div>
       </main>
 
