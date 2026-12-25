@@ -16,6 +16,11 @@ ARC moves from a team project to a single maintainer.
 
 ### Added
 
+- Skills are typed data that ARC runs itself: inputs, checks, decisions, approvals, tool calls, outputs and final conditions.
+  Before, a caller had to send the tool calls and vouch for the preconditions.
+- Skills have versions, a draft and a published one. A waiting run continues with the version it started with.
+- The agent asks for a missing value instead of guessing, and continues after an answer or an approval. Its model sees
+  placeholders instead of personal data.
 - Web screens for procedures: review each rule next to its source, publish, write and run without JSON, draft from documents,
   settle conflicts and read earlier document versions.
 - Draft skills from documents, tickets and messages (`POST /tenants/{id}/skill-extractions`). Every rule carries the exact words
@@ -31,6 +36,11 @@ ARC moves from a team project to a single maintainer.
 - Embeddings have 1024 dimensions. Stored chunks are dropped and rebuilt from the documents in the background.
   Going back to the previous release needs a database backup: it cannot write to the new column.
 - `OMNIROUTE_BASE_URL` is now `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. `EMBEDDING_DIMENSION` is gone.
+
+- Skills use a new format and new routes (`/skills/{id}/draft`, `/versions/{n}/publish`, `/runs`; `/skill-runs/{id}/resume`).
+  Skills in the old free-text format are archived and cannot run; the app shows only their name, and their text stays in the
+  database column `skills.definition`. Write them again, or draft them from the document they came from. `POST .../skills/{id}/execute` is gone.
+- A webhook action has `inputs` for its skill in place of tool calls.
 
 ### Changed: roles
 

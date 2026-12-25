@@ -30,11 +30,11 @@ Status is what the code does today, not what is planned.
 | 5 | Customer health dashboard | Usage summary, component health | Adoption, SLA targets, alerts |
 | 6 | Webhook engine | Signature check, retries with backoff, dead letters, idempotency | Payload reaches the skill, outbound webhooks, endpoint setup in the UI |
 | 7 | One-click deployment | Container image | Serving the UI, provisioning, migrations, backups, rollback |
-| 8 | PII redaction | Detection and masking before storage | Redaction of questions, compliance log, export and erasure |
+| 8 | PII redaction | Detection and masking before storage and of questions; the agent's model sees placeholders | Compliance log, export and erasure |
 | 9 | Incident response | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Nothing | Self-serve setup, checklist, time to first value |
-| 12 | Company Brain | Document knowledge and its versions, draft skills extracted with exact quotes, conflict and staleness detection, hand-written skills, bounded agent, approvals | Executable skill logic, measured extraction quality with real models |
+| 12 | Company Brain | Document knowledge and its versions; draft skills extracted with exact quotes; review and publishing; runs with checks, decisions, exceptions and approvals; an agent that asks for what is missing; conflict and staleness detection | Measured extraction quality with real models, knowledge from more systems (modules 3 and 6) |
 | 13 | Public case study | Nothing | Runbook: architecture, integrations, failures, lessons, metrics |
 
 ## Rules that do not bend

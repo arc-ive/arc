@@ -39,13 +39,17 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
   connectors, webhooks, PII redaction, approvals, audit and usage records.
 
 > [!NOTE]
-> ARC is under active development and is not hosted publicly yet. Today a person writes the skills; extracting them from a
-> company's data is the main work ahead. [The 13 modules](#the-13-modules) says what works now and what does not.
+> ARC is under active development and is not hosted publicly yet. It drafts skills from documents, and a person reviews and
+> publishes them; how well free models do that is not measured yet. [The 13 modules](#the-13-modules) says what works now
+> and what does not.
 
 ## Highlights
 
 | | |
 |---|---|
+| **Rules that keep their source** | Every rule extracted from a document quotes its exact words. A rule whose quote is not in the document is dropped, and when quoted words change, the skill is marked for review. |
+| **Nothing runs unreviewed** | Extraction writes drafts. A person sees each rule next to its source and publishes exactly the version they read. |
+| **The agent asks instead of guessing** | A value must stand in the request or in an earlier result; otherwise the agent asks. It continues the same run after an answer or an approval. |
 | **Tenant isolation** | The server builds the tenant context from the membership table and every query filters by it. A test matrix attacks one tenant from another across direct access, lists and search. |
 | **The model proposes, code authorizes** | Model output is never permission. Every action passes one gate that checks permission, policy, approval and input before anything runs, and writes an audit record. |
 | **Approvals that cannot be reused** | An approval is bound to a digest of the exact arguments, needs a second person and works once. |
@@ -126,7 +130,7 @@ ARC is planned as one product of thirteen modules. The status describes the code
 | 9 | Incident response | Early | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | Early | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Planned | | Self-serve setup, checklist, time to first value |
-| 12 | **Company Brain** | Partial | Document knowledge, hand-written skills, bounded agent, approvals | Extracting processes and rules, conflict and staleness detection, history |
+| 12 | **Company Brain** | Partial | Draft skills extracted with exact quotes, review, versions, runs with checks, exceptions and approvals, an agent that asks, conflict and staleness detection | Measured quality with real models, more sources |
 | 13 | Public case study | Planned | | Runbook: architecture, integrations, failures, lessons, metrics |
 
 The product, its users and the rules that do not bend are described in [`docs/PRODUCT.md`](docs/PRODUCT.md).
@@ -135,6 +139,8 @@ The product, its users and the rules that do not bend are described in [`docs/PR
 
 ```text
 connect or upload ─► mask PII ─► chunk + embed ─► store ─► hybrid search ─► approved context ─► cited answer
+
+documents ─► draft skill, every rule with its quote ─► a person reviews and publishes ─► skill
 
 request ─► agent (at most 3 steps) ─► skill ─► tool gate ─► tool ─► audit record
                                                   │
