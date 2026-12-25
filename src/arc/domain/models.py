@@ -1965,3 +1965,25 @@ class TenantCapability:
             raise ValueError("Capability ID cannot be empty")
         if self.capability_id not in KNOWN_CAPABILITIES:
             raise ValueError(f"Unknown capability: {self.capability_id!r}")
+
+
+@dataclass(frozen=True)
+class Job:
+    """One piece of background work. ``status``: queued, running, succeeded or failed."""
+
+    id: str
+    tenant_id: Optional[str]
+    kind: str
+    payload: Dict[str, Any]
+    result: Optional[Dict[str, Any]]
+    status: str
+    attempts: int
+    max_attempts: int
+    run_at: datetime
+    error_kind: Optional[str]
+    unique_key: Optional[str]
+    repeat_seconds: Optional[int]
+    created_by: Optional[str]
+    created_at: datetime
+    updated_at: datetime
+    lock_token: Optional[str] = None

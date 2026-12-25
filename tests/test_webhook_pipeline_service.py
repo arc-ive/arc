@@ -1047,7 +1047,7 @@ async def test_stuck_processing_recovery_processes_event():
     recovery through the pipeline instead of dead-lettering directly.
     With succeeding downstream, the stuck event ends processed.
     """
-    from arc.services.webhook_retry_sweep import _sweep_stuck_for_tenant
+    from arc.services.webhook_pipeline import _sweep_stuck_for_tenant
 
     action = WebhookActionConfig(
         type="skill",

@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const mockCreateKnowledge = vi.fn()
 const mockUploadKnowledge = vi.fn()
+const mockGetJob = vi.fn()
+
+vi.mock('../../api/endpoints/jobs.js', () => ({ getJob: (...a) => mockGetJob(...a) }))
 
 vi.mock('../../api/endpoints/knowledge.js', () => ({
   createKnowledge: (...a) => mockCreateKnowledge(...a),
@@ -30,6 +33,7 @@ function renderPage() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/app/t/t-123/knowledge/new']}>
         <Routes>
+          <Route path="/app/t/:tenantId/knowledge/:documentId" element={<p>Opened</p>} />
           <Route
             path="/app/t/:tenantId/knowledge/new"
             element={<NewKnowledgePage />}
@@ -49,7 +53,8 @@ describe('NewKnowledgePage upload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCreateKnowledge.mockResolvedValue({ id: 'doc-1' })
-    mockUploadKnowledge.mockResolvedValue({ id: 'doc-2' })
+    mockUploadKnowledge.mockResolvedValue({ job_id: 'job-1', status: 'queued' })
+    mockGetJob.mockResolvedValue({ status: 'succeeded', result: { document_id: 'doc-2' } })
   })
 
   it('offers a way to upload a file', async () => {
@@ -131,5 +136,30 @@ describe('NewKnowledgePage upload', () => {
 
     await waitFor(() => expect(mockCreateKnowledge).toHaveBeenCalled())
     expect(mockUploadKnowledge).not.toHaveBeenCalled()
+  })
+
+  it('follows the upload job to the document it made', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.upload(screen.getByLabelText(/upload a file instead/i), pdf())
+    await user.click(screen.getByRole('button', { name: /create document/i }))
+
+    expect(await screen.findByText('Opened')).toBeInTheDocument()
+    expect(mockGetJob).toHaveBeenCalledWith('t-123', 'job-1')
+  })
+
+  it('says why a file could not be read', async () => {
+    mockGetJob.mockResolvedValue({
+      status: 'failed',
+      error: 'No readable text was found in the file.',
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.upload(screen.getByLabelText(/upload a file instead/i), pdf())
+    await user.click(screen.getByRole('button', { name: /create document/i }))
+
+    expect(await screen.findByText('No readable text was found in the file.')).toBeInTheDocument()
   })
 })

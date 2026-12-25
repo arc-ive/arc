@@ -67,6 +67,10 @@ logger = logging.getLogger("arc.connector_sync")
 class ConnectorSyncError(Exception):
     """Controlled failure of a connector synchronization attempt."""
 
+    def __init__(self, message: str, error_kind: str):
+        super().__init__(message)
+        self.error_kind = error_kind
+
 
 @dataclass(frozen=True)
 class ConnectorSyncItem:
@@ -124,6 +128,21 @@ class ConnectorSyncService:
         self._credential_service = connector_credential_service
         self.capability_service = capability_service
 
+    async def status(self, context: TenantContext, connector_ids: List[str]) -> dict:
+        return await self.sync_repo.status_by_connector(context.tenant_id, connector_ids)
+
+    async def find(self, context: TenantContext, connector_id: str):
+        """Return the connector if this tenant may sync it, without contacting anyone."""
+        # Platform capability gate: connector_sync must be enabled for
+        # this tenant. Checked early to fail fast before any DB access.
+        if self.capability_service is not None:
+            if not await self.capability_service.is_enabled(context.tenant_id, "connector_sync"):
+                raise ConnectorSyncError(
+                    "Connector sync is not enabled for this tenant", "capability_disabled"
+                )
+
+        return await self.connector_repo.get_by_id(connector_id, context.tenant_id)
+
     async def sync(self, context: TenantContext, connector_id: str) -> ConnectorSyncResult:
         """Synchronize one tenant-owned connector.
 
@@ -134,18 +153,12 @@ class ConnectorSyncService:
         ``ConnectorSyncError``; ``NotFoundError`` from the connector lookup
         propagates unchanged so the API can return a safe 404.
         """
-        # Platform capability gate: connector_sync must be enabled for
-        # this tenant. Checked early to fail fast before any DB access.
-        if self.capability_service is not None:
-            if not await self.capability_service.is_enabled(context.tenant_id, "connector_sync"):
-                raise ConnectorSyncError("Connector sync is not enabled for this tenant")
-
-        config = await self.connector_repo.get_by_id(connector_id, context.tenant_id)
+        config = await self.find(context, connector_id)
 
         adapter = self.registry.get(config.provider)
         if adapter is None:
             await self._record_failure(context, config, "unsupported_provider")
-            raise ConnectorSyncError("Connector provider is not supported")
+            raise ConnectorSyncError("Connector provider is not supported", "unsupported_provider")
 
         # Credential resolution: DB credential takes precedence over ENV.
         # DB credentials (V2-ADR-015) are encrypted at rest and decrypted
@@ -161,12 +174,16 @@ class ConnectorSyncService:
                 # Infrastructure failure, not a missing credential: audit it
                 # distinctly so it is never mistaken for "not configured".
                 await self._record_failure(context, config, "credential_resolution_failed")
-                raise ConnectorSyncError("Connector credential resolution failed") from exc
+                raise ConnectorSyncError(
+                    "Connector credential resolution failed", "credential_resolution_failed"
+                ) from exc
         if token is None:
             token = self.credential_store.get(context.tenant_id, config.provider)
         if token is None:
             await self._record_failure(context, config, "missing_credential")
-            raise ConnectorSyncError("Connector credentials are not configured")
+            raise ConnectorSyncError(
+                "Connector credentials are not configured", "missing_credential"
+            )
 
         credential = ProviderCredential(provider=config.provider, token=token)
         try:
@@ -174,7 +191,7 @@ class ConnectorSyncService:
         except ProviderError as exc:
             error_kind = _ERROR_KINDS.get(type(exc), "provider_error")
             await self._record_failure(context, config, error_kind)
-            raise ConnectorSyncError("Connector synchronization failed") from exc
+            raise ConnectorSyncError("Connector synchronization failed", error_kind) from exc
 
         first_error: Optional[Exception] = None
         for record in result.records:
@@ -193,7 +210,7 @@ class ConnectorSyncService:
                 if isinstance(first_error, error_type)
             )
             await self._record_failure(context, config, error_kind)
-            raise ConnectorSyncError(message) from first_error
+            raise ConnectorSyncError(message, error_kind) from first_error
 
         await self._record_success(context, config, len(result.records))
         return ConnectorSyncResult(

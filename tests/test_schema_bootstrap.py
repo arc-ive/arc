@@ -254,6 +254,7 @@ async def test_expiry_constraint_upgrades_over_legacy_invalid_row(temp_db_url):
 
         # The production upgrade path over the legacy row: must NOT fail.
         async with db._connection_pool.acquire() as conn:
+            # Only the baseline predates migrations, so only it is ever re-applied.
             await conn.execute("DELETE FROM schema_migrations WHERE name = '0001_initial'")
         await db.ensure_schema()
 

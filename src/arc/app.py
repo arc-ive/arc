@@ -11,6 +11,7 @@ from arc.repositories.connector_credentials import (
 )
 from arc.repositories.connector_sync import PostgreSQLConnectorSyncRepository
 from arc.repositories.connectors import PostgreSQLConnectorRepository
+from arc.repositories.jobs import PostgreSQLJobRepository
 from arc.repositories.knowledge import PostgreSQLKnowledgeRepository
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.retrieval import PostgreSQLKnowledgeChunkRepository
@@ -23,6 +24,7 @@ from arc.repositories.tenancy import (
 )
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
 from arc.repositories.webhook_events import PostgreSQLWebhookEventRepository
+from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE
 from arc.security.encryption import EncryptionError, EncryptionService
 from arc.services.agent import AgentExecutionService
 from arc.services.approvals import HumanApprovalService
@@ -40,6 +42,15 @@ from arc.services.domain import ServiceFactory
 from arc.services.embeddings import build_embedding_provider, get_embedding_settings
 from arc.services.external_actions import ExternalActionService
 from arc.services.intelligence import UnifiedIntelligenceService
+from arc.services.job_handlers import (
+    APPROVAL_SWEEP_JOB,
+    CONNECTOR_SYNC_JOB,
+    UPLOAD_JOB,
+    WEBHOOK_SWEEP_JOB,
+    connector_sync_handler,
+    upload_handler,
+)
+from arc.services.jobs import JobService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import build_llm_provider, get_llm_settings
 from arc.services.llm_pricing import get_pricing_config
@@ -52,9 +63,12 @@ from arc.services.skills import SkillService
 from arc.services.tools import ToolExecutionService, build_platform_tool_registry
 from arc.services.webhook_config import WebhookEndpointStore, validate_webhook_endpoints
 from arc.services.webhook_ingestion import WebhookIngestionService
-from arc.services.webhook_pipeline import WebhookPipelineService
+from arc.services.webhook_pipeline import WebhookPipelineService, sweep_webhooks
 
 logger = logging.getLogger(__name__)
+
+APPROVAL_SWEEP_SECONDS = 300
+WEBHOOK_SWEEP_SECONDS = 30
 
 # Published in .env.example, so anyone can sign tokens with it.
 _EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
@@ -385,6 +399,8 @@ class Application:
             pii_guard=pii_guard,
         )
 
+        await self._initialize_jobs()
+
         # Demo companies and users belong in development only. Idempotent.
         if is_development():
             await self._seed_reference_data()
@@ -403,6 +419,45 @@ class Application:
 
         self._is_initialized = True
         logger.info("Application initialized")
+
+    async def _initialize_jobs(self) -> None:
+        """Register what runs in the background. The web process starts the worker."""
+        from arc.api.context import app_context
+
+        jobs = JobService(PostgreSQLJobRepository(self.db))
+        self.services["job_service"] = jobs
+        tenant_contexts = self.services["tenant_context_service"]
+
+        jobs.register(
+            CONNECTOR_SYNC_JOB,
+            connector_sync_handler(tenant_contexts, self.services["connector_sync_service"]),
+            permission=CONNECTOR_SYNC,
+        )
+        # Not retryable by hand: the file is deleted when the job ends.
+        jobs.register(
+            UPLOAD_JOB,
+            upload_handler(
+                tenant_contexts,
+                jobs,
+                self.services["knowledge_service"],
+                lambda: app_context.ocr_provider,
+            ),
+            permission=KNOWLEDGE_CREATE,
+            retryable=False,
+        )
+
+        async def expire_approvals(job):
+            await self.services["human_approval_service"].sweep_expired_approvals()
+
+        async def retry_webhooks(job):
+            await sweep_webhooks(self.services["webhook_pipeline_service"])
+
+        for kind, handler, seconds in (
+            (APPROVAL_SWEEP_JOB, expire_approvals, APPROVAL_SWEEP_SECONDS),
+            (WEBHOOK_SWEEP_JOB, retry_webhooks, WEBHOOK_SWEEP_SECONDS),
+        ):
+            jobs.register(kind, handler, retryable=False)
+            await jobs.enqueue(kind, tenant_id=None, repeat_seconds=seconds)
 
     async def _seed_reference_data(self) -> None:
         """Idempotent reference data provisioning.

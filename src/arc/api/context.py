@@ -13,6 +13,7 @@ from arc.services.domain import (
     UserService,
 )
 from arc.services.intelligence import UnifiedIntelligenceService
+from arc.services.jobs import JobService
 from arc.services.knowledge import KnowledgeService
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
@@ -90,6 +91,10 @@ class ApplicationContext:
     @property
     def connector_credential_service(self) -> ConnectorCredentialService:
         return self.services.get("connector_credential_service")
+
+    @property
+    def job_service(self) -> JobService:
+        return self.services.get("job_service")
 
     @property
     def knowledge_service(self) -> KnowledgeService:

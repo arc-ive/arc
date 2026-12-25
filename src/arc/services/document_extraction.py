@@ -184,6 +184,28 @@ def _looks_like_image(data: bytes) -> bool:
     )
 
 
+def check_readable(
+    data: bytes, filename: Optional[str], ocr: Optional["OcrProvider"]
+) -> DocumentFormat:
+    """The refusals that need no parsing, so an upload can be turned away at once."""
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise FileTooLargeError(
+            f"File is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit."
+        )
+    if not data:
+        raise EmptyExtractionError("The file is empty.")
+
+    detected = detect_format(data, filename)
+    if detected is DocumentFormat.IMAGE and ocr is None:
+        raise UnsupportedFormatError(
+            "Arc cannot read images in this deployment. Optical "
+            "character recognition is not configured, so an image "
+            "would be stored with no readable content. Supported "
+            "formats: plain text, Markdown, PDF, Word."
+        )
+    return detected
+
+
 def extract(
     data: bytes,
     filename: Optional[str] = None,
@@ -207,26 +229,12 @@ def extract(
     re-reading a real text layer would replace exact characters with
     guessed ones.
     """
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise FileTooLargeError(
-            f"File is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit."
-        )
-    if not data:
-        raise EmptyExtractionError("The file is empty.")
-
-    detected = detect_format(data, filename)
+    detected = check_readable(data, filename, ocr)
     ocr_used = False
 
     if detected in (DocumentFormat.TEXT, DocumentFormat.MARKDOWN):
         text = data.decode("utf-8")
     elif detected is DocumentFormat.IMAGE:
-        if ocr is None:
-            raise UnsupportedFormatError(
-                "Arc cannot read images in this deployment. Optical "
-                "character recognition is not configured, so an image "
-                "would be stored with no readable content. Supported "
-                "formats: plain text, Markdown, PDF, Word."
-            )
         text = _run_ocr(ocr, [data])
         ocr_used = True
     elif detected is DocumentFormat.PDF:
