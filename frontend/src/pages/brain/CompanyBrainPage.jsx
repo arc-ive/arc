@@ -12,8 +12,9 @@ import { Card, CardContent, CardHeader } from '../../components/ui/Card.jsx'
 import { Badge } from '../../components/ui/Badge.jsx'
 import { Tabs } from '../../components/ui/Tabs.jsx'
 import { DocumentRow } from './DocumentRow.jsx'
+import { DraftProcedures, MAX_DOCUMENTS } from './DraftProcedures.jsx'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
-import { groupChunksByDocument, bestPassage } from '../../lib/knowledge.js'
+import { groupChunksByDocument, bestPassage, documentTitle } from '../../lib/knowledge.js'
 import { EmptyState } from '../../components/ui/EmptyState.jsx'
 import { ErrorState } from '../../components/ui/ErrorState.jsx'
 import { SkeletonCard } from '../../components/ui/Skeleton.jsx'
@@ -57,6 +58,8 @@ export function CompanyBrainPage() {
   const { can } = useCapabilities()
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
+  // Documents chosen to draft procedures from; null when not choosing.
+  const [selected, setSelected] = useState(null)
   const debouncedQuery = useDebounced(query)
 
   const knowledge = usePagedList({
@@ -74,6 +77,27 @@ export function CompanyBrainPage() {
   })
 
   const canCreate = can('knowledge:create')
+  const canDraft = can('skill:create')
+  const choosable = (id, row) => {
+    if (!selected) return row
+    const checked = selected.includes(id)
+    const found = documents.find((d) => d.id === id)
+    return (
+      <div key={id} className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          aria-label={`Select ${found ? documentTitle(found) : 'document'}`}
+          className="mt-7 size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          checked={checked}
+          disabled={!checked && selected.length >= MAX_DOCUMENTS}
+          onChange={() =>
+            setSelected(checked ? selected.filter((x) => x !== id) : [...selected, id])
+          }
+        />
+        <div className="min-w-0 flex-1">{row}</div>
+      </div>
+    )
+  }
 
   const documents = knowledge.data ?? []
 
@@ -113,12 +137,19 @@ export function CompanyBrainPage() {
             </p>
           )}
         </div>
-        {canCreate && (
-          <Button onClick={() => navigate('new')}>
-            <FilePlus2 className="size-4" />
-            New document
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canDraft && documents.length > 0 && !selected && (
+            <Button variant="secondary" onClick={() => setSelected([])}>
+              Draft procedures from documents
+            </Button>
+          )}
+          {canCreate && (
+            <Button onClick={() => navigate('new')}>
+              <FilePlus2 className="size-4" />
+              New document
+            </Button>
+          )}
+        </div>
       </header>
 
       {/* Search and filters share one line: they are the same job — narrow
@@ -260,7 +291,7 @@ export function CompanyBrainPage() {
         !search.isError &&
         search.data?.length > 0 && (
           <section className="stagger border-t border-line">
-            {groupChunksByDocument(search.data).map((doc, i) => (
+            {groupChunksByDocument(search.data).map((doc, i) => choosable(doc.documentId,
               <DocumentRow
                 key={doc.documentId}
                 index={i}
@@ -315,7 +346,7 @@ export function CompanyBrainPage() {
         filtered.length > 0 &&
         tab !== 'sources' && (
           <section className="stagger border-t border-line">
-            {filtered.map((doc, i) => (
+            {filtered.map((doc, i) => choosable(doc.id,
               <DocumentRow
                 key={doc.id}
                 index={i}
@@ -327,6 +358,14 @@ export function CompanyBrainPage() {
         )}
 
       {!isSearching && tab !== 'sources' && <LoadMore list={knowledge} />}
+
+      {selected && (
+        <DraftProcedures
+          selected={selected}
+          documents={documents}
+          onClose={() => setSelected(null)}
+        />
+      )}
 
     </div>
   )

@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { InlineError } from '../../components/ui/InlineError.jsx'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import {
   createKnowledge,
   uploadKnowledge,
   KNOWLEDGE_SOURCES,
 } from '../../api/endpoints/knowledge.js'
-import { getJob } from '../../api/endpoints/jobs.js'
+import { useJob } from '../../lib/useJob.js'
 import { queryKeys } from '../../api/queryKeys.js'
 import { errorMessage } from '../../api/errors.js'
 import { sourceLabels } from '../../lib/sources.js'
@@ -55,16 +55,10 @@ export function NewKnowledgePage() {
     navigate(`/app/t/${encodeURIComponent(tenantId)}/knowledge/${documentId}`)
   }
 
-  const job = useQuery({
-    queryKey: queryKeys.job(tenantId, jobId),
-    queryFn: () => getJob(tenantId, jobId),
-    enabled: Boolean(jobId),
-    refetchInterval: (query) =>
-      ['succeeded', 'failed'].includes(query.state.data?.status) ? false : 1000,
-  })
-  const jobStatus = job.data?.status
-  const documentId = job.data?.result?.document_id
-  const processing = Boolean(jobId) && !job.isError && !['succeeded', 'failed'].includes(jobStatus)
+  const job = useJob(tenantId, jobId)
+  const jobStatus = job.status
+  const documentId = job.result?.document_id
+  const processing = job.processing
 
   useEffect(() => {
     if (documentId) openDocument(documentId)
@@ -119,8 +113,7 @@ export function NewKnowledgePage() {
   }
 
   const busy = mutation.isPending || processing
-  const jobError =
-    jobStatus === 'failed' ? job.data.error : job.isError ? errorMessage(job.error) : null
+  const jobError = job.error
 
   const backTo = `/app/t/${encodeURIComponent(tenantId)}/knowledge`
   const words = form.content.trim() ? form.content.trim().split(/\s+/).length : 0

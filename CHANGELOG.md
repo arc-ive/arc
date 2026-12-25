@@ -16,6 +16,8 @@ ARC moves from a team project to a single maintainer.
 
 ### Added
 
+- Web screens for procedures: review each rule next to its source, publish, write and run without JSON, draft from documents,
+  settle conflicts and read earlier document versions.
 - Draft skills from documents, tickets and messages (`POST /tenants/{id}/skill-extractions`). Every rule carries the exact words
   it came from, and a person publishes or rejects the draft.
 - A changed document keeps its earlier versions, and a skill that quotes words no longer in a document is flagged for review.
