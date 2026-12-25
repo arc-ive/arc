@@ -12,16 +12,30 @@ ARC moves from a team project to a single maintainer.
 
 ### Security
 
-- ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
+- ARC refuses to start outside development with fake AI providers, simulated connectors or the example secrets. Demo
   companies are created only in development.
 - Questions in Ask Arc and agent goals are masked before a model or the embedder sees them.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).
 - Postgres row-level security backs up the tenant filter in every query. The first start creates the database role `arc_app`; a
   database login that may not create roles needs an administrator to run `CREATE ROLE arc_app NOLOGIN` and
   `GRANT arc_app TO <login>` once. The same applies before restoring a backup on a new server.
+- Presidio no longer writes the text it is cleaning into the log when `LOG_LEVEL` is `DEBUG`.
 
 ### Added
 
+- Skills are typed data that ARC runs itself: inputs, checks, decisions, approvals, tool calls, outputs and final conditions.
+  Before, a caller had to send the tool calls and vouch for the preconditions.
+- Five demo skills with their source documents in a development start, and an evaluation of what they decide.
+- A run and each step of an agent run show the input values that were used, with personal data masked in the stored copy.
+- Skills have versions, a draft and a published one. A waiting run continues with the version it started with.
+- The agent asks for a missing value instead of guessing, and continues after an answer or an approval. Its model sees
+  placeholders instead of personal data.
+- Web screens for procedures: review each rule next to its source, publish, write and run without JSON, draft from documents,
+  settle conflicts and read earlier document versions.
+- Draft skills from documents, tickets and messages (`POST /tenants/{id}/skill-extractions`). Every rule carries the exact words
+  it came from, and a person publishes or rejects the draft.
+- A changed document keeps its earlier versions, and a skill that quotes words no longer in a document is flagged for review.
+- Contradictions between documents are listed until a person resolves them with a note.
 - Cloudflare Workers AI for answers and embeddings (`workers_ai`), within its free daily allowance.
 - A used-up AI allowance gives a clear message and `429` instead of a failure without a reason. An upload that meets it
   continues after the reset.
@@ -32,6 +46,11 @@ ARC moves from a team project to a single maintainer.
   Going back to the previous release needs a database backup: it cannot write to the new column.
 - `OMNIROUTE_BASE_URL` is now `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. `EMBEDDING_DIMENSION` is gone.
 
+- Skills use a new format and new routes (`/skills/{id}/draft`, `/versions/{n}/publish`, `/runs`; `/skill-runs/{id}/resume`).
+  Skills in the old free-text format are archived and cannot run; the app shows only their name, and their text stays in the
+  database column `skills.definition`. Write them again, or draft them from the document they came from. `POST .../skills/{id}/execute` is gone.
+- A webhook action has `inputs` for its skill in place of tool calls.
+
 ### Changed: roles
 
 - Roles are stored per company and changed on the People screen. `APPLICATION_ROLE_ASSIGNMENTS` is gone: set
@@ -40,6 +59,7 @@ ARC moves from a team project to a single maintainer.
 
 ### Fixed
 
+- AI usage records are stored again: each one was dropped because it had no time.
 - A Skill title is no longer masked as if it were a person's name.
 - Ask Arc names the documents it used by their title. Uploaded documents showed a generated id.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.

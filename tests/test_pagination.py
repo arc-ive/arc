@@ -10,6 +10,8 @@ test conventions.
 
 import uuid
 
+from skill_support import definition
+
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.security.models import ApplicationRole
 
@@ -329,8 +331,8 @@ class TestSkillListPagination:
                 f"/tenants/{tenant.id}/skills",
                 json={
                     "name": f"skill-{i}",
-                    "version": "1.0",
                     "purpose": f"Purpose {i}",
+                    "definition": definition(),
                 },
                 headers={"Authorization": f"Bearer {token}"},
             )

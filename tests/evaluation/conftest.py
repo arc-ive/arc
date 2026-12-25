@@ -6,7 +6,8 @@ Two execution modes:
 - Deterministic (default): CI-safe, no API key, application-level behavior.
 - Production-LLM: requires OPENROUTER_API_KEY, uses free-tier model only.
 
-Agent evaluation is deferred — Agent execution loop is not implemented.
+The demo Skills are evaluated in ``test_demo_skills.py``: by the engine alone, and as plain
+sentences through the Agent.
 """
 
 import os

@@ -55,8 +55,9 @@ class PostgreSQLToolExecutionRepository:
                 INSERT INTO tool_execution_records
                     (id, tenant_id, user_id, tool_name, tool_version, status,
                      authorization_outcome, risk_level, input_summary,
-                     output_summary, error_kind, idempotency_key, created_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                     output_summary, error_kind, idempotency_key, created_at,
+                     encrypted_output)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 """,
                 record.id,
                 record.tenant_id,
@@ -71,6 +72,7 @@ class PostgreSQLToolExecutionRepository:
                 record.error_kind,
                 record.idempotency_key,
                 record.created_at,
+                record.encrypted_output,
             )
             return record
 
@@ -87,7 +89,8 @@ class PostgreSQLToolExecutionRepository:
                 """
                 SELECT id, tenant_id, user_id, tool_name, tool_version, status,
                        authorization_outcome, risk_level, input_summary,
-                       output_summary, error_kind, idempotency_key, created_at
+                       output_summary, error_kind, idempotency_key, created_at,
+                       encrypted_output
                 FROM tool_execution_records
                 WHERE idempotency_key = $1 AND tenant_id = $2 AND status = 'success'
                 LIMIT 1
@@ -97,7 +100,9 @@ class PostgreSQLToolExecutionRepository:
             )
             if row is None:
                 return None
-            return self._from_row(row)
+            record = self._from_row(row)
+            record.encrypted_output = row["encrypted_output"]
+            return record
 
     async def list_for_tenant(self, tenant_id: str, limit: int = 50) -> List[ToolExecutionRecord]:
         """List the most recent tool execution records for a tenant."""

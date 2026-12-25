@@ -658,7 +658,7 @@ def structured_output_model_fixtures():
         },
         {
             "goal": "deploy the application",
-            "catalog": [{"skill_id": "deploy-app", "purpose": "Deploy application to production"}],
+            "catalog": [{"id": "deploy-app", "purpose": "Deploy to production", "inputs": []}],
             "expected_valid": True,
             "description": "Model returns valid skill proposal JSON",
         },

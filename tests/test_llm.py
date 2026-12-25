@@ -11,6 +11,7 @@ import logging
 import httpx
 import pytest
 
+from arc.domain.models import AgentDecision
 from arc.services.llm import (
     AiQuotaError,
     DeterministicLlmProvider,
@@ -24,7 +25,6 @@ from arc.services.llm import (
     ToolProposingLlm,
     _build_skill_proposal_prompt,
     _parse_json_response,
-    _validate_skill_proposal,
     _validate_tool_proposal,
     build_llm_provider,
     get_llm_settings,
@@ -231,6 +231,18 @@ class TestOpenRouterProviderComplete:
         assert result == "ok"
         assert call_count == 2
 
+    def test_complete_json_asks_for_room_for_a_long_reply(self):
+        sent = {}
+
+        def handler(request):
+            sent.update(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": None}}]})
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        provider = OpenRouterProvider(api_key="k", model="m", client=client)
+        assert provider.complete_json("prompt") == ""
+        assert (sent["max_tokens"], sent["temperature"]) == (8000, 0)
+
     def test_complete_sends_correct_request(self):
         captured = {}
 
@@ -326,8 +338,7 @@ class TestOpenRouterProviderProposeSkill:
     def test_returns_parsed_json_decision(self):
         decision = {
             "skill_id": "summarize-001",
-            "tool_calls": [{"tool": "summarize", "args": {"text": "hello"}}],
-            "satisfied_preconditions": [],
+            "inputs": {"text": "hello"},
         }
         provider = _make_provider(
             lambda r: httpx.Response(200, json=_chat_response(json.dumps(decision)))
@@ -861,66 +872,6 @@ class TestValidateToolProposal:
         )
 
 
-class TestValidateSkillProposal:
-    def test_valid_decision(self):
-        assert _validate_skill_proposal(
-            {
-                "skill_id": "s1",
-                "tool_calls": [{"tool": "t"}],
-                "satisfied_preconditions": ["p1"],
-            }
-        )
-
-    def test_missing_skill_id(self):
-        assert not _validate_skill_proposal({"tool_calls": [], "satisfied_preconditions": []})
-
-    def test_empty_skill_id(self):
-        assert not _validate_skill_proposal(
-            {"skill_id": "", "tool_calls": [], "satisfied_preconditions": []}
-        )
-
-    def test_skill_id_not_string(self):
-        assert not _validate_skill_proposal(
-            {"skill_id": 123, "tool_calls": [], "satisfied_preconditions": []}
-        )
-
-    def test_missing_tool_calls(self):
-        assert not _validate_skill_proposal({"skill_id": "s1", "satisfied_preconditions": []})
-
-    def test_tool_calls_not_list(self):
-        assert not _validate_skill_proposal(
-            {"skill_id": "s1", "tool_calls": "bad", "satisfied_preconditions": []}
-        )
-
-    def test_missing_preconditions(self):
-        assert not _validate_skill_proposal({"skill_id": "s1", "tool_calls": []})
-
-    def test_preconditions_not_list(self):
-        assert not _validate_skill_proposal(
-            {"skill_id": "s1", "tool_calls": [], "satisfied_preconditions": "bad"}
-        )
-
-    def test_extra_keys_are_rejected(self):
-        assert not _validate_skill_proposal(
-            {
-                "skill_id": "s1",
-                "tool_calls": [],
-                "satisfied_preconditions": [],
-                "extra": True,
-            }
-        )
-
-    def test_extra_keys_with_all_required_rejected(self):
-        assert not _validate_skill_proposal(
-            {
-                "skill_id": "s1",
-                "tool_calls": [],
-                "satisfied_preconditions": [],
-                "reasoning": "because",
-            }
-        )
-
-
 class TestProposeToolValidation:
     def test_malformed_json_returns_none(self):
         provider = _make_provider(lambda r: httpx.Response(200, json=_chat_response("not json")))
@@ -955,33 +906,14 @@ class TestProposeSkillValidation:
         provider = _make_provider(lambda r: httpx.Response(200, json=_chat_response("random")))
         assert provider.propose_skill("goal", []) is None
 
-    def test_json_without_skill_id_returns_none(self):
-        provider = _make_provider(
-            lambda r: httpx.Response(
-                200,
-                json=_chat_response(json.dumps({"tool_calls": [], "satisfied_preconditions": []})),
-            )
-        )
-        assert provider.propose_skill("goal", []) is None
-
-    def test_json_with_non_list_tool_calls_returns_none(self):
-        provider = _make_provider(
-            lambda r: httpx.Response(
-                200,
-                json=_chat_response(
-                    json.dumps(
-                        {"skill_id": "s1", "tool_calls": "bad", "satisfied_preconditions": []}
-                    )
-                ),
-            )
-        )
+    def test_json_that_is_not_an_object_returns_none(self):
+        provider = _make_provider(lambda r: httpx.Response(200, json=_chat_response("[1, 2]")))
         assert provider.propose_skill("goal", []) is None
 
     def test_valid_decision_passes_through(self):
         decision = {
             "skill_id": "s1",
-            "tool_calls": [{"tool": "t"}],
-            "satisfied_preconditions": ["p1"],
+            "inputs": {"text": "hello"},
         }
         provider = _make_provider(
             lambda r: httpx.Response(200, json=_chat_response(json.dumps(decision)))
@@ -1014,42 +946,36 @@ class TestSkillProposalPromptContract:
         assert "skill_id" in prompt
         assert "skill_name" not in prompt
 
-    def test_prompt_requests_tool_calls_not_arguments(self):
-        """The prompt must ask for 'tool_calls' to match AgentDecision.parse."""
-        prompt = _build_skill_proposal_prompt("goal", [])
-        assert "tool_calls" in prompt
-        assert "'arguments'" not in prompt
-
-    def test_prompt_requests_satisfied_preconditions(self):
-        """The prompt must ask for 'satisfied_preconditions' to match AgentDecision.parse."""
-        prompt = _build_skill_proposal_prompt("goal", [])
-        assert "satisfied_preconditions" in prompt
-
     def test_prompt_contains_goal_and_catalog(self):
         catalog = [{"id": "s1", "name": "Skill1", "status": "active"}]
         prompt = _build_skill_proposal_prompt("deploy the service", catalog)
         assert "deploy the service" in prompt
         assert "Skill1" in prompt
 
-    def test_prompt_handles_empty_catalog(self):
-        prompt = _build_skill_proposal_prompt("goal", [])
-        assert "[]" in prompt
+    def test_prompt_shows_history_and_every_answer_format_the_domain_accepts(self):
+        history = [{"question": "Which order?", "answer": "A-77"}]
+        prompt = _build_skill_proposal_prompt("goal", [], history)
+        assert "(none)" in prompt and "A-77" in prompt
+        examples = [
+            json.loads(line.replace("<value>", "1"))
+            for line in prompt.splitlines()
+            if line.startswith('{"action')
+        ]
+        assert all(AgentDecision.parse(example) for example in examples)
+        assert [example["action"] for example in examples] == ["run", "ask", "finish"]
+        assert "tenant" not in prompt
 
-    def test_propose_skill_with_correct_contract(self):
-        """End-to-end: provider returns valid decision matching AgentDecision contract."""
-        decision = {
-            "skill_id": "summarize-001",
-            "tool_calls": [{"tool": "summarize", "args": {"text": "hello"}}],
-            "satisfied_preconditions": [],
-        }
-        provider = _make_provider(
-            lambda r: httpx.Response(200, json=_chat_response(json.dumps(decision)))
-        )
-        result = provider.propose_skill("summarize the text", [{"id": "summarize-001"}])
-        assert result == decision
-        assert "skill_id" in result
-        assert "tool_calls" in result
-        assert "satisfied_preconditions" in result
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            '{"action": "finish"}',
+            '```json\n{"action": "finish"}\n```',
+            'Here is my answer:\n```json\n{"action": "finish"}\n```\nLet me know!',
+        ],
+    )
+    def test_code_fences_are_tolerated(self, reply):
+        provider = _make_provider(lambda r: httpx.Response(200, json=_chat_response(reply)))
+        assert provider.propose_skill("goal", []) == {"action": "finish"}
 
 
 # ---------------------------------------------------------------------------
@@ -1144,8 +1070,7 @@ class TestOpenRouterProviderUsageCapture:
     def test_propose_skill_captures_usage(self):
         decision = {
             "skill_id": "s1",
-            "tool_calls": [{"tool": "t"}],
-            "satisfied_preconditions": [],
+            "inputs": {"text": "hello"},
         }
 
         def handler(request):

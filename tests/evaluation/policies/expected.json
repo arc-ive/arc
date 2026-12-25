@@ -1,0 +1,27 @@
+{
+  "refund.md": [
+    {"kind": "check", "source": "within 30 days of delivery"},
+    {"kind": "check", "source": "Gift cards are never refunded"},
+    {"kind": "approval", "source": "Refunds above 10,000 rupees must be approved"}
+  ],
+  "pricing_exception.md": [
+    {"kind": "approval", "source": "A discount above 10 percent must be approved"},
+    {"kind": "check", "source": "No discount may be higher than 25 percent"},
+    {"kind": "check", "source": "contracts of at least 12 months"}
+  ],
+  "escalation.md": [
+    {"kind": "decide", "source": "Urgent tickets go to the on-call engineer"},
+    {"kind": "decide", "source": "High priority tickets go to the team lead"},
+    {"kind": "decide", "source": "always handled by the account manager"}
+  ],
+  "onboarding.md": [
+    {"kind": "check", "source": "only after the employment contract is signed"},
+    {"kind": "decide", "source": "Remote employees receive their laptop by courier"},
+    {"kind": "approval", "source": "Access to customer data must be approved by the security officer"}
+  ],
+  "incident.md": [
+    {"kind": "decide", "source": "affects more than 100 customers is major"},
+    {"kind": "tool", "source": "Major incidents must be announced in the incidents channel"},
+    {"kind": "approval", "source": "A public statement about an incident must be approved"}
+  ]
+}

@@ -327,10 +327,10 @@ async def test_small_tenant_still_gets_results_behind_many_foreign_chunks(db, te
 async def test_orphaned_events_are_swept_and_dead_letters_can_be_replayed(db, tenant):
     events = PostgreSQLWebhookEventRepository(db)
     skills = AsyncMock()
-    skills.execute.return_value = SimpleNamespace(
+    skills.run.return_value = SimpleNamespace(
         status=SkillExecutionStatus.FAILED, error_kind="tool_denied"
     )
-    action = {"type": "skill", "skill_id": "s", "tool_calls": [{"tool_name": "t"}]}
+    action = {"type": "skill", "skill_id": "s"}
     endpoint = {"tenant_id": tenant.id, "secret": "s" * 32, "action": action}
     pipeline = WebhookPipelineService(
         webhook_repository=events,
@@ -371,7 +371,7 @@ async def test_orphaned_events_are_swept_and_dead_letters_can_be_replayed(db, te
         )
     with pytest.raises(WebhookProcessingError):
         await pipeline.process(tenant.id, "orphan", replay_dead_letter=True)
-    skills.execute.return_value = SimpleNamespace(
+    skills.run.return_value = SimpleNamespace(
         status=SkillExecutionStatus.SUCCEEDED, error_kind=None
     )
     result = await webhook_routes.process_webhook_event(

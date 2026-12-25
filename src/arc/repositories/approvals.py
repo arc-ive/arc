@@ -20,6 +20,7 @@ lazy-expiry derivation lives in the domain (``effective_status``) and the
 service layer. Raw tool arguments are never stored anywhere.
 """
 
+import json
 from typing import Optional
 
 import asyncpg
@@ -35,10 +36,12 @@ _COLUMNS = """
     id, tenant_id, requester_user_id, tool_name, tool_version,
     risk_level, input_summary, arguments_digest, status,
     created_at, expires_at, decided_at, decided_by_user_id, consumed_at,
-    (SELECT r.skill_id FROM skill_execution_records r
+    (SELECT jsonb_build_object(
+                'skill_id', r.skill_id, 'run_id', r.id, 'agent_run_id', r.agent_run_id)
+     FROM skill_execution_records r
      WHERE r.tenant_id = approval_requests.tenant_id
        AND r.approval_id = approval_requests.id
-     ORDER BY r.created_at DESC LIMIT 1) AS skill_id
+     ORDER BY r.created_at DESC LIMIT 1) AS waiting_run
 """
 
 
@@ -66,7 +69,7 @@ class PostgreSQLApprovalRequestRepository:
                 decided_at=row["decided_at"],
                 decided_by_user_id=row["decided_by_user_id"],
                 consumed_at=row["consumed_at"],
-                skill_id=row["skill_id"],
+                **json.loads(row["waiting_run"] or "{}"),
             )
         except ValueError as exc:
             # Defense-in-depth for legacy/corrupt rows that predate the

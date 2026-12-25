@@ -4,7 +4,7 @@ These tests verify that:
 1. Successful execution output summaries are sanitized through PiiGuardService.
 2. Multiple PII types in tool output are sanitized.
 3. PII guard failure gracefully degrades (audit is NOT lost).
-4. Existing _redact() behavior is preserved (PII sanitization is additive).
+4. Existing redact() behavior is preserved (PII sanitization is additive).
 5. Non-PII output is unaffected by PII guard.
 6. Failure path (input_summary) is also sanitized.
 """
@@ -35,7 +35,7 @@ from arc.services.tools import (
 )
 
 # ---------------------------------------------------------------------------
-# Fake engines (matching test_skill_pii_guard.py pattern)
+# Fake engines (matching test_pii_guard.py pattern)
 # ---------------------------------------------------------------------------
 
 
@@ -319,9 +319,9 @@ async def test_pii_guard_failure_does_not_block_persistence(repositories, db):
 
 
 async def test_existing_redaction_preserved_with_pii_guard(repositories, db):
-    """Existing _redact() behavior is preserved when PII guard is active.
+    """Existing redact() behavior is preserved when PII guard is active.
 
-    The PII sanitization is additive: _redact() handles credential patterns,
+    The PII sanitization is additive: redact() handles credential patterns,
     and PiiGuardService handles PII entities. Both layers should work together.
     """
     pii_spans = [
@@ -358,7 +358,7 @@ async def test_existing_redaction_preserved_with_pii_guard(repositories, db):
     assert record.status == ToolExecutionStatus.SUCCESS
     # PII guard sanitizes PII entities
     assert "alice@example.com" not in (record.output_summary or "")
-    # _redact() still handles credential patterns
+    # redact() still handles credential patterns
     assert "sk-live-secret123" not in (record.output_summary or "")
 
 
@@ -438,7 +438,7 @@ async def test_failure_path_pii_sanitized(repositories, db):
 async def test_no_pii_guard_wired_works_without_sanitization(repositories, db):
     """Without PII guard wired, tool execution works as before.
 
-    The existing _redact() + _summarize() still runs, but no PII
+    The existing redact() + _summarize() still runs, but no PII
     sanitization is applied.
     """
     service, record_repo, tenant = await _build_service(repositories, db, pii_guard=None)

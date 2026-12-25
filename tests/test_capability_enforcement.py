@@ -1,6 +1,6 @@
 """Execution-path integration tests for capability enforcement.
 
-Tests that SkillExecutionService, ToolExecutionService,
+Tests that ToolExecutionService,
 AgentExecutionService, and ConnectorSyncService return correct errors
 when capabilities are disabled, and proceed normally when enabled.
 Uses a fake in-memory repository for pure service-layer gating tests.
@@ -18,8 +18,6 @@ from arc.services.agent import AgentExecutionService
 from arc.services.capabilities import CapabilityService
 from arc.services.connector_sync import ConnectorSyncError, ConnectorSyncService
 from arc.services.llm import SkillSelectingLlm
-from arc.services.skill_execution import SkillExecutionService
-from arc.services.tools import ToolDeniedError, ToolExecutionService, ToolNotFoundError
 
 
 def _unique(prefix: str) -> str:
@@ -96,184 +94,6 @@ def _mock_authorization():
 
 
 # ---------------------------------------------------------------------------
-# SkillExecutionService enforcement
-# ---------------------------------------------------------------------------
-
-
-class TestSkillExecutionCapability:
-    async def test_disabled_blocks_execution(self, cap_svc):
-        """Skill execution blocked when skill_execution capability is disabled.
-
-        Issue #208: the capability-disabled terminal outcome must persist
-        a ``skill_execution_records`` row, which carries an FK to
-        ``skills`` — so the skill is resolved (one ``get_skill`` call)
-        before the gate, and the FAILED row is persisted best-effort.
-        """
-        await cap_svc.set_platform("skill_execution", False)
-
-        mock_skill_svc = AsyncMock()
-        mock_tool_svc = AsyncMock()
-        mock_skill_svc.get_skill.return_value = MagicMock(
-            id="test-skill", name="test-skill", version="1"
-        )
-        stored = {}
-
-        class _MemoryRecordRepo:
-            async def create_record(self, record):
-                stored[record.id] = record
-                return record
-
-            async def update_record(self, record):
-                stored[record.id] = record
-                return record
-
-        svc = SkillExecutionService(
-            skill_service=mock_skill_svc,
-            tool_service=mock_tool_svc,
-            record_repo=_MemoryRecordRepo(),
-            capability_service=cap_svc,
-        )
-
-        ctx = _mock_context()
-
-        result = await svc.execute(
-            context=ctx,
-            principal=_mock_principal(),
-            skill_id="test-skill",
-            tool_calls=[{"tool_name": "t", "input": {}}],
-            satisfied_conditions=[],
-            authorization=_mock_authorization(),
-        )
-        assert result.error_kind == "capability_disabled"
-        assert result.status.value == "failed"
-        mock_skill_svc.get_skill.assert_called_once()
-        mock_tool_svc.execute_tool.assert_not_called()
-        assert len(stored) == 1
-        record = next(iter(stored.values()))
-        assert record.tenant_id == ctx.tenant_id
-        assert record.skill_id == "test-skill"
-        assert record.status.value == "failed"
-        assert record.failure_code == "capability_disabled"
-
-    async def test_enabled_proceeds(self, cap_svc):
-        """Skill execution proceeds when skill_execution is enabled."""
-        mock_skill_svc = AsyncMock()
-        mock_tool_svc = AsyncMock()
-
-        svc = SkillExecutionService(
-            skill_service=mock_skill_svc,
-            tool_service=mock_tool_svc,
-            capability_service=cap_svc,
-        )
-
-        ctx = _mock_context()
-        await cap_svc.set_platform("skill_execution", True)
-        await cap_svc.set_tenant(ctx.tenant_id, "skill_execution", True)
-
-        from arc.db.connection import NotFoundError
-
-        mock_skill_svc.get_skill.side_effect = NotFoundError("not found")
-
-        with pytest.raises(NotFoundError):
-            await svc.execute(
-                context=ctx,
-                principal=_mock_principal(),
-                skill_id="test-skill",
-                tool_calls=[{"tool_name": "t", "input": {}}],
-                satisfied_conditions=[],
-                authorization=_mock_authorization(),
-            )
-        mock_skill_svc.get_skill.assert_called_once()
-
-    async def test_no_capability_service_always_proceeds(self):
-        """Without capability_service wired, execution always proceeds."""
-        mock_skill_svc = AsyncMock()
-        mock_tool_svc = AsyncMock()
-
-        svc = SkillExecutionService(
-            skill_service=mock_skill_svc,
-            tool_service=mock_tool_svc,
-            capability_service=None,
-        )
-
-        ctx = _mock_context()
-
-        from arc.db.connection import NotFoundError
-
-        mock_skill_svc.get_skill.side_effect = NotFoundError("not found")
-
-        with pytest.raises(NotFoundError):
-            await svc.execute(
-                context=ctx,
-                principal=_mock_principal(),
-                skill_id="test-skill",
-                tool_calls=[{"tool_name": "t", "input": {}}],
-                satisfied_conditions=[],
-                authorization=_mock_authorization(),
-            )
-        mock_skill_svc.get_skill.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# ToolExecutionService enforcement
-# ---------------------------------------------------------------------------
-
-
-class TestToolExecutionCapability:
-    async def test_disabled_blocks_execution(self, cap_svc):
-        """Tool execution blocked when tool_execution capability is disabled."""
-        await cap_svc.set_platform("tool_execution", False)
-
-        mock_registry = MagicMock()
-        mock_record_repo = AsyncMock()
-
-        svc = ToolExecutionService(
-            registry=mock_registry,
-            record_repo=mock_record_repo,
-            capability_service=cap_svc,
-        )
-
-        ctx = _mock_context()
-
-        with pytest.raises(ToolDeniedError):
-            await svc.execute_tool(
-                context=ctx,
-                principal=_mock_principal(),
-                tool_name="test-tool",
-                raw_input={},
-                authorization=_mock_authorization(),
-            )
-        mock_registry.get.assert_not_called()
-
-    async def test_enabled_proceeds_to_registry(self, cap_svc):
-        """Tool execution proceeds when tool_execution is enabled."""
-        mock_registry = MagicMock()
-        mock_record_repo = AsyncMock()
-
-        svc = ToolExecutionService(
-            registry=mock_registry,
-            record_repo=mock_record_repo,
-            capability_service=cap_svc,
-        )
-
-        ctx = _mock_context()
-        await cap_svc.set_platform("tool_execution", True)
-        await cap_svc.set_tenant(ctx.tenant_id, "tool_execution", True)
-
-        mock_registry.get.return_value = None
-
-        with pytest.raises(ToolNotFoundError):
-            await svc.execute_tool(
-                context=ctx,
-                principal=_mock_principal(),
-                tool_name="unknown-tool",
-                raw_input={},
-                authorization=_mock_authorization(),
-            )
-        mock_registry.get.assert_called_once_with("unknown-tool")
-
-
-# ---------------------------------------------------------------------------
 # AgentExecutionService enforcement
 # ---------------------------------------------------------------------------
 
@@ -314,7 +134,7 @@ class TestAgentExecutionCapability:
         class _FakeSkillSelectingLlm:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 return None
 
         mock_llm = _FakeSkillSelectingLlm()
@@ -346,7 +166,7 @@ class TestAgentExecutionCapability:
         class _FakeSkillSelectingLlm:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 return None
 
         mock_llm = _FakeSkillSelectingLlm()

@@ -133,6 +133,8 @@ SKILL_READ = Permission(resource="skill", action="read")
 SKILL_UPDATE = Permission(resource="skill", action="update")
 SKILL_DELETE = Permission(resource="skill", action="delete")
 SKILL_EXECUTE = Permission(resource="skill", action="execute")
+#: Decide what runs: publish or reject a version, pause a Skill, close its review flag.
+SKILL_PUBLISH = Permission(resource="skill", action="publish")
 TOOL_READ = Permission(resource="tool", action="read")
 TOOL_EXECUTE = Permission(resource="tool", action="execute")
 CONNECTOR_CREATE = Permission(resource="connector", action="create")
@@ -208,6 +210,7 @@ ROLE_PERMISSIONS: Dict[ApplicationRole, FrozenSet[Permission]] = {
             SKILL_UPDATE,
             SKILL_DELETE,
             SKILL_EXECUTE,
+            SKILL_PUBLISH,
             TOOL_READ,
             TOOL_EXECUTE,
             CONNECTOR_CREATE,

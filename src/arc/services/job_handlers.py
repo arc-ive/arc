@@ -4,7 +4,12 @@ from starlette.concurrency import run_in_threadpool
 
 from arc.db.connection import NotFoundError
 from arc.domain.models import Job, KnowledgeSource, TenantContext
-from arc.security.authorization import CONNECTOR_SYNC, KNOWLEDGE_CREATE, AuthorizationService
+from arc.security.authorization import (
+    CONNECTOR_SYNC,
+    KNOWLEDGE_CREATE,
+    SKILL_CREATE,
+    AuthorizationService,
+)
 from arc.security.models import AuthenticatedPrincipal, Permission
 from arc.services.connector_sync import ConnectorSyncError
 from arc.services.document_extraction import (
@@ -17,14 +22,20 @@ from arc.services.document_extraction import (
 from arc.services.domain import TenantSuspendedError
 from arc.services.embeddings import EmbeddingError
 from arc.services.jobs import DoNotRetry, JobError
-from arc.services.llm import AiQuotaError
+from arc.services.llm import AiQuotaError, LlmConfigurationError, LlmError
 from arc.services.ocr import get_ocr_settings
 from arc.services.pii import PiiGuardError
+from arc.services.skill_extraction import (
+    DocumentGoneError,
+    ModelMissingError,
+    TextTooLongError,
+)
 
 CONNECTOR_SYNC_JOB = "connector.sync"
 UPLOAD_JOB = "knowledge.upload"
 APPROVAL_SWEEP_JOB = "approvals.expire"
 WEBHOOK_SWEEP_JOB = "webhooks.retry"
+EXTRACTION_JOB = "skills.extract"
 PRUNE_JOB = "jobs.prune"
 REINDEX_JOB = "knowledge.reindex"
 
@@ -42,11 +53,15 @@ _PERMANENT_SYNC_ERRORS = {
 }
 
 ERROR_MESSAGES = {
+    "ai_failed": "The AI model could not be reached.",
     "ai_limit_reached": "The AI usage limit is used up. This continues when it resets.",
+    "ai_not_configured": "Reading skills from documents needs a real AI model.",
     "auth_failed": "The provider rejected the credential.",
     "capability_disabled": "Connector sync is turned off for this company.",
     "connector_not_found": "The connector no longer exists.",
     "credential_resolution_failed": "The credential could not be read.",
+    "document_not_found": "One of the documents no longer exists.",
+    "document_too_long": "The document is too long to read. Split it into smaller ones.",
     "embedding_failed": "The content could not be indexed.",
     "empty_text": "No readable text was found in the file.",
     "extraction_unavailable": "This file type cannot be read right now.",
@@ -144,5 +159,28 @@ def upload_handler(tenant_contexts, jobs, knowledge_service, get_ocr):
             "ocr_used": extracted.ocr_used,
             "ocr_provider": extracted.ocr_provider,
         }
+
+    return handle
+
+
+def extraction_handler(tenant_contexts, extraction_service):
+    async def handle(job: Job) -> dict:
+        context = await _member_context(tenant_contexts, job, SKILL_CREATE)
+        try:
+            return await extraction_service.extract(context, job.id, job.payload["document_ids"])
+        except DocumentGoneError:
+            raise DoNotRetry("document_not_found")
+        except TextTooLongError:
+            raise DoNotRetry("document_too_long")
+        except (ModelMissingError, LlmConfigurationError):
+            raise DoNotRetry("ai_not_configured")
+        except LlmError:
+            raise JobError("ai_failed")
+        except EmbeddingError:
+            raise JobError("embedding_failed")
+        except PiiGuardError:
+            raise JobError("pii_guard_failed")
+        except AiQuotaError as exc:
+            raise JobError("ai_limit_reached", retry_at=exc.resets_at)
 
     return handle

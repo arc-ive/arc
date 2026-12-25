@@ -1,51 +1,30 @@
-"""Bounded Agent orchestration above the Skill execution engine (ADR-006).
+"""Turn a plain sentence into runs of the company's own Skills (ADR-006).
 
-The Agent is the Unified Intelligence capability that decides WHICH
-tenant Skill to run next. It sits strictly ABOVE the
-existing ``SkillExecutionService`` and adds ONLY orchestration:
+    model output (untrusted) -> AgentDecision.parse -> the caller's own catalog
+        -> every value checked against what was really said -> SkillExecutionService.run
 
-    LLM decision (untrusted)
-        | strict AgentDecision.parse (fail closed)
-        v tenant-scoped Skill catalog containment
-        v SkillExecutionService.execute   <- the single action boundary
-        v observe structured SkillExecutionResult
-        v stop / chain within MAX_AGENT_STEPS
+What this service guarantees:
 
-Security invariants:
-
-- **No tool access of any kind.** The Agent holds no ``ToolRegistry``,
-  no handlers, and no ``ToolExecutionService`` reference. Every action
-  it can ever cause flows through ``SkillExecutionService``, which alone
-  enforces ``Skill.allowed_tools``, per-tool RBAC, execution policy,
-  input validation, human-approval policy, and tenant-scoped auditing.
-- **Untrusted decisions fail closed.** Model output is data, never a
-  grant: strict domain parsing rejects any deviation (no coercion), the
-  selected ``skill_id`` must exist in the trusted tenant's own catalog,
-  and deep request validation stays owned by the execution engine.
-- **Tenant boundary comes only from the trusted X-10 context.** The
-  model never sees or sets tenant identifiers; the catalog snapshot it
-  receives contains no tenant data.
-- **Strictly bounded.** At most ``MAX_AGENT_STEPS`` Skill executions per
-  run; a provider decline ends the run; every controlled failure stops
-  immediately; there are NO retries and NO autonomous looping.
-- **Approvals stop the run.** An approval-gated Skill or tool ends the
-  run with the propagated ``APPROVAL_REQUIRED`` outcome and approval ID.
-- **Trace persistence is owned by the service layer** (Issue #143).
-  Every invocation of ``run()`` attempts to persist an
-  ``AgentRunRecord`` from the service, regardless of which
-  controller/caller invoked it. Persistence failures are best-effort:
-  they never fail the business response.
-
-The default deterministic provider carries no decision script, so the
-Agent fails closed (``agent_decision_unavailable``) until a decision
-capability is explicitly configured. This is distinct from the
-platform/tenant capability gate (``agent_capability_unavailable``).
+- It holds no tools. Every action goes through ``SkillExecutionService``, the single action
+  boundary with its own authorization, approvals and records.
+- Model output is data, never a grant. Anything unusable stops the run, without retries, and
+  a run starts at most ``MAX_AGENT_STEPS`` Skills.
+- It never invents an input. A value has to stand in the person's words or in an earlier
+  result; otherwise the run stops with ``needs_input`` and a question.
+- The model sees numbered placeholders instead of personal data. The real values are put back
+  only in the inputs of a Skill run, and are stored only encrypted.
+- The tenant comes from the trusted context alone.
+- Every outcome of a run is stored as an ``AgentRunRecord``. For a finished run that is best
+  effort; a run that waits for a person must be stored, or it could not go on.
 """
 
+import json
 import logging
+import re
 import uuid
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from starlette.concurrency import run_in_threadpool
 
@@ -59,10 +38,16 @@ from arc.domain.models import (
     AgentRunRecordStep,
     AgentRunStatus,
     AgentStepOutcome,
+    Skill,
     SkillExecutionStatus,
+    SkillRun,
+    SkillStatus,
     TenantContext,
 )
+from arc.domain.skill_definition import SkillInput
+from arc.repositories.skills import SkillStateError
 from arc.security.authorization import AuthorizationService
+from arc.security.encryption import EncryptionService
 from arc.security.models import AuthenticatedPrincipal
 from arc.services.llm import (
     AiQuotaError,
@@ -77,39 +62,95 @@ from arc.services.llm import (
 from arc.services.llm_pricing import build_llm_usage_record
 from arc.services.observability import ObservabilityService
 from arc.services.pii import PiiGuardService
+from arc.services.skill_evaluation import SkillInputError, as_text, coerce_inputs
 from arc.services.skill_execution import SkillExecutionService
 from arc.services.skills import SkillService
 
 logger = logging.getLogger(__name__)
 
-# Hard upper bound on Skill executions per Agent run. The Agent is a
-# bounded orchestrator, not an autonomous planner (full autonomous loops
-# remain out of scope for this slice).
+# Hard upper bounds of one Agent run. It is a bounded orchestrator, not an
+# autonomous planner.
 MAX_AGENT_STEPS = 3
+MAX_QUESTIONS = 5
 
-# Safe, generic error kinds surfaced in structured results. Raw
-# exceptions and internal details never cross this boundary.
-_ERROR_CAPABILITY_UNAVAILABLE = "agent_capability_unavailable"
-_ERROR_DECISION_UNAVAILABLE = "agent_decision_unavailable"
-_ERROR_PROVIDER_UNAVAILABLE = "agent_provider_unavailable"
-_ERROR_AI_LIMIT = "agent_ai_limit_reached"
-_ERROR_INVALID_DECISION = "invalid_decision"
-_ERROR_SKILL_NOT_AVAILABLE = "skill_not_available"
-_ERROR_NO_DECISION = "no_decision"
-_ERROR_MAX_STEPS_REACHED = "max_steps_reached"
+_WAITING = (AgentRunStatus.APPROVAL_REQUIRED, AgentRunStatus.NEEDS_INPUT)
+
+
+class _End(Exception):
+    """Ends this call of the run. ``error_kind`` and ``reason`` are safe to show."""
+
+    def __init__(
+        self,
+        status: AgentRunStatus,
+        error_kind: Optional[str] = None,
+        reason: Optional[str] = None,
+        *,
+        approval_id: Optional[str] = None,
+        question: Optional[str] = None,
+        missing: Optional[List[SkillInput]] = None,
+    ):
+        super().__init__(error_kind)
+        self.status, self.error_kind, self.reason = status, error_kind, reason
+        self.approval_id, self.question, self.missing = approval_id, question, missing or []
+
+
+def _failed(error_kind: str, reason: Optional[str] = None) -> _End:
+    return _End(AgentRunStatus.FAILED, error_kind, reason)
+
+
+@dataclass
+class _Run:
+    """One Agent run while a request works on it. ``state`` is what survives a pause."""
+
+    context: TenantContext
+    principal: AuthenticatedPrincipal
+    authorization: AuthorizationService
+    id: str
+    goal: str = field(repr=False)
+    started_at: datetime
+    masked_goal: str = ""
+    #: What the model sees besides the goal: questions with answers, and Skill outcomes.
+    history: List[Dict[str, Any]] = field(default_factory=list, repr=False)
+    #: Placeholder to real value. Never leaves the server.
+    private: Dict[str, str] = field(default_factory=dict, repr=False)
+    #: ``skill id:input name`` of what the person was asked for.
+    asked: List[str] = field(default_factory=list)
+    #: ``[skill id, inputs]`` of every Skill run started so far.
+    started: List[list] = field(default_factory=list, repr=False)
+    steps: List[AgentStepOutcome] = field(default_factory=list)
+
+    _STATE = ("goal", "masked_goal", "history", "private", "asked", "started")
+
+    def state(self) -> str:
+        kept = {name: getattr(self, name) for name in self._STATE}
+        kept["started_at"] = self.started_at.isoformat()
+        kept["steps"] = [asdict(step) for step in self.steps]
+        return json.dumps(kept, default=str)
+
+    @classmethod
+    def restore(cls, state: str, context, principal, authorization, run_id: str) -> "_Run":
+        kept = json.loads(state)
+        kept["started_at"] = datetime.fromisoformat(kept["started_at"])
+        kept["steps"] = [
+            AgentStepOutcome(**{**step, "status": SkillExecutionStatus(step["status"])})
+            for step in kept["steps"]
+        ]
+        return cls(context, principal, authorization, run_id, **kept)
+
+    def texts(self) -> List[str]:
+        """Everything a value may come from: the person's words and earlier results."""
+        found = [self.masked_goal]
+        for entry in self.history:
+            found.append(entry.get("answer", ""))
+            found += [as_text(value) for value in entry.get("outputs", {}).values()]
+        return found
 
 
 class AgentExecutionService:
-    """Bounded Skill orchestration on top of the existing foundations.
+    """Bounded Skill orchestration on top of the catalog and the Skill engine.
 
-    Composes the existing ``SkillService`` (trusted, tenant-scoped
-    catalog) with the existing ``SkillExecutionService`` (the single
-    action boundary) and an optional decision-capable LLM provider.
-
-    Trace persistence (Issue #143): every invocation of ``run()``
-    attempts to persist an ``AgentRunRecord`` via the
-    ``observability_service``. Persistence failures are best-effort and
-    never fail the business response.
+    ``run_repo`` and ``encryption_service`` keep a run that waits for a person. Without them
+    a run that has a question ends as ``resume_unavailable``.
     """
 
     def __init__(
@@ -120,6 +161,8 @@ class AgentExecutionService:
         observability_service: Optional[ObservabilityService] = None,
         capability_service=None,
         pii_guard: Optional[PiiGuardService] = None,
+        run_repo=None,
+        encryption_service: Optional[EncryptionService] = None,
     ):
         self.skill_service = skill_service
         self.skill_execution_service = skill_execution_service
@@ -127,6 +170,8 @@ class AgentExecutionService:
         self.observability_service = observability_service
         self.capability_service = capability_service
         self.pii_guard = pii_guard if pii_guard is not None else PiiGuardService()
+        self.run_repo = run_repo
+        self.encryption_service = encryption_service
 
     async def run(
         self,
@@ -135,385 +180,446 @@ class AgentExecutionService:
         goal: str,
         authorization: AuthorizationService,
     ) -> AgentExecutionResult:
-        """Run one bounded Agent workflow within the trusted tenant.
+        """Start one bounded run for ``goal``. Every outcome is a returned status.
 
-        Args:
-            context: trusted X-10 ``TenantContext``; the sole tenant
-                boundary. Model output can never influence it.
-            principal: authenticated principal from the validated JWT;
-                passed unchanged into every delegated Skill execution.
-            goal: free-form description of what the caller wants done.
-                Decision input only; never executed directly.
-            authorization: the application ``AuthorizationService``,
-                passed through unchanged so per-tool authorization uses
-                the single centralized matrix.
-
-        Returns:
-            A structured :class:`AgentExecutionResult`. Controlled
-            failures are valid engine outcomes, not exceptions.
-
-        Raises:
-            ValueError: invalid tenant context or empty goal (never a
-                controlled outcome).
-
-        Side effects:
-            Every terminal outcome (success, failure, approval-required,
-            max-steps) is best-effort persisted as an ``AgentRunRecord``
-            via the ``observability_service``. Persistence failures are
-            logged and never fail the business response.
+        Raises ``ValueError`` for an invalid context or an empty goal.
         """
         if context is None or not context.is_valid:
             raise ValueError("Invalid tenant context")
         if not isinstance(goal, str) or not goal.strip():
             raise ValueError("Goal cannot be empty")
 
-        # Platform capability gate: agent_execution must be enabled for
-        # this tenant. Checked early to fail fast before any DB access.
-        if self.capability_service is not None:
-            if not await self.capability_service.is_enabled(context.tenant_id, "agent_execution"):
-                return self._build_result(
-                    context,
-                    goal,
-                    AgentRunStatus.FAILED,
-                    _ERROR_CAPABILITY_UNAVAILABLE,
-                    steps=[],
-                )
-
-        started_at = datetime.now(timezone.utc)
-
-        if not self._decision_enabled():
-            result = self._build_result(
-                context,
-                goal,
-                AgentRunStatus.FAILED,
-                _ERROR_DECISION_UNAVAILABLE,
-                steps=[],
-            )
-            await self._persist_trace(result, started_at)
-            return result
-
-        # Generate the run ID early so every skill execution record
-        # can be linked back to this agent run via agent_run_id.
-        run_id = str(uuid.uuid4())
-
-        # Trusted, tenant-scoped catalog. The snapshot given to the model
-        # deliberately contains no tenant identifiers.
-        catalog = await self.skill_service.list_skills(context)
-        catalog_by_id = {skill.id: skill for skill in catalog}
-        snapshot = [
-            {"id": skill.id, "name": skill.name, "status": skill.status.value} for skill in catalog
-        ]
-
-        masked_goal = (await run_in_threadpool(self.pii_guard.sanitize, goal)).sanitized_text
-
-        completed: List[AgentStepOutcome] = []
-        for sequence in range(MAX_AGENT_STEPS):
-            try:
-                raw_decision = await call_llm(
-                    self.llm_provider.propose_skill, masked_goal, snapshot
-                )
-            except Exception as exc:
-                # Record any billable usage for the failed call (#267), then
-                # follow the controlled-failure path with a persisted trace,
-                # never a raw 500 with no record of the attempt (#265).
-                await self._record_usage(context, run_id, succeeded=False)
-                # Anything but a provider error means the reply itself was
-                # unusable, for example one with null content.
-                provider_error = isinstance(exc, (LlmError, LlmConfigurationError))
-                logger.warning(
-                    "agent_provider_failed tenant=%s reason=%s",
-                    context.tenant_id,
-                    type(exc).__name__,
-                )
-                result = self._failed_at_decision_boundary(
-                    context,
-                    goal,
-                    completed,
-                    _ERROR_AI_LIMIT
-                    if isinstance(exc, AiQuotaError)
-                    else _ERROR_PROVIDER_UNAVAILABLE
-                    if provider_error
-                    else _ERROR_INVALID_DECISION,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-            # run_id, not a second identifier: the usage record has to carry
-            # the same id the run is persisted under, or it correlates to
-            # nothing.
-            await self._record_usage(context, run_id)
-
-            if raw_decision is None:
-                # The provider declined to propose a further step: the run
-                # ends here. It counts as success only when at least one
-                # delegated Skill execution actually succeeded.
-                if any(step.status is SkillExecutionStatus.SUCCEEDED for step in completed):
-                    result = self._build_result(
-                        context,
-                        goal,
-                        AgentRunStatus.SUCCEEDED,
-                        None,
-                        completed,
-                        run_id=run_id,
-                    )
-                    await self._persist_trace(result, started_at)
-                    return result
-                result = self._build_result(
-                    context,
-                    goal,
-                    AgentRunStatus.FAILED,
-                    _ERROR_NO_DECISION,
-                    completed,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-
-            decision = AgentDecision.parse(raw_decision)
-            if decision is None:
-                # Unusable model output: stop without executing anything.
-                result = self._failed_at_decision_boundary(
-                    context,
-                    goal,
-                    completed,
-                    _ERROR_INVALID_DECISION,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-            if decision.skill_id not in catalog_by_id:
-                # Outside the trusted tenant's own catalog (unknown,
-                # cross-tenant, or deleted): fail closed, execute nothing.
-                result = self._failed_at_decision_boundary(
-                    context,
-                    goal,
-                    completed,
-                    _ERROR_SKILL_NOT_AVAILABLE,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-
-            try:
-                executed = await self.skill_execution_service.execute(
-                    context,
-                    principal,
-                    decision.skill_id,
-                    decision.tool_calls,
-                    decision.satisfied_preconditions,
-                    authorization,
-                    agent_run_id=run_id,
-                )
-            except NotFoundError:
-                # Deleted between listing and execution: indistinguishable
-                # from unavailable, and nothing executed.
-                result = self._failed_at_decision_boundary(
-                    context,
-                    goal,
-                    completed,
-                    _ERROR_SKILL_NOT_AVAILABLE,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-            except ValueError:
-                # Deep proposal validation is owned by the execution
-                # engine; its rejection means the decision was unusable.
-                # Nothing executed.
-                result = self._failed_at_decision_boundary(
-                    context,
-                    goal,
-                    completed,
-                    _ERROR_INVALID_DECISION,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-
-            completed.append(
-                AgentStepOutcome(
-                    sequence=sequence,
-                    skill_id=executed.skill_id,
-                    skill_name=executed.skill_name,
-                    status=executed.status,
-                    error_kind=executed.error_kind,
-                )
-            )
-
-            if executed.status is SkillExecutionStatus.APPROVAL_REQUIRED:
-                # Propagate the approval_id from the Skill layer so the
-                # caller (API, external orchestrator) can resume after
-                # human approval.
-                result = self._build_result(
-                    context,
-                    goal,
-                    AgentRunStatus.APPROVAL_REQUIRED,
-                    executed.error_kind,
-                    completed,
-                    run_id=run_id,
-                )
-                result.approval_id = executed.approval_id
-                await self._persist_trace(result, started_at)
-                return result
-            if executed.status is not SkillExecutionStatus.SUCCEEDED:
-                # ANY controlled failure stops the run immediately.
-                # There are no retries.
-                result = self._build_result(
-                    context,
-                    goal,
-                    AgentRunStatus.FAILED,
-                    executed.error_kind,
-                    completed,
-                    run_id=run_id,
-                )
-                await self._persist_trace(result, started_at)
-                return result
-
-        # The hard bound was reached without the provider ever declining.
-        # Fail closed rather than continuing autonomously.
-        result = self._build_result(
-            context,
-            goal,
-            AgentRunStatus.MAX_STEPS_REACHED,
-            _ERROR_MAX_STEPS_REACHED,
-            completed,
-            run_id=run_id,
+        run = _Run(
+            context, principal, authorization, str(uuid.uuid4()), goal, datetime.now(timezone.utc)
         )
-        await self._persist_trace(result, started_at)
-        return result
+        if not await self._enabled(context):
+            return self._result(run, _failed("agent_capability_unavailable"))
+        if not self._decision_enabled():
+            return await self._finish(run, _failed("agent_decision_unavailable"))
+        run.masked_goal = await self._mask(run, goal)
+        return await self._advance(run)
 
-    # -- internals -----------------------------------------------------
+    async def resume(
+        self,
+        context: TenantContext,
+        principal: AuthenticatedPrincipal,
+        run_id: str,
+        authorization: AuthorizationService,
+        *,
+        answer: Optional[str] = None,
+    ) -> AgentExecutionResult:
+        """Continue the caller's own run with an answer, or after somebody decided.
+
+        Raises ``NotFoundError`` for a run the caller did not start, ``SkillStateError`` when
+        it cannot continue now, and ``ValueError`` when the answer does not fit the pause.
+        """
+        if context is None or not context.is_valid:
+            raise ValueError("Invalid tenant context")
+        status, sealed = await self.run_repo.get_agent_run_state(
+            run_id, context.tenant_id, context.user_id
+        )
+        if sealed is None:
+            raise SkillStateError("This agent run is not waiting for anything.")
+        if not await self._enabled(context):
+            raise SkillStateError("The agent is switched off for this company.")
+        try:
+            run = _Run.restore(
+                self.encryption_service.decrypt(sealed), context, principal, authorization, run_id
+            )
+        except Exception as exc:
+            logger.warning("agent_run_state_unreadable run=%s", run_id)
+            raise SkillStateError(
+                "The stored values of this run cannot be read. Start it again."
+            ) from exc
+
+        answer = (answer or "").strip()
+        if status == AgentRunStatus.NEEDS_INPUT.value:
+            if not answer:
+                raise ValueError("An answer is needed to continue.")
+            run.history[-1]["answer"] = await self._mask(run, answer)
+            await self._claim(run)
+            return await self._advance(run)
+
+        if answer:
+            raise ValueError("This run waits for an approval, not for an answer.")
+        # The Skill engine decides whether it may continue, and lets only one caller through.
+        try:
+            executed = await self.skill_execution_service.resume_for_agent(
+                context, principal, run_id, authorization
+            )
+        except (NotFoundError, SkillStateError):
+            raise
+        except Exception:
+            await self._claim(run)
+            raise
+        await self._claim(run)
+        run.steps.pop()
+        return await self._advance(run, executed)
+
+    # ------------------------------------------------------------------
+    # The loop
+    # ------------------------------------------------------------------
+    async def _advance(
+        self, run: _Run, executed: Optional[SkillRun] = None
+    ) -> AgentExecutionResult:
+        try:
+            if executed is not None:
+                await self._observe(run, executed)
+            catalog = await self._catalog(run)
+            while len(run.steps) < MAX_AGENT_STEPS:
+                await self._turn(run, catalog)
+            raise _End(AgentRunStatus.MAX_STEPS_REACHED, "max_steps_reached")
+        except _End as end:
+            return await self._finish(run, end)
+        except Exception:
+            await self._finish(run, _failed("internal_error"))
+            raise
+
+    async def _catalog(self, run: _Run) -> Dict[str, Skill]:
+        """The Skills this person can run now."""
+        role = run.authorization.role_for(run.principal.user_id)
+        return {
+            skill.id: skill
+            for skill in await self.skill_service.list_skills(run.context)
+            if skill.published is not None
+            and skill.status is SkillStatus.ACTIVE
+            and (
+                not skill.published.definition.allowed_roles
+                or role in skill.published.definition.allowed_roles
+            )
+        }
+
+    async def _turn(self, run: _Run, catalog: Dict[str, Skill]) -> None:
+        """One decision, and the Skill run it leads to."""
+        decision = AgentDecision.parse(await self._ask_model(run, catalog))
+        if decision is None:
+            raise _failed("invalid_decision")
+        if decision.action == "finish":
+            if run.steps:
+                raise _End(AgentRunStatus.SUCCEEDED)
+            raise _failed("no_decision", "No skill of this company fits the request.")
+        if decision.action == "ask":
+            raise self._question(run, decision.question, [])
+
+        skill = catalog.get(decision.skill_id)
+        if skill is None:
+            # Unknown, of another company, or not for this person: nothing runs.
+            raise _failed("skill_not_available")
+        inputs = self._inputs(run, skill, decision)
+        if [skill.id, inputs] in run.started:
+            # The model has nothing new to do. Never repeat an action.
+            raise _End(AgentRunStatus.SUCCEEDED)
+        run.started.append([skill.id, inputs])
+        try:
+            executed = await self.skill_execution_service.run(
+                run.context,
+                run.principal,
+                skill.id,
+                inputs,
+                run.authorization,
+                agent_run_id=run.id,
+            )
+        except (NotFoundError, SkillStateError) as exc:
+            # Deleted or paused since the catalog was read.
+            raise _failed("skill_not_available") from exc
+        await self._observe(run, executed)
+
+    def _inputs(self, run: _Run, skill: Skill, decision: AgentDecision) -> Dict[str, Any]:
+        """The real input values, or a question about those that nobody gave."""
+        declared = {item.name: item for item in skill.published.definition.inputs}
+        given = {name: value for name, value in decision.inputs.items() if value not in (None, "")}
+        if given.keys() - declared.keys():
+            raise _failed("invalid_decision")
+        texts = run.texts()
+        asked = {name for name in declared if f"{skill.id}:{name}" in run.asked}
+        unclear = []
+        for name, value in list(given.items()):
+            item = declared[name]
+            if is_grounded(item, value, decision.evidence.get(name), texts, name in asked):
+                continue
+            del given[name]
+            if item.required or name not in asked:
+                unclear.append(name)
+        try:
+            inputs = coerce_inputs(
+                skill.published.definition,
+                {name: _reveal(value, run.private) for name, value in given.items()},
+            )
+        except SkillInputError as exc:
+            unclear += [name for name in exc.missing + exc.invalid if name not in unclear]
+        if not unclear:
+            return inputs
+        missing = [item for name, item in declared.items() if name in unclear]
+        run.asked += [f"{skill.id}:{name}" for name in unclear if name not in asked]
+        raise self._question(run, f"Please tell me: {'; '.join(map(_describe, missing))}.", missing)
+
+    def _question(self, run: _Run, question: str, missing: List[SkillInput]) -> _End:
+        if sum("question" in entry for entry in run.history) >= MAX_QUESTIONS:
+            return _failed("too_many_questions", "The request is still unclear. Start a new one.")
+        run.history.append({"question": question})
+        return _End(
+            AgentRunStatus.NEEDS_INPUT,
+            "needs_input",
+            question=_reveal(question, run.private),
+            missing=missing,
+        )
+
+    async def _observe(self, run: _Run, executed: SkillRun) -> None:
+        """Record what a Skill run did. Anything but success ends or pauses the Agent run."""
+        succeeded = executed.status is SkillExecutionStatus.SUCCEEDED
+        # A refusal and a pause carry no error kind of their own.
+        kind = None if succeeded else executed.error_kind or executed.status.value
+        run.steps.append(
+            AgentStepOutcome(
+                sequence=len(run.steps),
+                skill_id=executed.skill_id,
+                skill_name=executed.skill_name,
+                status=executed.status,
+                error_kind=kind,
+                run_id=executed.id,
+                reason=executed.reason,
+                inputs=executed.inputs,
+                outputs=executed.outputs,
+            )
+        )
+        if executed.status is SkillExecutionStatus.APPROVAL_REQUIRED:
+            raise _End(
+                AgentRunStatus.APPROVAL_REQUIRED,
+                kind,
+                executed.reason,
+                approval_id=executed.approval_id,
+            )
+        if not succeeded:
+            refused = executed.status is SkillExecutionStatus.REFUSED
+            raise _End(
+                AgentRunStatus.REFUSED if refused else AgentRunStatus.FAILED, kind, executed.reason
+            )
+        run.history.append(
+            {
+                "skill": executed.skill_name,
+                "status": executed.status.value,
+                "outputs": await self._mask(run, executed.outputs),
+            }
+        )
+
+    async def _ask_model(self, run: _Run, catalog: Dict[str, Skill]) -> Any:
+        if not self._decision_enabled():
+            raise _failed("agent_decision_unavailable")
+        # shortcut: the whole catalog goes into every prompt, preselect by the goal when
+        # companies have more skills than a small model can read (about 50).
+        snapshot = [
+            {
+                "id": skill.id,
+                "name": skill.name,
+                "purpose": skill.purpose,
+                "inputs": [
+                    item.model_dump(exclude_defaults=True) | {"type": item.type}
+                    for item in skill.published.definition.inputs
+                ],
+            }
+            for skill in catalog.values()
+        ]
+        try:
+            raw = await call_llm(
+                self.llm_provider.propose_skill, run.masked_goal, snapshot, run.history
+            )
+        except Exception as exc:
+            # A failed call can still be billed (#267). Anything but a provider error means
+            # the reply itself was unusable, for example one with null content.
+            await self._record_usage(run, succeeded=False)
+            logger.warning(
+                "agent_provider_failed tenant=%s reason=%s",
+                run.context.tenant_id,
+                type(exc).__name__,
+            )
+            if isinstance(exc, AiQuotaError):
+                raise _failed("agent_ai_limit_reached") from exc
+            if isinstance(exc, (LlmError, LlmConfigurationError)):
+                raise _failed("agent_provider_unavailable") from exc
+            raise _failed("invalid_decision") from exc
+        await self._record_usage(run)
+        return raw
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    async def _enabled(self, context: TenantContext) -> bool:
+        return self.capability_service is None or await self.capability_service.is_enabled(
+            context.tenant_id, "agent_execution"
+        )
 
     def _decision_enabled(self) -> bool:
-        """V1 gate: a decision capability must actually be configured.
-
-        Fails closed when no provider is wired, the wired provider does
-        not implement the optional ``SkillSelectingLlm`` capability, or
-        the provider declares itself not decision-capable (for example
-        the deterministic provider without a decision script): missing
-        collaborators can never widen Agent capability.
-        """
+        """Whether a provider that can choose Skills is really configured."""
         return (
             self.llm_provider is not None
             and isinstance(self.llm_provider, SkillSelectingLlm)
             and getattr(self.llm_provider, "skill_decision_capable", True)
         )
 
-    async def _record_usage(self, context, agent_run_id, succeeded=True) -> None:
-        """Record LLM usage if usage data is available (best effort).
+    async def _mask(self, run: _Run, value: Any) -> Any:
+        """Replace personal data in a text, or in every text of nested values."""
 
-        Reads the request-scoped usage ContextVars set by the provider:
-        the latest attempt's report first, falling back to the
-        last failed attempt's snapshot (a later attempt may fail
-        without provider usage data).  Deterministic provider with no
-        usage report creates no record.  Persistence failure is logged
-        and never raised.
-        """
+        def mask(item: Any) -> Any:
+            if isinstance(item, dict):
+                return {key: mask(inner) for key, inner in item.items()}
+            if isinstance(item, list):
+                return [mask(inner) for inner in item]
+            if isinstance(item, str):
+                return self.pii_guard.pseudonymize(item, run.private)
+            return item
+
+        return await run_in_threadpool(mask, value)
+
+    async def _claim(self, run: _Run) -> None:
+        if not await self.run_repo.claim_agent_run(run.id, run.context.tenant_id):
+            raise SkillStateError("This agent run is already being continued.")
+
+    async def _record_usage(self, run: _Run, succeeded: bool = True) -> None:
+        """Record LLM usage if the provider reported any (best effort)."""
         if self.observability_service is None:
             return
-        usage = _current_llm_usage.get()
-        if usage is None:
-            usage = _current_llm_failed_usage.get()
+        usage = _current_llm_usage.get() or _current_llm_failed_usage.get()
         if usage is None:
             return
         record = build_llm_usage_record(
             usage,
             call_type=LLM_CALL_TYPE_PROPOSE_SKILL,
             succeeded=succeeded,
-            tenant_id=context.tenant_id,
+            tenant_id=run.context.tenant_id,
             request_id=request_id_var.get(),
-            agent_run_id=agent_run_id,
-            principal_id=context.user_id,
+            agent_run_id=run.id,
+            principal_id=run.context.user_id,
         )
         await self.observability_service.record_llm_usage(record)
 
-    def _failed_at_decision_boundary(
-        self,
-        context: TenantContext,
-        goal: str,
-        completed: List[AgentStepOutcome],
-        error_kind: str,
-        *,
-        run_id: Optional[str] = None,
-    ) -> AgentExecutionResult:
-        """Terminal result for a run stopped BEFORE executing a Skill.
+    # ------------------------------------------------------------------
+    # Ends and pauses
+    # ------------------------------------------------------------------
+    async def _finish(self, run: _Run, end: _End) -> AgentExecutionResult:
+        if end.status in _WAITING:
+            if self.run_repo is not None and self.encryption_service is not None:
+                sealed, _ = self.encryption_service.encrypt(run.state())
+                await self.run_repo.create_agent_run_record(
+                    await self._record(run, end, completed_at=None), sealed
+                )
+                return self._result(run, end)
+            end = _failed(
+                "resume_unavailable",
+                "Runs that wait for a person require CONNECTOR_ENCRYPTION_KEY to be set.",
+            )
+        if self.observability_service is not None:
+            try:
+                await self.observability_service.record_agent_run(
+                    await self._record(run, end, completed_at=datetime.now(timezone.utc))
+                )
+            except Exception:
+                logger.warning("agent_run_trace_persistence_failed run_id=%s", run.id)
+        return self._result(run, end)
 
-        Used for unusable decisions and selections outside the trusted
-        catalog: no further Skill executes and the executed prefix is
-        preserved.
-        """
-        return self._build_result(
-            context,
-            goal,
-            AgentRunStatus.FAILED,
-            error_kind,
-            completed,
-            run_id=run_id,
+    async def _record(
+        self, run: _Run, end: _End, completed_at: Optional[datetime]
+    ) -> AgentRunRecord:
+        """What is stored in clear: no answers, reasons or outputs, and the goal masked."""
+        goal = await run_in_threadpool(self.pii_guard.sanitize, run.goal)
+        return AgentRunRecord(
+            id=run.id,
+            tenant_id=run.context.tenant_id,
+            principal_id=run.context.user_id,
+            goal=goal.sanitized_text,
+            status=end.status.value,
+            error_kind=end.error_kind,
+            steps=[
+                AgentRunRecordStep(
+                    sequence=step.sequence,
+                    skill_id=step.skill_id,
+                    skill_name=step.skill_name,
+                    status=step.status.value,
+                    error_kind=step.error_kind,
+                    run_id=step.run_id,
+                )
+                for step in run.steps
+            ],
+            created_at=run.started_at,
+            started_at=run.started_at,
+            completed_at=completed_at,
         )
 
     @staticmethod
-    def _build_result(
-        context: TenantContext,
-        goal: str,
-        status: AgentRunStatus,
-        error_kind: Optional[str],
-        steps: List[AgentStepOutcome],
-        *,
-        run_id: Optional[str] = None,
-    ) -> AgentExecutionResult:
-        """Assemble the structured run result.
-
-        ``principal_id`` is the authenticated user carried by the trusted
-        context, consistent with the other structured results.
-        """
+    def _result(run: _Run, end: _End) -> AgentExecutionResult:
         return AgentExecutionResult(
-            id=run_id or str(uuid.uuid4()),
-            tenant_id=context.tenant_id,
-            principal_id=context.user_id,
-            goal=goal,
-            status=status,
-            steps=steps,
-            error_kind=error_kind,
+            id=run.id,
+            tenant_id=run.context.tenant_id,
+            principal_id=run.context.user_id,
+            goal=run.goal,
+            status=end.status,
+            steps=list(run.steps),
+            error_kind=end.error_kind,
+            approval_id=end.approval_id,
+            reason=end.reason,
+            question=end.question,
+            missing_inputs=end.missing,
+            created_at=run.started_at,
         )
 
-    async def _persist_trace(
-        self,
-        result: AgentExecutionResult,
-        started_at: datetime,
-    ) -> None:
-        """Best-effort trace persistence from the service layer (Issue #143).
 
-        Every terminal outcome of ``run()`` is routed here. The record
-        includes ``started_at`` (captured before execution) and
-        ``completed_at`` (set to now). Persistence failure is logged and
-        never propagated — the business response is always returned.
-        """
-        if self.observability_service is None:
-            return
-        try:
-            completed_at = datetime.now(timezone.utc)
-            sanitized_goal = self.pii_guard.sanitize(result.goal).sanitized_text
-            trace = AgentRunRecord(
-                id=result.id,
-                tenant_id=result.tenant_id,
-                principal_id=result.principal_id,
-                goal=sanitized_goal,
-                status=result.status.value,
-                error_kind=result.error_kind,
-                steps=[
-                    AgentRunRecordStep(
-                        sequence=step.sequence,
-                        skill_id=step.skill_id,
-                        skill_name=step.skill_name,
-                        status=step.status.value,
-                        error_kind=step.error_kind,
-                    )
-                    for step in result.steps
-                ],
-                created_at=result.created_at,
-                started_at=started_at,
-                completed_at=completed_at,
-            )
-            await self.observability_service.record_agent_run(trace)
-        except Exception:
-            logger.warning("agent_run_trace_persistence_failed run_id=%s", result.id)
+# ----------------------------------------------------------------------
+# Is a value really from the person or an earlier result?
+# ----------------------------------------------------------------------
+# Also with separators: 1,000,000 or 10,00,000.
+_NUMBER = re.compile(r"(?<![\w.,-])-?(?:\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?:\.\d+)?")
+
+
+def is_grounded(
+    item: SkillInput, value: Any, evidence: Optional[str], texts: List[str], asked: bool
+) -> bool:
+    """Whether the model took ``value`` from ``texts`` instead of making it up.
+
+    Text and numbers have to stand there. A date, a choice and a yes or no may be a
+    translation of what was said ("yesterday"); then the quoted words have to stand there.
+    """
+    if item.type == "boolean":
+        words = ("yes", "true") if value in (True, "true") else ("no", "false")
+        if asked and any(_said(word, texts) for word in words):
+            return True
+    elif item.type == "number" and _as_number(value) is not None:
+        return any(
+            float(found.replace(",", "")) == _as_number(value)
+            for text in texts
+            for found in _NUMBER.findall(text)
+        )
+    elif _said(str(value), texts) or _said(str(value).replace("_", " "), texts):
+        return True
+    return item.type in ("boolean", "date", "choice") and _said(evidence or "", texts)
+
+
+def _as_number(value: Any) -> Optional[float]:
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _said(words: str, texts: List[str]) -> bool:
+    """Whole words, in this order. Case and spacing do not matter."""
+    wanted = " ".join(words.split()).casefold()
+    if not wanted:
+        return False
+    pattern = re.compile(rf"(?<!\w){re.escape(wanted)}(?!\w)")
+    return any(pattern.search(" ".join(text.split()).casefold()) for text in texts)
+
+
+def _reveal(value: Any, private: Dict[str, str]) -> Any:
+    """Put the real values back in place of their placeholders."""
+    if not isinstance(value, str):
+        return value
+    return re.sub(r"<[A-Z_]+_\d+>", lambda found: private.get(found[0], found[0]), value)
+
+
+def _describe(item: SkillInput) -> str:
+    kind = {
+        "number": "a number",
+        "date": "a date like 2026-01-31",
+        "boolean": "yes or no",
+        "choice": f"one of {', '.join(item.choices)}",
+    }.get(item.type)
+    return f"{item.label} ({kind})" if kind else item.label

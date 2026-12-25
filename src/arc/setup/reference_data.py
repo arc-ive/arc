@@ -12,7 +12,6 @@ Reference environment:
 - 17 memberships linking tenant users to their tenants
 - 2 connectors per tenant (GitHub + Slack)
 - 2 knowledge documents per tenant
-- 1 skill per tenant
 
 Each membership is seeded with its application role; the platform
 administrator carries the platform flag. An existing row is never changed.
@@ -116,35 +115,6 @@ _KNOWLEDGE_DOCUMENTS = [
     },
 ]
 
-# Skills per tenant.
-_SKILLS = [
-    {
-        "name": "Incident Response",
-        "purpose": "Coordinate incident response workflow for critical service disruptions",
-        "definition": {
-            "inputs": ["incident_description", "severity_level"],
-            "preconditions": ["user_has_incident_response_permission"],
-            "steps": [
-                "Validate incident severity and classification",
-                "Notify on-call engineering team",
-                "Create incident ticket and assign owner",
-                "Monitor resolution progress",
-                "Generate post-incident report",
-            ],
-            "constraints": [
-                "Must not modify production data directly",
-                "All actions must be logged for audit trail",
-            ],
-            "allowed_tools": ["check_service_health"],
-            "approval_required": False,
-            "expected_output": "Incident ticket created and team notified",
-            "failure_behavior": "Log error and escalate to platform administrator",
-            "risk": "medium",
-        },
-    },
-]
-
-
 # ---------------------------------------------------------------------------
 # SQL helpers
 # ---------------------------------------------------------------------------
@@ -245,34 +215,6 @@ def _insert_knowledge_sql(doc: dict) -> str:
         WHERE tenant_id = '{doc["tenant_id"]}'
           AND source = '{doc["source"]}'
           AND external_id = '{doc["external_id"]}'
-    )
-    """
-
-
-def _insert_skill_sql(skill: dict) -> str:
-    import json
-
-    safe_definition = json.dumps(skill["definition"]).replace("'", "''")
-    safe_purpose = skill["purpose"].replace("'", "''")
-    return f"""
-    INSERT INTO skills
-        (id, tenant_id, name, version, purpose, status,
-         definition, created_at, updated_at)
-    SELECT
-        '{skill["id"]}',
-        '{skill["tenant_id"]}',
-        '{skill["name"]}',
-        '1',
-        '{safe_purpose}',
-        'active',
-        '{safe_definition}'::jsonb,
-        NOW(),
-        NOW()
-    WHERE NOT EXISTS (
-        SELECT 1 FROM skills
-        WHERE tenant_id = '{skill["tenant_id"]}'
-          AND name = '{skill["name"]}'
-          AND version = '1'
     )
     """
 
@@ -383,19 +325,6 @@ async def seed_reference_data(conn: asyncpg.Connection, knowledge_service=None) 
                 }
                 await conn.execute(_insert_knowledge_sql(doc))
 
-    # 6. Skills (1 per tenant)
-    for tenant in _TENANTS:
-        tenant_slug = tenant["id"].replace("ref-", "")
-        for skill_def in _SKILLS:
-            skill = {
-                "id": f"ref-{tenant_slug}-{skill_def['name'].lower().replace(' ', '-')}",
-                "tenant_id": tenant["id"],
-                "name": skill_def["name"],
-                "purpose": skill_def["purpose"],
-                "definition": skill_def["definition"],
-            }
-            await conn.execute(_insert_skill_sql(skill))
-
 
 # ---------------------------------------------------------------------------
 # Reset helpers (development-only)
@@ -418,6 +347,7 @@ _RESET_TABLES = [
     "tenant_capabilities",
     "knowledge_documents",
     "connector_configs",
+    "skill_versions",
     "skills",
     # Join table (depends on users and tenants)
     "memberships",

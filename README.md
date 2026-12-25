@@ -40,20 +40,24 @@ ARC is a multi-tenant platform built around that gap. It has two halves:
   connectors, webhooks, PII redaction, approvals, audit and usage records.
 
 > [!NOTE]
-> ARC is under active development and is not hosted publicly yet. Today a person writes the skills; extracting them from a
-> company's data is the main work ahead. [The 13 modules](#the-13-modules) says what works now and what does not.
+> ARC is under active development and is not hosted publicly yet. It drafts skills from documents, and a person reviews and
+> publishes them; how well free models do that is not measured yet. [The 13 modules](#the-13-modules) says what works now
+> and what does not.
 
 ## Highlights
 
 | | |
 |---|---|
+| **Rules that keep their source** | Every rule extracted from a document quotes its exact words. A rule whose quote is not in the document is dropped, and when quoted words change, the skill is marked for review. |
+| **Nothing runs unreviewed** | Extraction writes drafts. A person sees each rule next to its source and publishes exactly the version they read. |
+| **The agent asks instead of guessing** | A value must stand in the request or in an earlier result; otherwise the agent asks. It continues the same run after an answer or an approval. |
 | **Tenant isolation** | The server builds the tenant context from the membership table and every query filters by it. A test matrix attacks one tenant from another across direct access, lists and search. |
 | **The model proposes, code authorizes** | Model output is never permission. Every action passes one gate that checks permission, policy, approval and input before anything runs, and writes an audit record. |
 | **Approvals that cannot be reused** | An approval is bound to a digest of the exact arguments, needs a second person and works once. |
 | **Answers with sources** | Vector and full-text search are fused, and an answer cites the documents it used. When nothing relevant is found, the model is not called. |
 | **PII masked before storage** | Names, emails, phone numbers, card numbers, credentials and more are masked before text is stored, embedded or put in a prompt, and in questions before a model sees them. If masking fails, the operation fails. |
 | **Reliable webhooks** | HMAC signatures with a replay window, idempotency, retries with exponential backoff, and a dead-letter state. |
-| **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example JWT secret. |
+| **Fails closed** | Outside development, ARC refuses to start on fake AI providers or the example secrets. |
 | **Runs offline** | The whole stack starts on a laptop with local stand-ins for the AI providers: no key and no network. |
 
 ## Public demo
@@ -81,6 +85,10 @@ cd frontend && npm ci && npm run dev
 
 The first build downloads a language model of about 400 MB. Open the web app and pick a demo person: development mode
 creates four demo companies and signs you in without a password, so never expose it beyond your own machine.
+
+**Run a procedure.** Acme Technologies starts with five published skills: hardware refund, pricing exception, client
+escalation, employee onboarding and engineering incident. Open Skills, or read their rules in
+[`demo/knowledge`](demo/knowledge).
 
 **Give a demo company something to know** (seven policies and guides; needs Python 3.10+, no packages):
 
@@ -136,7 +144,7 @@ ARC is planned as one product of thirteen modules. The status describes the code
 | 9 | Incident response | Early | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | Early | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Planned | | Self-serve setup, checklist, time to first value |
-| 12 | **Company Brain** | Partial | Document knowledge, hand-written skills, bounded agent, approvals | Extracting processes and rules, conflict and staleness detection, history |
+| 12 | **Company Brain** | Partial | Draft skills extracted with exact quotes, review, versions, runs with checks, exceptions and approvals, an agent that asks, conflict and staleness detection | Measured quality with real models, more sources |
 | 13 | Public case study | Planned | | Runbook: architecture, integrations, failures, lessons, metrics |
 
 The product, its users and the rules that do not bend are described in [`docs/PRODUCT.md`](docs/PRODUCT.md).
@@ -146,6 +154,8 @@ The product, its users and the rules that do not bend are described in [`docs/PR
 ```text
 connect or upload ─► mask PII ─► chunk + embed ─► store ─► hybrid search ─► approved context ─► cited answer
 
+documents ─► draft skill, every rule with its quote ─► a person reviews and publishes ─► skill
+
 request ─► agent (at most 3 steps) ─► skill ─► tool gate ─► tool ─► audit record
                                                   │
                                                   └─► needs approval ─► a second person decides ─► runs once
@@ -153,8 +163,8 @@ request ─► agent (at most 3 steps) ─► skill ─► tool gate ─► tool
 
 The backend is one FastAPI application on Postgres with pgvector, and the web app is React. A skill can call three tools
 today. `post_channel_message` really posts to Slack; `grant_temporary_access` and `check_service_health` are simulated,
-and exist to exercise the approval path. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI
-boundaries and the known limits.
+and exist to exercise the approval path. A development start adds a simulated `open_task` for the demo skills.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI boundaries and the known limits.
 
 ## Evaluation
 
@@ -165,6 +175,9 @@ boundaries and the known limits.
   A model 430 MB smaller found 77 and was rejected ([report](docs/evaluation/PII_SPACY_MODEL.md)).
 - **Retrieval thresholds:** ARC ships no default relevance floor, because a good value depends on the documents
   ([how to measure yours](docs/evaluation/RELEVANCE_FLOOR.md)).
+- **Procedures:** 21 cases check what the five demo skills decide: done, refused with the right reason, approval needed,
+  exception applied. The same cases as plain sentences run against a real model with
+  `CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_AI_TOKEN=... pytest -s tests/evaluation/test_demo_skills.py`.
 - **Not measured yet:** the quality of answers and agent decisions with a real language model. No claim is made about it.
 
 ## Repository layout
@@ -200,12 +213,12 @@ scripts/              Measurement scripts
 ## Project status
 
 ARC began as a four-person project. Since December 2026 it has one maintainer, who has cleaned up the repository and set
-its direction around the thirteen modules. The foundation works: tenants, roles, knowledge, cited answers, skills,
-approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
+its direction around the thirteen modules. The foundation works: tenants isolated by the database itself, roles,
+knowledge, cited answers, skills drafted from documents and run by an agent, approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
 
 - a hosted version, with migrations, backups and rollback;
-- enterprise sign-in and isolation enforced by the database itself;
-- skills extracted from a company's own data, and measured results with real models.
+- enterprise sign-in and permissions per document;
+- connectors for the systems companies use most, and measured results with real models.
 
 ## Contributing
 

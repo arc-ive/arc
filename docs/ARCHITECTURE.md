@@ -26,11 +26,30 @@ question -> mask PII -> vector + full-text search, fused -> relevance floor -> A
 
 A question and an agent goal are masked by the same guard as documents before a model or the embedder sees them; the person gets their own words back. Answers and embeddings come from one of: a local fake (development), Cloudflare Workers AI, or OpenRouter with OpenAI embeddings. Vectors have 1024 numbers. A job that runs at start and every hour indexes any document that has no chunks from the current embedding model. A used-up AI allowance answers `429` with the reset time, and an agent run ends with `agent_ai_limit_reached`.
 
+## From document to skill
+
+```text
+document ids -> job -> split at headings -> model: which procedures? -> model: rules of one procedure (simple JSON)
+  -> code: check every quote, compile to SkillDefinition -> draft -> compare with other skills and documents
+```
+
+- The document and the model are both untrusted. The model only fills in data; the company, the tool catalog and publishing are outside its reach. All prompts are in `services/skill_extraction_prompts.py`.
+- `services/skill_compiler.py` turns the simple JSON into the skill format. A reply that does not fit gets one repair with the error.
+- A rule whose quote is not in the stored text (only whitespace may differ) is dropped and counted, never repaired. If other rules need it, if nothing is left, or if an action would lose its check or approval, no draft is saved and the job result says why (`problems`).
+- Tickets and messages are read as one set. A pattern needs quotes from three of them, and its title says it was observed, not written.
+- An existing skill with the same name or mostly the same quotes gets a new draft version. A person's draft is never overwritten. Document versions already read are skipped, so asking again is free, and a job that hits the daily AI limit goes on where it stopped.
+- `KnowledgeService` is the one place that notices a source change: before a document changes, is archived or is deleted, it flags each skill whose quoted words disappear. The earlier text stays in `knowledge_document_versions`.
+- Contradictions: a cheap check (shared words, different numbers or a "not") picks at most eight pairs, one model call judges them, and `skill_conflicts` keeps both quotes until a person resolves it.
+
 ## From intent to action
 
 ```text
 Agent (at most 3 steps) -> SkillExecutionService -> ToolExecutionService -> tool
 ```
+
+- The agent masks the goal, shows the model each runnable skill with its inputs, and gets back a skill with values, a question or "finished". Code checks that text and numbers stand in the person's words or an earlier result; a date, a choice or a yes needs words quoted from there. What is missing is asked, never guessed. Real values replace the placeholders only in the inputs of a skill.
+- `SkillExecutionService` runs the published version step by step: it compares values and fills texts, and never evaluates code. The run is stored as failed before the first step, so a crash never looks like success.
+- A run that waits for a person keeps its values encrypted, and exactly one request can continue it.
 
 `ToolExecutionService` is the only place an action happens. It checks permission, policy, approval and input, then executes and writes the audit record. An approval is bound to a digest of the exact arguments, needs a second person and works once. See [capabilities](capabilities/).
 

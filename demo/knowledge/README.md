@@ -45,6 +45,15 @@ pretending to be a capability.
 existing reference tenant (`ref-acme-technologies`), so these documents
 load into the environment `scripts/dev_reset.py` already creates.
 
+## Documents of the demo skills
+
+`refund-policy.md`, `pricing-policy.md`, `customer-escalation.md`,
+`starter-checklist.md` and `engineering-incident.md` are loaded when ARC
+starts in development, together with the five skills that quote them
+(`src/arc/setup/demo_skills.py`). A test checks every quote, so change a
+sentence here and there together. After `scripts/dev_reset.py`, restart
+ARC to get them back.
+
 ## Loading
 
 ```bash

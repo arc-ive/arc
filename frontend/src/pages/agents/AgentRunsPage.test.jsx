@@ -5,10 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const mockRunAgent = vi.fn()
+const mockResume = vi.fn()
 const mockListAgentRuns = vi.fn()
 const mockGetAgentRun = vi.fn()
 vi.mock('../../api/endpoints/agent.js', () => ({
   runAgent: (...a) => mockRunAgent(...a),
+  resumeAgentRun: (...a) => mockResume(...a),
   listAgentRuns: (...a) => mockListAgentRuns(...a),
   getAgentRun: (...a) => mockGetAgentRun(...a),
 }))
@@ -97,6 +99,28 @@ describe('AgentRunsPage', () => {
     expect(screen.queryByText(/agent_decision_unavailable/)).not.toBeInTheDocument()
     expect(screen.getByText('Succeeded')).toBeInTheDocument()
     expect(mockListAgentRuns).toHaveBeenCalledWith('t-1', { offset: 0 })
+  })
+
+  it('asks for the missing inputs and sends them back as words', async () => {
+    const user = userEvent.setup()
+    mockRunAgent.mockResolvedValue({
+      id: 'run-4',
+      status: 'needs_input',
+      question: 'What is the order number?',
+      missing_inputs: [{ name: 'order', label: 'Order number', type: 'text', required: true }],
+      steps: [],
+    })
+    mockResume.mockResolvedValue({ id: 'run-4', status: 'refused', reason: 'Too late.', steps: [] })
+    renderPage()
+
+    await user.type(screen.getByLabelText(/goal/i), 'refund it')
+    await user.click(screen.getByRole('button', { name: /start agent run/i }))
+    await user.type(await screen.findByLabelText(/order number/i, { selector: 'input' }), 'A-7')
+    await user.click(screen.getByRole('button', { name: 'Answer' }))
+
+    expect(mockResume).toHaveBeenCalledWith('t-1', 'run-4', 'Order number: A-7')
+    expect(await screen.findByText('Too late.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('starts an agent run through the real endpoint and shows the outcome', async () => {

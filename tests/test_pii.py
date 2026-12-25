@@ -706,3 +706,37 @@ class TestCredentialDetection:
             service.sanitize(f"token: {secret}")
 
         assert secret not in str(excinfo.value)
+
+
+def test_pseudonyms_are_numbered_stable_and_reversible():
+    guard, known = PiiGuardService(), {}
+    first = guard.pseudonymize("Write to a.b@example.com and c.d@example.com", known)
+    assert first == "Write to <EMAIL_ADDRESS_1> and <EMAIL_ADDRESS_2>"
+    assert guard.pseudonymize("Again c.d@example.com", known) == "Again <EMAIL_ADDRESS_2>"
+    assert known == {"<EMAIL_ADDRESS_1>": "a.b@example.com", "<EMAIL_ADDRESS_2>": "c.d@example.com"}
+
+
+def test_pseudonymize_fails_closed():
+    class Broken:
+        def analyze(self, **kwargs):
+            raise RuntimeError("model missing")
+
+    with pytest.raises(PiiGuardError):
+        PiiGuardService(analyzer_engine=Broken()).pseudonymize("text", {})
+
+
+def test_debug_logging_does_not_show_the_text_being_cleaned(monkeypatch):
+    import logging
+
+    from arc.observability_logging import configure_observability_logging
+
+    root, level = logging.getLogger(), logging.getLogger().level
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+    try:
+        configure_observability_logging()
+        assert root.level == logging.DEBUG
+        assert not logging.getLogger("presidio-analyzer").isEnabledFor(logging.DEBUG)
+        assert not logging.getLogger("presidio-anonymizer").isEnabledFor(logging.DEBUG)
+    finally:
+        root.setLevel(level)

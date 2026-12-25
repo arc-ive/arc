@@ -28,8 +28,24 @@ handlers, or a reference to `ToolExecutionService`. Every action it can
 cause flows through a Skill. This is enforced by construction — the
 module imports neither.
 
-Bounded outcomes: `succeeded`, `failed`, `approval_required`,
-`max_steps_reached`. All are structured 200 responses.
+Bounded outcomes: `succeeded`, `refused` (a company rule or a person said
+no), `failed`, `approval_required`, `needs_input`, `max_steps_reached`. All
+are structured 200 responses.
+
+**It asks instead of guessing.** A value for a skill has to stand in the
+person's words or in an earlier result. For a date, a choice or a yes or no
+the model must quote the words it read it from. Anything else becomes a
+question (`needs_input`), at most five per run.
+
+**It goes on after a pause.** An answer or a decided approval continues the
+same run, from the server's own encrypted record, only for the person who
+started it, and only once.
+
+**It never sees personal data.** The model gets numbered placeholders such as
+`<PERSON_1>`. The real values are put back only in the inputs of the skill.
+
+Known limit: that quoted words are really there is checked, that the model
+understood them correctly is not. The run shows the values it used.
 
 The Agent requires a decision-capable LLM. The deterministic provider
 declares itself not decision-capable, so agent runs fail closed with

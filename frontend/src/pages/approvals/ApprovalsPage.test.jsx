@@ -226,6 +226,7 @@ describe('spending an approved request', () => {
     ...APPROVED,
     tool_name: 'skill:refund-flow',
     skill_id: 'skill-1',
+    run_id: 'run-1',
     input_summary: 'grant_temporary_access justification=INC-1',
   }
 
@@ -240,17 +241,14 @@ describe('spending an approved request', () => {
     await user.click(screen.getByRole('button', { name: /run it now/i }))
 
     await waitFor(() =>
-      expect(mockPost).toHaveBeenCalledWith('/tenants/t-123/skills/skill-1/resume', {
-        approval_id: 'appr-run-1',
-      }),
+      expect(mockPost).toHaveBeenCalledWith('/tenants/t-123/skill-runs/run-1/resume'),
     )
     expect(mockExecuteTool).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('resumes through the agent route for someone without skill:execute', async () => {
-    mockCan.mockImplementation((p) => p === 'agent:execute')
-    mockListApprovals.mockResolvedValue([{ ...APPROVED, skill_id: 'skill-1' }])
+  it('resumes the agent run when the approval has both ids', async () => {
+    mockListApprovals.mockResolvedValue([{ ...SKILL_APPROVAL, agent_run_id: 'agent-1' }])
     mockPost.mockResolvedValue({ data: { status: 'succeeded' } })
     const user = userEvent.setup()
     renderWithProviders()
@@ -260,10 +258,37 @@ describe('spending an approved request', () => {
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith('/agent/runs/resume', {
         tenant_id: 't-123',
-        approval_id: 'appr-run-1',
+        run_id: 'agent-1',
       }),
     )
-    expect(mockExecuteTool).not.toHaveBeenCalled()
+    expect(mockPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('links to the question when the agent needs input after resuming', async () => {
+    mockListApprovals.mockResolvedValue([{ ...SKILL_APPROVAL, agent_run_id: 'agent-1' }])
+    mockPost.mockResolvedValue({ data: { status: 'needs_input', question: 'Which order?' } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('link', { name: 'Answer it' })).toHaveAttribute(
+      'href',
+      '/app/t/t-123/agents',
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a refused resume as an answer, not an error', async () => {
+    mockListApprovals.mockResolvedValue([SKILL_APPROVAL])
+    mockPost.mockResolvedValue({ data: { status: 'refused', reason: 'Too late to refund.' } })
+    const user = userEvent.setup()
+    renderWithProviders()
+
+    await user.click(await screen.findByRole('button', { name: /run it now/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Too late to refund.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it.each([
