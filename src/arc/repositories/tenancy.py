@@ -11,6 +11,7 @@ from typing import List, Tuple
 from arc.db.connection import ArcDatabase, NotFoundError
 from arc.domain.models import Membership, Tenant, User
 from arc.repositories import DEFAULT_LIST_LIMIT
+from arc.security.models import ApplicationRole
 
 
 class PostgreSQLTenantRepository:
@@ -216,6 +217,16 @@ class PostgreSQLMembershipRepository:
     async def remove_membership_preserving_last_owner(self, user_id: str, tenant_id: str) -> str:
         """Atomic removal that never leaves a tenant ownerless."""
         return await self.db.remove_membership_preserving_last_owner(user_id, tenant_id)
+
+    async def set_application_role(
+        self, user_id: str, tenant_id: str, role: ApplicationRole
+    ) -> str:
+        """Atomic role change that keeps a company administrator."""
+        return await self.db.set_application_role(user_id, tenant_id, role)
+
+    async def get_application_roles(self, tenant_id: str, user_ids: list) -> dict:
+        """Map user ids to their application role in one tenant."""
+        return await self.db.get_application_roles(tenant_id, user_ids)
 
     async def exists(self, user_id: str, tenant_id: str) -> bool:
         """Check if membership exists."""

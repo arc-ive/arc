@@ -11,7 +11,7 @@ rate limit -> CSRF -> telemetry -> sign-in (session cookie, else bearer JWT)
 ```
 
 - `TenantContext` is built by the server from the membership table. A tenant id in a path must match it; one in a body is never trusted.
-- Membership role (owner, member, viewer) and application role (what you may do) are separate. Permissions live in `security/authorization.py` and deny by default.
+- Membership role (owner, member, viewer) and application role (what you may do) are separate. The application role is stored on each membership, so it differs per company; platform administrator is a flag on the user. Permissions live in `security/authorization.py` and deny by default.
 - Services are wired by hand in `src/arc/app.py`. At start the app applies the files in `src/arc/db/migrations/` that a database does not have yet, each in its own transaction.
 
 ## From document to answer

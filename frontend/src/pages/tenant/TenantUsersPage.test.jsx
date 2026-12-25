@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -11,6 +11,7 @@ vi.mock('../../api/client.js', () => ({
 vi.mock('../../api/endpoints/memberships.js', () => ({
   createTenantMembership: vi.fn(),
   deleteTenantMembership: vi.fn(),
+  setTenantMemberRole: vi.fn(),
 }))
 
 vi.mock('../../api/endpoints/users.js', () => ({
@@ -21,7 +22,8 @@ vi.mock('../../api/errors.js', () => ({
   errorMessage: (err) => err?.message || 'Unknown error',
 }))
 
-vi.mock('../../lib/format.js', () => ({
+vi.mock('../../lib/format.js', async (importOriginal) => ({
+  ...(await importOriginal()),
   formatDate: (date) => new Date(date).toLocaleDateString(),
 }))
 
@@ -36,6 +38,8 @@ vi.mock('../../auth/capabilities.js', () => ({
 }))
 
 import { TenantUsersPage } from './TenantUsersPage.jsx'
+import { setTenantMemberRole } from '../../api/endpoints/memberships.js'
+import { getTenantUsers } from '../../api/endpoints/users.js'
 
 function renderWithProviders(ui) {
   const queryClient = new QueryClient({
@@ -84,6 +88,31 @@ describe('TenantUsersPage', () => {
     expect(
       await screen.findByText(/nobody has been given access to this workspace/i),
     ).toBeInTheDocument()
+  })
+
+  it('changes a role and shows why the server refused', async () => {
+    getTenantUsers.mockResolvedValueOnce({
+      items: [
+        {
+          id: 'u-1',
+          username: 'Ada',
+          email: 'ada@example.com',
+          status: 'active',
+          application_role: 'company_administrator',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      total: 1,
+    })
+    setTenantMemberRole.mockRejectedValue(new Error('You cannot change your own role.'))
+    renderWithProviders(<TenantUsersPage />)
+
+    const picker = await screen.findByLabelText('Role for Ada')
+    expect(picker).toHaveValue('company_administrator')
+    fireEvent.change(picker, { target: { value: 'employee' } })
+
+    expect(await screen.findByText('You cannot change your own role.')).toBeInTheDocument()
+    expect(setTenantMemberRole).toHaveBeenCalledWith('t-123', 'u-1', 'employee')
   })
 
   it('shows Add member button', async () => {

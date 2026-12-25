@@ -389,6 +389,13 @@ class Application:
         if is_development():
             await self._seed_reference_data()
 
+        # The first platform administrator. Google sign-in then links them by email.
+        admin_email = os.getenv("PLATFORM_ADMIN_EMAIL", "").strip()
+        if admin_email:
+            if "@" not in admin_email:
+                raise RuntimeError("PLATFORM_ADMIN_EMAIL is not an email address")
+            await self.db.ensure_platform_admin(admin_email)
+
         # Register services in app context
         from arc.api.context import app_context
 
