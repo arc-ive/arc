@@ -7,6 +7,8 @@ ARC moves from a team project to a single maintainer.
 ### Added
 
 - A public demo build of the web app: recorded from a running ARC, read-only, hosted as static files.
+- A front page for the public site: a scroll-driven refund procedure, safety rules to try, and the module status read from
+  the README.
 
 ### Security
 

@@ -28,7 +28,7 @@
 
 @media (max-width: 899px) {
   .start { grid-template-columns: minmax(0, 1fr); }
-  .start-field { padding: 1.25rem 1.25rem 2.4rem; gap: 2.6rem; }
-  .start-people button { padding: 1.3rem 4rem 1.3rem 1.25rem; }
+  .start-field { padding: 1.25rem 1.25rem 1.6rem; gap: 1.8rem; }
+  .start-people button { padding: 1rem 4rem 1rem 1.25rem; }
   .start-people svg { right: 1.25rem; }
 }

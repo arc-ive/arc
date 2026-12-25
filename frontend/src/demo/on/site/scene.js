@@ -62,6 +62,8 @@ export function startScene(section) {
     const reached = Math.min(3, Math.max(0, p < 7 ? now.first : now.second))
     const camera = phone ? room - mixStep(size.steps, reached) : 0
     stack.style.transform = move(0, camera)
+    // Until the last sentence has its step they pass over each other; then each step lies on the next.
+    stack.toggleAttribute('data-joined', now.open[3] === 1)
     sheet.style.transform = move(0, now.sheet * size.height * 1.15 + room)
 
     steps.forEach((step, i) => {
@@ -70,7 +72,8 @@ export function startScene(section) {
       const rest = i === 0 ? 1 : now.rest
       step.style.transform = move(0, spread)
       step.style.opacity = rest
-      bodies[i].style.clipPath = lift === 1 ? 'none' : `inset(0 ${((1 - lift) * 100).toFixed(2)}% -1em 0)`
+      const open = now.open[i]
+      bodies[i].style.clipPath = open === 1 ? 'none' : `inset(0 ${((1 - open) * 100).toFixed(2)}% -1em 0)`
       const { x, y } = size.toSlot[i]
       const hop = Math.sin(lift * Math.PI) * em * 0.8
       strips[i].style.transform = move(x * (1 - lift) + hop, (y + room - camera - spread) * (1 - lift) - hop)

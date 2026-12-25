@@ -53,10 +53,12 @@ export function sceneAt(p, opening = 1) {
     settle: ease(span(p, 0, 0.75)),
     strokes: STROKES.map((at) => (at ? span(p, ...at) : ease(opening))),
     pen: { stroke, travel, away: ease(span(p, 2.12, 2.4)) },
-    // The sentences leave the sheet one after another; the sheet itself comes back for the refusal.
-    lift: STROKES.map((_, i) => ease(span(p, 2.3 + i * 0.1, 2.75 + i * 0.1)) * (i === 0 ? 1 - back : 1)),
-    sheet: ease(span(p, 2.6, 3.1)) - back,
-    gap: 1 - ease(span(p, 3, 3.25)),
+    // The sentences leave the sheet one after another and the sheet falls away. Then each gets its step,
+    // and the steps close up. For the refusal the first sentence goes back to its sheet.
+    lift: STROKES.map((_, i) => ease(span(p, 2.25 + i * 0.07, 2.6 + i * 0.07)) * (i === 0 ? 1 - back : 1)),
+    sheet: ease(span(p, 2.4, 2.85)) - back,
+    open: STROKES.map((_, i) => ease(span(p, 2.75 + i * 0.07, 2.98 + i * 0.07)) - (i === 0 ? ease(span(p, 7.3, 7.5)) : 0)),
+    gap: 1 - ease(span(p, 3.1, 3.3)),
     rest: 1 - ease(span(p, 7.25, 7.5)),
     run: ease(span(p, 3.35, 3.75)),
     // Which step each request stands at: -1 is above the first, 4 below the last.

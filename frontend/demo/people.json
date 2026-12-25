@@ -3,7 +3,7 @@
     "id": "admin",
     "userId": "ref-acme-technologies-company-admin",
     "title": "Company administrator",
-    "description": "Runs Acme Technologies in Arc: people, sources, skills and approvals."
+    "description": "Runs Acme Technologies in ARC: people, sources, skills and approvals."
   },
   {
     "id": "operations",
@@ -21,6 +21,6 @@
     "id": "platform",
     "userId": "ref-platform-admin",
     "title": "Platform administrator",
-    "description": "Runs Arc itself, with no access to what companies store in it."
+    "description": "Runs ARC itself, with no access to what companies store in it."
   }
 ]

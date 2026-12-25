@@ -165,9 +165,9 @@ h1 { font-size: min(5.3vw, 11.4svh, 6.6rem); line-height: 1.07; }
 .strip { position: absolute; left: 7.23em; right: 0; top: 1.3em; white-space: nowrap; }
 
 /* Each step lies on the next, so its tab and the stamp stay in sight. */
-.step:nth-child(1) { z-index: 4; }
-.step:nth-child(2) { z-index: 3; }
-.step:nth-child(3) { z-index: 2; }
+[data-joined] .step:nth-child(1) { z-index: 4; }
+[data-joined] .step:nth-child(2) { z-index: 3; }
+[data-joined] .step:nth-child(3) { z-index: 2; }
 
 [data-past~='check'] [data-kind='check'] .step-result,
 [data-past~='decide'] [data-kind='decide'] .step-result,
@@ -210,7 +210,7 @@ h1 { font-size: min(5.3vw, 11.4svh, 6.6rem); line-height: 1.07; }
 .cap-tool { --at: 3; }
 .cap > p { font: 400 min(3.45vw, 6.4svh, 4.6rem)/1.04 var(--site-display); letter-spacing: -0.02em; text-wrap: balance; }
 .cap-mark > p, .cap-build > p { font-size: min(4.1vw, 8svh, 5rem); }
-.cap small { display: block; max-width: 22em; margin-top: 1em; font-size: clamp(1.05rem, 1.45vw, 1.6rem); font-weight: 500; line-height: 1.35; }
+.cap small { display: block; max-width: 22em; margin-top: 1em; font-size: clamp(1.05rem, 1.45vw, 1.6rem); font-weight: 500; line-height: 1.35; text-wrap: balance; }
 .cap code { padding: 0.1em 0.45em 0.15em; margin-right: 0.35em; background: var(--site-ink); color: var(--site-paper); font-size: 0.9em; }
 .cap-ink { color: var(--site-ink); }
 [data-act='mark'] .cap-mark, [data-act='build'] .cap-build, [data-act='arrive'] .cap-arrive,
@@ -277,7 +277,8 @@ h1 { font-size: min(5.3vw, 11.4svh, 6.6rem); line-height: 1.07; }
 /* --- What ARC will not do ----------------------------------------- */
 
 h2 { font-size: min(9.6vw, clamp(2.6rem, 6vw, 6.6rem)); line-height: 1.02; }
-.lead { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.5rem 4vw; align-items: end; padding: 7rem var(--edge) 3.5rem; }
+.lead { display: grid; grid-template-columns: 2.1fr 1fr; gap: 1.5rem 4vw; align-items: end; padding: 7rem var(--edge) 3.5rem; }
+.lead h2 { text-wrap: wrap; }
 .lead p { max-width: 30em; font-size: clamp(1.05rem, 1.3vw, 1.35rem); }
 .safety { background: var(--site-paper); }
 
