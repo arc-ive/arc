@@ -57,6 +57,7 @@ Model, embedding, PII and key-fetch calls are blocking libraries, so they always
 
 ## Known limits
 
+- Under row-level security Postgres filters with an index only for leakproof operators such as `=` and `<`, not `@@` or `->>`. Migration 0002 shows two ways around it.
 - Row-level security catches a query that forgot its tenant filter. It does not contain SQL injection, because the connection that runs a query can also change its scope.
 - The scope belongs to a database session, so a connection pooler in front of Postgres must use session mode.
 - Rate limits are counted per process, so run one API process until that changes.

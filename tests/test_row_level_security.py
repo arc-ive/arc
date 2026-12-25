@@ -305,6 +305,11 @@ async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, mon
             seen[event_id] = await _fetch(database, everything, tenants)
 
     class Chunks(PostgreSQLKnowledgeChunkRepository):
+        async def documents_without_chunks(self, embedding_model):
+            # Other tests leave documents behind in this database.
+            found = await super().documents_without_chunks(embedding_model)
+            return [document for document in found if document.tenant_id in tenants]
+
         async def index_document(self, document, *args):
             await super().index_document(document, *args)
             seen[document.id] = await _fetch(
@@ -326,6 +331,8 @@ async def test_jobs_and_sweeps_run_in_the_scope_of_their_tenant(db, tenants, mon
         seen["platform"] = await _fetch(database, everything, tenants)
 
     monkeypatch.setattr("arc.services.webhook_pipeline._get_configured_tenant_ids", lambda: tenants)
+    async with db._connection_pool.acquire() as conn:
+        await conn.execute("DELETE FROM jobs")
     jobs = JobService(PostgreSQLJobRepository(database))
     jobs.register("rls_company", company)
     jobs.register("rls_platform", platform)
