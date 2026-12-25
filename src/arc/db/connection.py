@@ -438,6 +438,12 @@ class ArcDatabase:
     async def ensure_platform_admin(self, email: str) -> None:
         """Make sure this email has a user with the platform flag. Never removes it."""
         async with self.transaction() as conn:
+            # Sign-in ignores the case of an email, so this must too.
+            updated = await conn.execute(
+                "UPDATE users SET is_platform_admin = TRUE WHERE LOWER(email) = LOWER($1)", email
+            )
+            if updated != "UPDATE 0":
+                return
             await conn.execute(
                 """
                 INSERT INTO users (id, email, is_platform_admin)

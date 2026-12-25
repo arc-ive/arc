@@ -149,13 +149,15 @@ async def test_platform_administrator_has_no_automatic_customer_access(
 
 async def test_platform_admin_email_is_provisioned_once(db, monkeypatch):
     email = f"{_id('first')}@example.com"
-    monkeypatch.setenv("PLATFORM_ADMIN_EMAIL", email)
-    for _ in range(2):
+    for spelling in (email, email.upper()):
+        monkeypatch.setenv("PLATFORM_ADMIN_EMAIL", spelling)
         with TestClient(app):
             pass
 
     async with db.transaction() as conn:
-        rows = await conn.fetch("SELECT is_platform_admin FROM users WHERE email = $1", email)
+        rows = await conn.fetch(
+            "SELECT is_platform_admin FROM users WHERE LOWER(email) = $1", email
+        )
     assert [row["is_platform_admin"] for row in rows] == [True]
 
 
