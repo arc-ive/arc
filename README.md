@@ -203,12 +203,12 @@ scripts/              Measurement scripts
 ## Project status
 
 ARC began as a four-person project. Since December 2026 it has one maintainer, who has cleaned up the repository and set
-its direction around the thirteen modules. The foundation works: tenants, roles, knowledge, cited answers, skills,
-approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
+its direction around the thirteen modules. The foundation works: tenants isolated by the database itself, roles,
+knowledge, cited answers, skills drafted from documents and run by an agent, approvals, webhooks and usage records. What ARC still lacks is what makes it a product:
 
 - a hosted version, with migrations, backups and rollback;
-- enterprise sign-in and isolation enforced by the database itself;
-- skills extracted from a company's own data, and measured results with real models.
+- enterprise sign-in and permissions per document;
+- connectors for the systems companies use most, and measured results with real models.
 
 ## Contributing
 
