@@ -43,3 +43,11 @@ CREATE INDEX skill_execution_records_recent ON skill_execution_records (tenant_i
 
 -- A repeated webhook must see what the first attempt returned, not only that it happened.
 ALTER TABLE tool_execution_records ADD COLUMN encrypted_output BYTEA;
+
+-- An agent run can wait for an answer or an approval. What it needs to go on is encrypted.
+ALTER TABLE agent_run_records ADD COLUMN encrypted_state BYTEA;
+ALTER TABLE agent_run_records DROP CONSTRAINT ck_agent_run_records_status;
+ALTER TABLE agent_run_records ADD CONSTRAINT ck_agent_run_records_status CHECK (
+    status IN ('succeeded', 'refused', 'failed', 'approval_required', 'needs_input',
+               'max_steps_reached')
+);

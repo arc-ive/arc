@@ -11,6 +11,7 @@ import logging
 import httpx
 import pytest
 
+from arc.domain.models import AgentDecision
 from arc.services.llm import (
     AiQuotaError,
     DeterministicLlmProvider,
@@ -939,23 +940,30 @@ class TestSkillProposalPromptContract:
         assert "deploy the service" in prompt
         assert "Skill1" in prompt
 
-    def test_prompt_handles_empty_catalog(self):
-        prompt = _build_skill_proposal_prompt("goal", [])
-        assert "[]" in prompt
+    def test_prompt_shows_history_and_every_answer_format_the_domain_accepts(self):
+        history = [{"question": "Which order?", "answer": "A-77"}]
+        prompt = _build_skill_proposal_prompt("goal", [], history)
+        assert "(none)" in prompt and "A-77" in prompt
+        examples = [
+            json.loads(line.replace("<value>", "1"))
+            for line in prompt.splitlines()
+            if line.startswith('{"action')
+        ]
+        assert all(AgentDecision.parse(example) for example in examples)
+        assert [example["action"] for example in examples] == ["run", "ask", "finish"]
+        assert "tenant" not in prompt
 
-    def test_propose_skill_with_correct_contract(self):
-        """End-to-end: provider returns valid decision matching AgentDecision contract."""
-        decision = {
-            "skill_id": "summarize-001",
-            "inputs": {"text": "hello"},
-        }
-        provider = _make_provider(
-            lambda r: httpx.Response(200, json=_chat_response(json.dumps(decision)))
-        )
-        result = provider.propose_skill("summarize the text", [{"id": "summarize-001"}])
-        assert result == decision
-        assert "skill_id" in result
-        assert "inputs" in result
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            '{"action": "finish"}',
+            '```json\n{"action": "finish"}\n```',
+            'Here is my answer:\n```json\n{"action": "finish"}\n```\nLet me know!',
+        ],
+    )
+    def test_code_fences_are_tolerated(self, reply):
+        provider = _make_provider(lambda r: httpx.Response(200, json=_chat_response(reply)))
+        assert provider.propose_skill("goal", []) == {"action": "finish"}
 
 
 # ---------------------------------------------------------------------------

@@ -220,6 +220,8 @@ class AgentResumeRequest(BaseModel):
 
     tenant_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
+    #: Only for a run that asked something.
+    answer: Optional[str] = Field(default=None, max_length=2000)
 
 
 # ---------------------------------------------------------------------------

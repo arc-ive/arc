@@ -253,12 +253,19 @@ class TestPersonalData:
         assert await env.skills.list_skills(env.context) == []
 
 
-async def test_deleting_a_skill_removes_its_history(env):
-    skill = await publish_skill(env.skills, env.context)
-    await env.skills.delete_skill(env.context, skill.id)
+async def test_only_a_skill_that_was_never_published_can_be_deleted(env):
+    draft = await env.skills.create_skill(
+        env.context, name=unique("s"), purpose="p", definition=parsed()
+    )
+    await env.skills.reject(env.context, draft.id, 1)
+    await env.skills.delete_skill(env.context, draft.id)
     with pytest.raises(NotFoundError):
-        await env.skills.list_versions(env.context, skill.id)
-    async with env.db._connection_pool.acquire() as conn:
-        assert not await conn.fetchval(
-            "SELECT COUNT(*) FROM skill_versions WHERE skill_id = $1", skill.id
-        )
+        await env.skills.get_skill(env.context, draft.id)
+
+    skill = await publish_skill(env.skills, env.context)
+    run = await env.engine.run(env.context, env.principal, skill.id, {}, env.authorization)
+    await env.skills.save_draft(env.context, skill.id, parsed())
+    await env.skills.publish(env.context, skill.id, 2)
+    with pytest.raises(SkillStateError, match="Archive it instead"):
+        await env.skills.delete_skill(env.context, skill.id)
+    assert (await env.engine.get_run(env.context, run.id)).status.value == "succeeded"

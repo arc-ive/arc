@@ -136,9 +136,10 @@ async def delete_skill(
     context: TenantContext = Depends(require_tenant_permission(SKILL_DELETE)),
     skill_service: SkillService = Depends(lambda: app_context.skill_service),
 ) -> None:
-    """Delete a Skill with its versions and runs. Another company's Skill is left alone."""
+    """Delete a Skill that was never published. A published one can only be archived."""
     _require_path_tenant_matches_context(tenant_id, context)
-    await skill_service.delete_skill(context, skill_id)
+    with skill_errors():
+        await skill_service.delete_skill(context, skill_id)
 
 
 @router.put("/tenants/{tenant_id}/skills/{skill_id}/draft", responses=AUTHENTICATED_ERROR_RESPONSES)

@@ -16,6 +16,7 @@ from arc.api.context import app_context
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.main import app
 from arc.security.dependencies import get_trusted_tenant_context
+from arc.security.encryption import EncryptionService
 from arc.security.models import ApplicationRole
 from arc.services.agent import AgentExecutionService
 from arc.services.llm import DeterministicLlmProvider
@@ -76,6 +77,8 @@ def _install_agent_service(provider):
             skill_service=app_context.skill_service,
             skill_execution_service=app_context.skill_execution_service,
             llm_provider=provider,
+            run_repo=app_context.agent_service.run_repo,
+            encryption_service=EncryptionService(),
         ),
     )
     return previous
@@ -214,12 +217,14 @@ class TestAgentRuns:
         )
         decisions = iter(
             [
-                {"skill_id": skill_id, "inputs": {}},
-                None,
+                {"action": "run", "skill_id": skill_id, "inputs": {}},
+                {"action": "finish"},
             ]
         )
         previous = _install_agent_service(
-            DeterministicLlmProvider(skill_decision_script=lambda goal, catalog: next(decisions))
+            DeterministicLlmProvider(
+                skill_decision_script=lambda goal, catalog, history: next(decisions)
+            )
         )
         try:
             response = _run(client, tenant.id, token)
@@ -238,13 +243,17 @@ class TestAgentRuns:
         step = body["steps"][0]
         assert step["status"] == "succeeded"
         assert step["skill_id"] == skill_id
-        # Agent steps deliberately do not re-expose raw tool output.
+        # Only the outputs the Skill declares, never raw tool output.
+        assert step["outputs"] == {}
         assert set(step.keys()) == {
             "sequence",
             "skill_id",
             "skill_name",
             "status",
             "error_kind",
+            "run_id",
+            "reason",
+            "outputs",
         }
 
     async def test_approval_required_run_returns_structured_state(
@@ -253,9 +262,11 @@ class TestAgentRuns:
         tenant, token, skill_id = await self._setup(
             client, repositories, make_token, authorization_override, GATED
         )
-        decisions = iter([{"skill_id": skill_id, "inputs": {}}])
+        decisions = iter([{"action": "run", "skill_id": skill_id, "inputs": {}}])
         previous = _install_agent_service(
-            DeterministicLlmProvider(skill_decision_script=lambda goal, catalog: next(decisions))
+            DeterministicLlmProvider(
+                skill_decision_script=lambda goal, catalog, history: next(decisions)
+            )
         )
         try:
             response = _run(client, tenant.id, token)
@@ -296,7 +307,7 @@ class TestAgentProviderFailure:
         class _ExplodingProvider:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 raise LlmError("connection refused")
 
         previous = _install_agent_service(_ExplodingProvider())
@@ -326,7 +337,11 @@ class TestAgentResumeApprovalVerification:
         skill_id = await _create_skill_via_api(client, tenant.id, token, GATED)
         previous = _install_agent_service(
             DeterministicLlmProvider(
-                skill_decision_script=lambda goal, catalog: {"skill_id": skill_id, "inputs": {}}
+                skill_decision_script=lambda goal, catalog, history: {
+                    "action": "run",
+                    "skill_id": skill_id,
+                    "inputs": {},
+                }
             )
         )
         try:
@@ -365,12 +380,55 @@ class TestAgentResumeApprovalVerification:
         )
         await approve(db, tenant.id, approval_id)
 
-        first = self._resume(client, tenant.id, token, run_id)
+        previous = _install_agent_service(
+            DeterministicLlmProvider(skill_decision_script=lambda *_: {"action": "finish"})
+        )
+        try:
+            first = self._resume(client, tenant.id, token, run_id)
+        finally:
+            app_context.services.register("agent_service", previous)
         assert first.status_code == 200
         assert first.json()["status"] == "succeeded"
+        assert first.json()["steps"][0]["run_id"]
 
         replay = self._resume(client, tenant.id, token, run_id)
-        assert replay.status_code in (404, 409)
+        assert replay.status_code == 409
+
+    async def test_a_question_is_answered_through_the_api(
+        self, client, repositories, make_token, authorization_override
+    ):
+        tenant = await _seed_tenant(repositories)
+        user = await _seed_user(repositories)
+        await _seed_membership(repositories, user.id, tenant.id)
+        authorization_override({user.id: ApplicationRole.COMPANY_ADMINISTRATOR})
+        token = make_token(user.id)
+        content = definition(inputs=[{"name": "service", "label": "Service"}])
+        skill_id = await _create_skill_via_api(client, tenant.id, token, content)
+        replies = iter([{}, {"service": "billing"}, None])
+
+        def script(goal, catalog, history):
+            inputs = next(replies)
+            if inputs is None:
+                return {"action": "finish"}
+            return {"action": "run", "skill_id": skill_id, "inputs": inputs}
+
+        previous = _install_agent_service(DeterministicLlmProvider(skill_decision_script=script))
+        try:
+            asked = _run(client, tenant.id, token).json()
+            body = {"tenant_id": tenant.id, "run_id": asked["id"]}
+            headers = {"Authorization": f"Bearer {token}"}
+            url = "/agent/runs/resume"
+            silent = client.post(url, headers=headers, json=body)
+            done = client.post(url, headers=headers, json={**body, "answer": "It is billing"})
+        finally:
+            app_context.services.register("agent_service", previous)
+
+        assert (asked["status"], asked["question"]) == ("needs_input", "Please tell me: Service.")
+        assert asked["missing_inputs"] == [
+            {"name": "service", "label": "Service", "type": "text", "choices": [], "required": True}
+        ]
+        assert silent.status_code == 400
+        assert (done.status_code, done.json()["status"]) == (200, "succeeded")
 
     async def test_suspended_tenant_is_403(
         self, client, repositories, db, make_token, authorization_override

@@ -134,7 +134,7 @@ class TestAgentExecutionCapability:
         class _FakeSkillSelectingLlm:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 return None
 
         mock_llm = _FakeSkillSelectingLlm()
@@ -166,7 +166,7 @@ class TestAgentExecutionCapability:
         class _FakeSkillSelectingLlm:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 return None
 
         mock_llm = _FakeSkillSelectingLlm()

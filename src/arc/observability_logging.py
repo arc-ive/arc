@@ -46,3 +46,6 @@ def configure_observability_logging() -> None:
 
     level = os.getenv("LOG_LEVEL", "INFO").upper()
     root.setLevel(level if level in _VALID_LEVELS else "INFO")
+    # At DEBUG Presidio logs the very text it is asked to clean.
+    for name in ("presidio-analyzer", "presidio-anonymizer"):
+        logging.getLogger(name).setLevel(logging.INFO)

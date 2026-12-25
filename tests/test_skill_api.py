@@ -97,8 +97,16 @@ async def test_a_skill_from_draft_to_history(company):
     assert company("POST", f"{skill}/runs", json={"inputs": {"why": "x"}}).status_code == 409
     assert company("PUT", f"{skill}/status", json={"status": "gone"}).status_code == 422
     assert company("POST", f"{skill}/review/dismiss", json={}).status_code == 200
-    assert company("DELETE", skill).status_code == 204
-    assert company("GET", skill).status_code == 404
+    kept = company("DELETE", skill)
+    assert (kept.status_code, kept.json()["detail"]) == (
+        409,
+        "This skill was published. Archive it instead, so its past runs stay readable.",
+    )
+
+    body = {"name": "Only a draft", "purpose": "p", "definition": definition()}
+    draft = f"/skills/{company('POST', '/skills', json=body).json()['id']}"
+    assert company("DELETE", draft).status_code == 204
+    assert company("GET", draft).status_code == 404
 
 
 async def test_a_run_from_start_to_the_resume(company, db):

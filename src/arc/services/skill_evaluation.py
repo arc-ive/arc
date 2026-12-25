@@ -19,11 +19,14 @@ _MISSING = object()
 
 
 class SkillInputError(ValueError):
-    """The given inputs do not fit the declaration. ``missing`` names required ones not given."""
+    """The given inputs do not fit the declaration.
 
-    def __init__(self, problems: list[str], missing: list[str]):
+    ``missing`` names required ones not given, ``invalid`` those with an unusable value.
+    """
+
+    def __init__(self, problems: list[str], missing: list[str], invalid: list[str]):
         super().__init__(" ".join(problems))
-        self.missing = missing
+        self.missing, self.invalid = missing, invalid
 
 
 class EvaluationError(Exception):
@@ -34,7 +37,7 @@ def coerce_inputs(definition: SkillDefinition, given: Mapping[str, Any]) -> dict
     """Return the inputs in their declared types, or name everything that is wrong."""
     declared = {item.name: item for item in definition.inputs}
     problems = [f"There is no input {name}." for name in given if name not in declared]
-    missing, values = [], {}
+    missing, invalid, values = [], [], {}
     for name, item in declared.items():
         value = given.get(name)
         if isinstance(value, str):
@@ -47,10 +50,11 @@ def coerce_inputs(definition: SkillDefinition, given: Mapping[str, Any]) -> dict
         try:
             values[name] = _coerce(item, value)
         except (ValueError, OverflowError):
+            invalid.append(name)
             expected = f"one of {', '.join(item.choices)}" if item.choices else _EXPECTED[item.type]
             problems.append(f"{item.label} ({name}) must be {expected}.")
     if problems:
-        raise SkillInputError(problems, missing)
+        raise SkillInputError(problems, missing, invalid)
     return values
 
 

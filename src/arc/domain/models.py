@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any, Dict, FrozenSet, List, Optional
 
-from arc.domain.skill_definition import SkillDefinition
+from arc.domain.skill_definition import SkillDefinition, SkillInput
 from arc.security.models import ApplicationRole
 
 
@@ -1342,16 +1342,17 @@ class AgentRunStatus(str, Enum):
     """Terminal status of one bounded Agent run.
 
     ``SUCCEEDED`` means the Agent completed its goal through at least one
-    successful Skill execution. Every other value is a controlled,
-    fail-closed outcome: a Skill failure stops the run immediately (no
-    retries), ``APPROVAL_REQUIRED`` propagates the engine's escalation
-    state for the future Human Intervention capability, and
-    ``MAX_STEPS_REACHED`` enforces the hard execution bound.
+    successful Skill execution. ``REFUSED`` means a company rule or a person
+    said no. ``APPROVAL_REQUIRED`` and ``NEEDS_INPUT`` wait for a person and
+    can continue. Any other Skill failure stops the run immediately (no
+    retries), and ``MAX_STEPS_REACHED`` enforces the hard execution bound.
     """
 
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    REFUSED = "refused"
     APPROVAL_REQUIRED = "approval_required"
+    NEEDS_INPUT = "needs_input"
     MAX_STEPS_REACHED = "max_steps_reached"
 
 
@@ -1370,6 +1371,9 @@ class AgentStepOutcome:
     skill_name: str
     status: SkillExecutionStatus
     error_kind: Optional[str] = None
+    run_id: Optional[str] = None
+    reason: Optional[str] = None
+    outputs: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         if not isinstance(self.sequence, int) or isinstance(self.sequence, bool):
@@ -1412,6 +1416,11 @@ class AgentExecutionResult:
     steps: List[AgentStepOutcome] = field(default_factory=list)
     error_kind: Optional[str] = None
     approval_id: Optional[str] = None
+    #: Why it was refused or stopped, in words for the person.
+    reason: Optional[str] = None
+    #: What a run with ``NEEDS_INPUT`` asks, and the Skill inputs it is about.
+    question: Optional[str] = None
+    missing_inputs: List[SkillInput] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __post_init__(self):
@@ -1445,34 +1454,49 @@ class AgentExecutionResult:
 
 @dataclass(frozen=True)
 class AgentDecision:
-    """One untrusted LLM decision: which tenant Skill to run next.
+    """One untrusted LLM decision: run a Skill, ask the person, or finish.
 
-    A decision is UNTRUSTED model output: a request that the application
-    may validate against the trusted tenant's Skill catalog and execute
-    exclusively through ``SkillExecutionService`` — never a grant. Use
-    :meth:`parse` to strictly validate raw model output; anything that is
-    not exactly this shape parses to ``None`` (fail closed, no coercion,
-    no exception escapes).
-
-    The Skill's own definition checks the input values when it runs.
+    It is a request, never a grant. Anything that is not exactly one of the three shapes
+    parses to ``None`` (fail closed, no coercion).
     """
 
-    skill_id: str
-    inputs: Dict[str, Any]
+    action: str
+    skill_id: str = ""
+    inputs: Dict[str, Any] = field(default_factory=dict)
+    #: The person's own words behind a value that is not a literal copy.
+    evidence: Dict[str, str] = field(default_factory=dict)
+    question: str = ""
 
     MAX_SKILL_ID_LENGTH = 255
+    MAX_QUESTION_LENGTH = 500
 
     @classmethod
     def parse(cls, raw: Any) -> Optional["AgentDecision"]:
-        """Accept exactly ``{"skill_id": text, "inputs": object}``; anything else is ``None``."""
-        if not isinstance(raw, dict) or raw.keys() != {"skill_id", "inputs"}:
+        if not isinstance(raw, dict):
             return None
-        skill_id, inputs = raw["skill_id"], raw["inputs"]
-        if not isinstance(skill_id, str) or not skill_id.strip():
-            return None
-        if len(skill_id) > cls.MAX_SKILL_ID_LENGTH or not isinstance(inputs, dict):
-            return None
-        return cls(skill_id=skill_id, inputs=dict(inputs))
+        action, keys = raw.get("action"), raw.keys() - {"action"}
+        if action == "finish" and not keys:
+            return cls("finish")
+        if action == "ask" and keys == {"question"}:
+            question = raw["question"]
+            if isinstance(question, str) and 0 < len(question.strip()) <= cls.MAX_QUESTION_LENGTH:
+                return cls("ask", question=question.strip())
+        if action == "run" and {"skill_id"} <= keys <= {"skill_id", "inputs", "evidence"}:
+            skill_id = raw["skill_id"]
+            inputs, evidence = raw.get("inputs", {}), raw.get("evidence", {})
+            if (
+                isinstance(skill_id, str)
+                and 0 < len(skill_id.strip()) <= cls.MAX_SKILL_ID_LENGTH
+                and isinstance(inputs, dict)
+                and all(
+                    value is None or isinstance(value, (str, int, float))
+                    for value in inputs.values()
+                )
+                and isinstance(evidence, dict)
+                and all(isinstance(words, str) for words in evidence.values())
+            ):
+                return cls("run", skill_id=skill_id, inputs=dict(inputs), evidence=dict(evidence))
+        return None
 
 
 @dataclass
@@ -1489,6 +1513,7 @@ class AgentRunRecordStep:
     skill_name: str
     status: str
     error_kind: Optional[str] = None
+    run_id: Optional[str] = None
 
     def __post_init__(self):
         if not isinstance(self.sequence, int) or isinstance(self.sequence, bool):
@@ -1511,6 +1536,8 @@ class AgentRunRecordStep:
         }
         if self.error_kind is not None:
             d["error_kind"] = self.error_kind
+        if self.run_id is not None:
+            d["run_id"] = self.run_id
         return d
 
     @classmethod
@@ -1521,6 +1548,7 @@ class AgentRunRecordStep:
             skill_name=data["skill_name"],
             status=data["status"],
             error_kind=data.get("error_kind"),
+            run_id=data.get("run_id"),
         )
 
 

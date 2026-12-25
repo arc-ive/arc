@@ -361,7 +361,24 @@ class PostgreSQLSkillRepository:
             return await self._one(conn, skill_id, tenant_id)
 
     async def delete(self, skill_id: str, tenant_id: str) -> None:
+        """Delete a Skill that never ran. The record of past runs must survive its author."""
         async with self.db.transaction() as conn:
+            await self._one(conn, skill_id, tenant_id, lock=True)
+            # Runs of the old free-text skills have no version, so they are looked up too.
+            has_history = await conn.fetchval(
+                """
+                SELECT EXISTS (SELECT 1 FROM skill_versions WHERE skill_id = $1
+                               AND tenant_id = $2 AND status IN ('published', 'superseded'))
+                    OR EXISTS (SELECT 1 FROM skill_execution_records
+                               WHERE skill_id = $1 AND tenant_id = $2)
+                """,
+                skill_id,
+                tenant_id,
+            )
+            if has_history:
+                raise SkillStateError(
+                    "This skill was published. Archive it instead, so its past runs stay readable."
+                )
             await conn.execute(
                 "DELETE FROM skills WHERE id = $1 AND tenant_id = $2", skill_id, tenant_id
             )

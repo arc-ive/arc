@@ -353,6 +353,8 @@ class Application:
             observability_service=self.services["observability_service"],
             capability_service=self.services["capability_service"],
             pii_guard=pii_guard,
+            run_repo=self.repositories["observability"],
+            encryption_service=self.services["tool_service"].encryption_service,
         )
 
         # Initialize connector synchronization (provider integrations):

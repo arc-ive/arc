@@ -38,9 +38,20 @@ def _result(status=AgentRunStatus.SUCCEEDED, **overrides) -> AgentExecutionResul
 
 
 class TestAgentDecisionParsing:
-    def test_valid_decision_parses(self):
-        decision = AgentDecision.parse({"skill_id": "skill-1", "inputs": {"order": "A-1"}})
-        assert (decision.skill_id, decision.inputs) == ("skill-1", {"order": "A-1"})
+    def test_the_three_decisions_parse(self):
+        run = AgentDecision.parse(
+            {
+                "action": "run",
+                "skill_id": "skill-1",
+                "inputs": {"order": "A-1", "amount": 5, "vip": None},
+                "evidence": {"day": "yesterday"},
+            }
+        )
+        assert (run.skill_id, run.inputs["order"]) == ("skill-1", "A-1")
+        assert run.evidence == {"day": "yesterday"}
+        assert AgentDecision.parse({"action": "run", "skill_id": "s"}).inputs == {}
+        assert AgentDecision.parse({"action": "ask", "question": " Which? "}).question == "Which?"
+        assert AgentDecision.parse({"action": "finish"}).action == "finish"
 
     @pytest.mark.parametrize(
         "raw",
@@ -49,15 +60,23 @@ class TestAgentDecisionParsing:
             "skill-1",
             42,
             {},
-            {"skill_id": "s"},
-            {"inputs": {}},
-            {"skill_id": "", "inputs": {}},
-            {"skill_id": "   ", "inputs": {}},
-            {"skill_id": 7, "inputs": {}},
-            {"skill_id": "x" * 256, "inputs": {}},
-            {"skill_id": "s", "inputs": []},
-            {"skill_id": "s", "inputs": None},
-            {"skill_id": "s", "inputs": {}, "tool_calls": [{"tool_name": "t"}]},
+            {"action": "delete"},
+            {"action": ["run"]},
+            {"skill_id": "s", "inputs": {}},
+            {"action": "run"},
+            {"action": "run", "skill_id": "   "},
+            {"action": "run", "skill_id": 7},
+            {"action": "run", "skill_id": "x" * 256},
+            {"action": "run", "skill_id": "s", "inputs": []},
+            {"action": "run", "skill_id": "s", "inputs": {"order": ["A"]}},
+            {"action": "run", "skill_id": "s", "inputs": {"order": {"tenant_id": "b"}}},
+            {"action": "run", "skill_id": "s", "evidence": {"day": 3}},
+            {"action": "run", "skill_id": "s", "inputs": {}, "tool_calls": [{"tool_name": "t"}]},
+            {"action": "ask"},
+            {"action": "ask", "question": ""},
+            {"action": "ask", "question": "x" * 501},
+            {"action": "ask", "question": "Which?", "skill_id": "s"},
+            {"action": "finish", "skill_id": "s"},
         ],
     )
     def test_malformed_decisions_fail_closed_to_none(self, raw):

@@ -74,6 +74,7 @@ class TestSkillsIsolation:
         run_path = f"/skill-runs/{run['id']}"
         calls = [
             ("GET", skill, None),
+            ("DELETE", skill, None),
             ("PUT", f"{skill}/draft", draft),
             ("PUT", f"{skill}/status", {"status": "archived"}),
             ("GET", f"{skill}/versions", None),
@@ -92,11 +93,6 @@ class TestSkillsIsolation:
                     method, f"/tenants/{tenant_id}{path}", headers=_auth(token_a), json=body
                 )
                 assert response.status_code == status, (method, path, response.text)
-
-        # Deleting something unknown answers 204, and must leave it alone.
-        for tenant_id, status in ((tenant_a.id, 204), (tenant_b.id, 403)):
-            path = f"/tenants/{tenant_id}{skill}"
-            assert client.delete(path, headers=_auth(token_a)).status_code == status
 
         for path in ("/skills", "/skill-runs"):
             listing = client.get(f"/tenants/{tenant_a.id}{path}", headers=_auth(token_a)).json()

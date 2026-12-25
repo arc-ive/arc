@@ -15,6 +15,7 @@ from skill_support import build_engine, definition, publish_skill, tool_step
 from arc.domain.models import AgentRunStatus, SkillExecutionStatus, SkillStatus
 from arc.repositories.observability import PostgreSQLObservabilityRepository
 from arc.repositories.tools import PostgreSQLToolExecutionRepository
+from arc.security.encryption import EncryptionService
 from arc.services.agent import MAX_AGENT_STEPS, AgentExecutionService
 from arc.services.llm import DeterministicLlmProvider
 from arc.services.observability import ObservabilityService
@@ -30,8 +31,8 @@ async def _build_environment(repositories, db, observability_service=None):
     queue: deque = deque()
     provider_calls: list = []
 
-    def _script(goal, catalog):
-        provider_calls.append({"goal": goal, "catalog": [dict(item) for item in catalog]})
+    def _script(goal, catalog, history):
+        provider_calls.append({"goal": goal, "catalog": catalog, "history": history})
         return queue.popleft() if queue else None
 
     agent = AgentExecutionService(
@@ -39,6 +40,8 @@ async def _build_environment(repositories, db, observability_service=None):
         skill_execution_service=engine.engine,
         llm_provider=DeterministicLlmProvider(skill_decision_script=_script),
         observability_service=observability_service,
+        run_repo=PostgreSQLObservabilityRepository(db),
+        encryption_service=EncryptionService(),
     )
     return {
         "agent": agent,
@@ -59,7 +62,10 @@ async def _create_skill(env, content=None, **options):
 
 
 def _decision(skill_id, **inputs):
-    return {"skill_id": skill_id, "inputs": inputs}
+    return {"action": "run", "skill_id": skill_id, "inputs": inputs}
+
+
+FINISH = {"action": "finish"}
 
 
 class TestCapabilityGate:
@@ -131,7 +137,7 @@ class TestProviderFailure:
         class _ExplodingProvider:
             skill_decision_capable = True
 
-            def propose_skill(self, goal, catalog):
+            def propose_skill(self, goal, catalog, history=()):
                 raise exc_class("connection refused")
 
         env = await _build_environment_with_observability(repositories, db)
@@ -173,7 +179,7 @@ class TestBoundedOrchestration:
     async def test_success_then_provider_decline_is_succeeded(self, repositories, db):
         env = await _build_environment(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         result = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
@@ -221,20 +227,6 @@ class TestBoundedOrchestration:
         assert result.steps[-1].error_kind == "execution_error"
         assert len(env["provider_calls"]) == 1  # no second decision, no retry
 
-    async def test_values_that_do_not_fit_the_skill_execute_nothing(self, repositories, db):
-        env = await _build_environment(repositories, db)
-        content = definition(inputs=[{"name": "incident", "label": "Incident"}])
-        skill = await _create_skill(env, content)
-        env["queue"].append(_decision(skill.id))
-
-        result = await env["agent"].run(
-            env["context"], env["principal"], "goal", env["authorization"]
-        )
-
-        assert result.status is AgentRunStatus.FAILED
-        assert result.error_kind == "invalid_decision"
-        assert await env["record_repo"].list_for_tenant(env["tenant"].id) == []
-
     async def test_approval_required_propagates_and_stops(self, repositories, db):
         env = await _build_environment(repositories, db)
         gated = await _create_skill(env, GATED)
@@ -256,11 +248,13 @@ class TestDecisionBoundaryFailures:
         skill = await _create_skill(env)
 
         malformed = [
+            None,
             {},
-            {"skill_id": skill.id},
-            {"skill_id": 42, "inputs": {}},
-            {"skill_id": skill.id, "inputs": []},
-            {"skill_id": skill.id, "inputs": {}, "tool_calls": [{"tool_name": "pay"}]},
+            {"skill_id": skill.id, "inputs": {}},
+            {"action": "run", "skill_id": 42, "inputs": {}},
+            {"action": "run", "skill_id": skill.id, "inputs": []},
+            {**_decision(skill.id), "tool_calls": [{"tool_name": "pay"}]},
+            _decision(skill.id, unknown_input="x"),
         ]
         for payload in malformed:
             env["queue"].clear()
@@ -272,10 +266,9 @@ class TestDecisionBoundaryFailures:
             assert result.error_kind == "invalid_decision"
             assert result.steps == []
 
-        # A provider decline (None) with no executed step is no_decision,
-        # not an invalid decision (contract: None means "stop proposing").
+        # Finishing without any step is no_decision, not an invalid decision.
         env["queue"].clear()
-        env["queue"].append(None)
+        env["queue"].append(FINISH)
         declined = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
         )
@@ -343,7 +336,7 @@ class TestTrustBoundaries:
         other = await build_engine(db, repositories)
         await publish_skill(other.skills, other.context)
 
-        env["queue"].append(None)  # immediate decline after first catalog ask
+        env["queue"].append(FINISH)  # immediate decline after first catalog ask
         await env["agent"].run(env["context"], env["principal"], "goal", env["authorization"])
 
         snapshot = env["provider_calls"][0]["catalog"]
@@ -356,7 +349,7 @@ class TestTrustBoundaries:
     async def test_model_supplied_tenant_hint_never_overrides_context(self, repositories, db):
         env = await _build_environment(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([{**_decision(skill.id), "tenant_id": "tenant-B"}, None])
+        env["queue"].extend([{**_decision(skill.id), "tenant_id": "tenant-B"}, FINISH])
 
         result = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
@@ -376,9 +369,11 @@ class TestTrustBoundaries:
             "observability_service",
             "capability_service",
             "pii_guard",
+            "run_repo",
+            "encryption_service",
         }
         assert set(attrs) == expected
-        forbidden = ("tool", "registry", "handler", "audit", "record")
+        forbidden = ("tool", "registry", "handler", "audit")
         assert not any(name in attrs for name in forbidden)
 
 
@@ -418,7 +413,7 @@ class TestTracePersistence:
     async def test_success_persists_trace(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         result = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
@@ -485,7 +480,7 @@ class TestTracePersistence:
         """Provider declines with no executed steps — trace still persists."""
         env = await _build_environment_with_observability(repositories, db)
         await _create_skill(env)
-        env["queue"].append(None)
+        env["queue"].append(FINISH)
 
         result = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
@@ -535,7 +530,7 @@ class TestTraceDuration:
     async def test_timestamps_present_and_ordered(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         before = datetime.now(timezone.utc)
         await env["agent"].run(env["context"], env["principal"], "goal", env["authorization"])
@@ -572,7 +567,7 @@ class TestTraceMetadata:
     async def test_trace_captures_tenant_principal_goal_steps(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         await env["agent"].run(
             env["context"], env["principal"], "check the payment service", env["authorization"]
@@ -594,7 +589,7 @@ class TestBestEffortPersistence:
     async def test_persistence_failure_does_not_fail_business_response(self, repositories, db):
         env = await _build_environment(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         # Inject a broken observability service that always raises
         broken_obs = AsyncMock()
@@ -617,7 +612,7 @@ class TestNoDuplicatePersistence:
     async def test_single_persistence_per_run(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         result = await env["agent"].run(
             env["context"], env["principal"], "goal", env["authorization"]
@@ -635,7 +630,7 @@ class TestServiceIndependence:
     async def test_service_direct_invocation_persists_trace(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         # Direct service call — no API controller involved
         result = await env["agent"].run(
@@ -664,7 +659,7 @@ class TestAgentGoalPiiSanitization:
     async def test_email_in_goal_sanitized_before_persistence(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         goal_with_email = "Send report to john@example.com"
         result = await env["agent"].run(
@@ -679,7 +674,7 @@ class TestAgentGoalPiiSanitization:
     async def test_phone_in_goal_sanitized_before_persistence(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         goal_with_phone = "Call 555-123-4567 about the incident"
         result = await env["agent"].run(
@@ -694,7 +689,7 @@ class TestAgentGoalPiiSanitization:
     async def test_multiple_pii_types_in_goal_sanitized(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         goal_multi_pii = "Contact alice@corp.com or 555-987-6543 about the server"
         result = await env["agent"].run(
@@ -710,7 +705,7 @@ class TestAgentGoalPiiSanitization:
     async def test_non_pii_goal_unchanged(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         clean_goal = "Check the production deployment status"
         result = await env["agent"].run(
@@ -725,7 +720,7 @@ class TestAgentGoalPiiSanitization:
     async def test_pii_sanitization_does_not_break_agent_execution(self, repositories, db):
         env = await _build_environment_with_observability(repositories, db)
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         goal_with_pii = "Process user john@example.com for the audit"
         result = await env["agent"].run(
@@ -758,7 +753,7 @@ class TestAgentGoalPiiSanitization:
         env = await _build_environment_with_observability(repositories, db)
         env["agent"].pii_guard = custom_guard
         skill = await _create_skill(env)
-        env["queue"].extend([_decision(skill.id), None])
+        env["queue"].extend([_decision(skill.id), FINISH])
 
         result = await env["agent"].run(
             env["context"], env["principal"], "SSN 111-22-3333", env["authorization"]
