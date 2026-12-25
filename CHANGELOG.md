@@ -6,7 +6,7 @@ ARC moves from a team project to a single maintainer.
 
 ### Security
 
-- ARC refuses to start outside development with fake AI providers, simulated connectors or the example JWT secret. Demo
+- ARC refuses to start outside development with fake AI providers, simulated connectors or the example secrets. Demo
   companies are created only in development.
 - Questions in Ask Arc and agent goals are masked before a model or the embedder sees them.
 - `pypdf` 7 fixes a crafted PDF using excessive memory during upload (CVE-2026-150312).

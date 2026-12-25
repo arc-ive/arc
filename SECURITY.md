@@ -35,7 +35,7 @@ exposed, and findings that need an attacker who already controls the server or t
 - Inbound webhooks are verified with HMAC-SHA256 and a timestamp window before anything is parsed.
 - Company content is masked for personal data before it is stored or embedded, and questions and agent goals before a model
   sees them.
-- Outside development, ARC refuses to start on fake providers or the example JWT secret.
+- Outside development, ARC refuses to start on fake providers or the example secrets.
 
 **Known limits:** masking finds names with a language model and can miss some. Row-level security catches a forgotten tenant
 filter, not SQL injection.

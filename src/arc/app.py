@@ -81,8 +81,11 @@ PRUNE_SECONDS = 24 * 3600
 REINDEX_SECONDS = 3600
 KEEP_ENDED_JOBS = timedelta(days=30)
 
-# Published in .env.example, so anyone can sign tokens with it.
-_EXAMPLE_JWT_SECRET = "arc-dev-jwt-secret-change-me-please-32chars"
+# Published in .env.example, so anyone can sign tokens or read stored values with them.
+_EXAMPLE_SECRETS = {
+    "JWT_SECRET": "arc-dev-jwt-secret-change-me-please-32chars",
+    "CONNECTOR_ENCRYPTION_KEY": "YXJjLWRldi1rZXktY2hhbmdlLW1lLTMyLWJ5dGVzISE=",
+}
 
 
 def is_development() -> bool:
@@ -105,8 +108,9 @@ def require_production_config() -> None:
         problems.append("EMBEDDING_PROVIDER is the fake embedder (use workers_ai or openai)")
     if get_connector_settings().provider_mode == "simulated":
         problems.append("CONNECTOR_PROVIDER_MODE is simulated (use live)")
-    if os.getenv("JWT_SECRET") == _EXAMPLE_JWT_SECRET:
-        problems.append("JWT_SECRET is the published example value")
+    for name, example in _EXAMPLE_SECRETS.items():
+        if os.getenv(name) == example:
+            problems.append(f"{name} is the published example value")
     if problems:
         raise RuntimeError("Refusing to start outside APP_ENV=development: " + "; ".join(problems))
 
