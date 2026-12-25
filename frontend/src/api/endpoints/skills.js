@@ -1,51 +1,39 @@
 import client from '../client.js'
 import { getPage } from '../pages.js'
 
-export function listSkills(tenantId, page) {
-  return getPage(`/tenants/${encodeURIComponent(tenantId)}/skills`, page)
-}
+const base = (tenantId) => `/tenants/${encodeURIComponent(tenantId)}`
+const skillUrl = (tenantId, skillId) => `${base(tenantId)}/skills/${encodeURIComponent(skillId)}`
+const runUrl = (tenantId, runId) => `${base(tenantId)}/skill-runs/${encodeURIComponent(runId)}`
 
-export async function getSkill(tenantId, skillId) {
-  const response = await client.get(
-    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}`,
-  )
-  return response.data
-}
+const data = async (request) => (await request).data
 
-export async function createSkill(tenantId, skill) {
-  const response = await client.post(
-    `/tenants/${encodeURIComponent(tenantId)}/skills`,
-    skill,
-  )
-  return response.data
-}
+export const listSkills = (tenantId, page) => getPage(`${base(tenantId)}/skills`, page)
+export const getSkill = (tenantId, id) => data(client.get(skillUrl(tenantId, id)))
+export const createSkill = (tenantId, body) => data(client.post(`${base(tenantId)}/skills`, body))
+export const saveDraft = (tenantId, id, body) =>
+  data(client.put(`${skillUrl(tenantId, id)}/draft`, body))
+export const deleteSkill = (tenantId, id) => data(client.delete(skillUrl(tenantId, id)))
+export const setSkillStatus = (tenantId, id, status) =>
+  data(client.put(`${skillUrl(tenantId, id)}/status`, { status }))
+export const dismissReview = (tenantId, id, note) =>
+  data(client.post(`${skillUrl(tenantId, id)}/review/dismiss`, { note }))
 
-export async function updateSkill(tenantId, skillId, data) {
-  const response = await client.put(
-    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}`,
-    data,
-  )
-  return response.data
-}
+export const listSkillVersions = (tenantId, id, page) =>
+  getPage(`${skillUrl(tenantId, id)}/versions`, page)
+export const publishVersion = (tenantId, id, version, note) =>
+  data(client.post(`${skillUrl(tenantId, id)}/versions/${version}/publish`, { note }))
+export const rejectVersion = (tenantId, id, version, note) =>
+  data(client.post(`${skillUrl(tenantId, id)}/versions/${version}/reject`, { note }))
 
-export async function deleteSkill(tenantId, skillId) {
-  await client.delete(
-    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}`,
-  )
-}
+export const startRun = (tenantId, id, inputs) =>
+  data(client.post(`${skillUrl(tenantId, id)}/runs`, { inputs }))
+export const listRuns = (tenantId, { skillId, ...page } = {}) =>
+  getPage(`${base(tenantId)}/skill-runs`, { ...page, ...(skillId && { skill_id: skillId }) })
+export const getRun = (tenantId, runId) => data(client.get(runUrl(tenantId, runId)))
+export const resumeRun = (tenantId, runId) => data(client.post(`${runUrl(tenantId, runId)}/resume`))
 
-export async function resumeSkill(tenantId, skillId, approvalId) {
-  const response = await client.post(
-    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}/resume`,
-    { approval_id: approvalId },
-  )
-  return response.data
-}
-
-export async function executeSkill(tenantId, skillId, body) {
-  const response = await client.post(
-    `/tenants/${encodeURIComponent(tenantId)}/skills/${encodeURIComponent(skillId)}/execute`,
-    body,
-  )
-  return response.data
-}
+export const draftFromDocuments = (tenantId, documentIds) =>
+  data(client.post(`${base(tenantId)}/skill-extractions`, { document_ids: documentIds }))
+export const listConflicts = (tenantId, page) => getPage(`${base(tenantId)}/skill-conflicts`, page)
+export const resolveConflict = (tenantId, id, note) =>
+  data(client.post(`${base(tenantId)}/skill-conflicts/${encodeURIComponent(id)}/resolve`, { note }))

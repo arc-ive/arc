@@ -13,7 +13,7 @@ import { Badge } from '../../components/ui/Badge.jsx'
 import { ApprovalTimeline } from './ApprovalTimeline.jsx'
 import { toolLabel, formatSummary } from '../../lib/approvals.js'
 import { executeTool } from '../../api/endpoints/tools.js'
-import { resumeSkill } from '../../api/endpoints/skills.js'
+import { resumeRun } from '../../api/endpoints/skills.js'
 import { resumeAgentRun } from '../../api/endpoints/agent.js'
 import { runFailureReason } from '../../lib/agentRuns.js'
 import { useDocumentTitle } from '../../lib/useDocumentTitle.js'
@@ -52,7 +52,7 @@ const FILTERS = [
   { value: 'rejected', label: 'rejected' },
 ]
 
-function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserId, canDecide, canRun, pending }) {
+function ApprovalRow({ approval, onDecide, onRun, running, runError, refusal, viewerUserId, canDecide, canRun, pending }) {
   const isPending = approval.status === 'pending'
 
   // approvals.py:255 — the requester may NOT decide their own request.
@@ -112,7 +112,7 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
         {/* An approved request is not finished — it is a licence the
             requester still has to use. Without somewhere to spend it, the
             approval is a dead end and the action never runs. */}
-        {(runnable || runError) && (
+        {(runnable || runError || refusal) && (
           <div className="flex shrink-0 flex-col items-stretch gap-2 lg:w-56">
             {runnable && (
               <>
@@ -124,6 +124,12 @@ function ApprovalRow({ approval, onDecide, onRun, running, runError, viewerUserI
                   not re-entered.
                 </p>
               </>
+            )}
+            {refusal && (
+              // A company rule said no. That is an answer, not a fault.
+              <p role="status" className="text-[12.5px] leading-relaxed text-fg">
+                Refused by a rule: {refusal}
+              </p>
             )}
             {runError && (
               <p role="alert" className="text-[11.5px] leading-relaxed text-danger">
@@ -271,20 +277,22 @@ export function ApprovalsPage() {
   // approval digest, so nothing here re-asserts what was approved.
   const runMutation = useMutation({
     mutationFn: async ({ approval }) => {
-      if (!approval.skill_id) {
+      if (!approval.run_id) {
         return executeTool(tenantId, approval.tool_name, {}, approval.id)
       }
       // Skill and agent runs look alike here. The server tells them apart
       // from its own record, so the caller's permission picks the route.
       const result = can(PERMISSIONS.SKILL_EXECUTE)
-        ? await resumeSkill(tenantId, approval.skill_id, approval.id)
-        : await resumeAgentRun(tenantId, approval.id)
+        ? await resumeRun(tenantId, approval.run_id)
+        : await resumeAgentRun(tenantId, approval.run_id)
       // A resume that did not finish is still a 200.
       if (result.status === 'approval_required') {
         throw new Error('A later step needs its own approval before the run can finish.')
       }
-      if (result.status !== 'succeeded') {
-        throw new Error(runFailureReason(result.error_kind) ?? 'The run did not finish.')
+      if (result.status !== 'succeeded' && result.status !== 'refused') {
+        throw new Error(
+          result.reason || (runFailureReason(result.error_kind) ?? 'The run did not finish.'),
+        )
       }
       return result
     },
@@ -296,7 +304,7 @@ export function ApprovalsPage() {
 
   const handleRun = (approval) => runMutation.mutate({ approval })
   const canRun = (approval) =>
-    approval.skill_id
+    approval.run_id
       ? can(PERMISSIONS.SKILL_EXECUTE) || can(PERMISSIONS.AGENT_EXECUTE)
       : can(PERMISSIONS.TOOL_EXECUTE)
 
@@ -407,6 +415,12 @@ export function ApprovalsPage() {
                   runMutation.isError &&
                   runMutation.variables?.approval?.id === approval.id
                     ? errorMessage(runMutation.error)
+                    : null
+                }
+                refusal={
+                  runMutation.data?.status === 'refused' &&
+                  runMutation.variables?.approval?.id === approval.id
+                    ? runMutation.data.reason
                     : null
                 }
                 viewerUserId={principal?.sub}

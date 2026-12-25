@@ -17,10 +17,10 @@ export async function runAgent(tenantId, { goal }) {
   return response.data
 }
 
-export async function resumeAgentRun(tenantId, approvalId) {
+export async function resumeAgentRun(tenantId, runId) {
   const response = await client.post(`/agent/runs/resume`, {
     tenant_id: tenantId,
-    approval_id: approvalId,
+    run_id: runId,
   })
   return response.data
 }
