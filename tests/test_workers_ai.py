@@ -224,7 +224,9 @@ async def test_question_is_masked_for_the_models_and_returned_as_typed():
     class Retrieval:
         async def approved_search(self, context, query, **kwargs):
             recorder.seen.append(query)
-            item = SimpleNamespace(content="policy", citation_reference="d#c0")
+            item = SimpleNamespace(
+                content="policy", citation_reference="d#c0", document_id="d", provenance="Policy"
+            )
             return SimpleNamespace(
                 items=[item],
                 request_id="r",
