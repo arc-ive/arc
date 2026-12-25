@@ -153,8 +153,8 @@ request ─► agent (at most 3 steps) ─► skill ─► tool gate ─► tool
 
 The backend is one FastAPI application on Postgres with pgvector, and the web app is React. A skill can call three tools
 today. `post_channel_message` really posts to Slack; `grant_temporary_access` and `check_service_health` are simulated,
-and exist to exercise the approval path. In development there is also a simulated `open_task` for the demo skills. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI
-boundaries and the known limits.
+and exist to exercise the approval path. A development start adds a simulated `open_task` for the demo skills.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the request path, the AI boundaries and the known limits.
 
 ## Evaluation
 
