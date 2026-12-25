@@ -7,12 +7,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from arc.api.auth_routes import auth_router
-from arc.api.controllers import api_router
 from arc.api.csrf import CSRFMiddleware
 from arc.api.dev_auth import dev_auth_router
 from arc.api.dev_controllers import dev_router
 from arc.api.middleware import RequestTelemetryMiddleware
 from arc.api.middleware_rate_limit import RateLimitMiddleware
+from arc.api.routes import api_router
 
 # Import app instance to register services
 from arc.app import app as arc_app

@@ -129,7 +129,7 @@ def _make_mock_pipeline(*, succeed: bool = True):
 
 
 def _patch_app_context(mock_pipeline):
-    from arc.api.controllers import app_context as real_ctx
+    from arc.api.context import app_context as real_ctx
 
     original = real_ctx.services._services.get("webhook_pipeline_service")
     real_ctx.services._services["webhook_pipeline_service"] = mock_pipeline

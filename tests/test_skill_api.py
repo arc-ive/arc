@@ -1182,7 +1182,7 @@ class TestSkillRouteSurface:
 
     def test_skills_route_surface_is_exactly_the_intended_endpoints(self):
         """Only the approved Skills management and execution routes are exposed."""
-        from arc.api.controllers import api_router
+        from arc.api.routes import api_router
 
         paths = {
             f"{method} {route.path}"

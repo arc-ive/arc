@@ -587,7 +587,7 @@ class TestCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -608,7 +608,7 @@ class TestCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -629,7 +629,7 @@ class TestCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -654,7 +654,7 @@ class TestCredentialMaxLength:
         """Issue #233: whitespace-only credentials are invalid input."""
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -692,7 +692,7 @@ class TestRotateCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -713,7 +713,7 @@ class TestRotateCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -734,7 +734,7 @@ class TestRotateCredentialMaxLength:
     ):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded
@@ -758,7 +758,7 @@ class TestRotateCredentialMaxLength:
         """Issue #233: the rotation path rejects whitespace-only input too."""
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import _get_credential_service_or_503
+        from arc.api.routes.connectors import _get_credential_service_or_503
         from arc.main import app
 
         tenant, user, _ = seeded

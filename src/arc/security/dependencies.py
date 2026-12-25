@@ -135,7 +135,7 @@ async def get_trusted_tenant_context(
         HTTPException 403: for missing membership / cross-tenant access /
             missing tenant context (fail closed, no data leakage).
     """
-    from arc.api.controllers import app_context  # deferred: avoids import cycle
+    from arc.api.context import app_context  # deferred: avoids import cycle
 
     try:
         context = await app_context.tenant_context_service.create_tenant_context(

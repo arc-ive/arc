@@ -19,7 +19,7 @@ Security invariants under test:
 
 import uuid
 
-from arc.api.controllers import app_context
+from arc.api.context import app_context
 from arc.domain.models import Membership, Tenant, TenantContext, User, UserRole
 from arc.main import app
 from arc.security.dependencies import get_trusted_tenant_context

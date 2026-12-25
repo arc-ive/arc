@@ -20,7 +20,7 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from arc.api.controllers import app_context
+from arc.api.context import app_context
 from arc.db.connection import NotFoundError
 from arc.domain.models import (
     Membership,

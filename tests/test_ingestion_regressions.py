@@ -363,7 +363,9 @@ async def test_orphaned_events_are_swept_and_dead_letters_can_be_replayed(db, te
     await events.mark_dead_letter("orphan", tenant.id, "tool_denied")
 
     with pytest.raises(HTTPException):
-        await webhook_routes.process_webhook_event(tenant.id, "orphan", _context(tenant.id), pipeline)
+        await webhook_routes.process_webhook_event(
+            tenant.id, "orphan", _context(tenant.id), pipeline
+        )
     with pytest.raises(WebhookProcessingError):
         await pipeline.process(tenant.id, "orphan", replay_dead_letter=True)
     skills.execute.return_value = SimpleNamespace(

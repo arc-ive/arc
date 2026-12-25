@@ -20,7 +20,7 @@ from dataclasses import replace
 
 import pytest
 
-from arc.api.controllers import get_tool_service
+from arc.api.routes.tools import get_tool_service
 from arc.app import app as arc_app
 from arc.domain.models import (
     Membership,

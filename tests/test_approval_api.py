@@ -386,7 +386,7 @@ class TestCorruptRowControlledError:
     def _install_failing_service(self, method, exc):
         from unittest.mock import AsyncMock
 
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         mock = AsyncMock()
         setattr(mock, method, AsyncMock(side_effect=exc))
@@ -395,7 +395,7 @@ class TestCorruptRowControlledError:
         return previous
 
     def _restore_service(self, previous):
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         if previous is None:
             app_context.services._services.pop("human_approval_service", None)

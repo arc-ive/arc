@@ -427,7 +427,7 @@ class TestThroughTheApi:
     @staticmethod
     def _app_slack():
         """The fake Slack adapter the running application is wired to."""
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         service = app_context.services.get("external_action_service")
         assert service is not None, (

@@ -394,7 +394,7 @@ class Application:
             await self._seed_reference_data()
 
         # Register services in app context
-        from arc.api.controllers import app_context
+        from arc.api.context import app_context
 
         app_context.register_services(self.services)
 

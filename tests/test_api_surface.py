@@ -23,8 +23,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from arc.api.controllers import api_router
 from arc.api.dev_controllers import dev_router
+from arc.api.routes import api_router
 from arc.db.connection import NotFoundError
 from arc.domain.models import Membership, Tenant, User, UserRole
 from arc.repositories import MembershipRepository, TenantRepository, UserRepository
