@@ -35,6 +35,7 @@ ARC moves from a team project to a single maintainer.
 ### Fixed
 
 - A Skill title is no longer masked as if it were a person's name.
+- Ask Arc names the documents it used by their title. Uploaded documents showed a generated id.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.
 - A dead-lettered webhook event no longer stops the application from starting.
 - Approvals: the status filter and count cover every request, an expired request no longer blocks a new one, two people can

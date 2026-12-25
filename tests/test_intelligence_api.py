@@ -115,6 +115,7 @@ class TestIntelligenceHappyPath:
         # The deterministic provider cites exactly the approved context
         # item that was retrieved; the answer is attributable.
         assert any(f"{document['id']}#c" in citation for citation in body["citations"])
+        assert body["titles"][document["id"]] == document["provenance"]
         assert body["answer"] is not None
         assert body["answer"].startswith("Deterministic response")
 
