@@ -23,6 +23,7 @@ from arc.api.schemas import (
     UserCreateRequest,
 )
 from arc.db.connection import DatabaseError, DuplicateKeyError, NotFoundError
+from arc.db.scope import platform_scope
 from arc.domain.models import (
     Tenant,
     TenantContext,
@@ -75,15 +76,16 @@ async def get_authenticated_profile(
     protected request and remains the authorization authority.
     """
     role = authorization_service.role_for(principal.user_id)
-    memberships = await membership_service.get_memberships_for_user(principal.user_id)
 
     # Fetch the full user profile for email/display_name/avatar_url.
     # Falls back gracefully if user is not in the database (JWT-only flow).
     user = None
-    try:
-        user = await app_context.user_service.get_user(principal.user_id)
-    except NotFoundError:
-        pass
+    with platform_scope():  # their own memberships, in every company
+        memberships = await membership_service.get_memberships_for_user(principal.user_id)
+        try:
+            user = await app_context.user_service.get_user(principal.user_id)
+        except NotFoundError:
+            pass
 
     def permissions_of(of: Optional[ApplicationRole]) -> list[str]:
         return sorted(permission.value for permission in ROLE_PERMISSIONS.get(of, frozenset()))
@@ -606,9 +608,10 @@ async def get_tenants_for_user(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     params = PaginationParams.from_query(limit, offset)
-    tenants, total = await membership_service.get_tenants_for_user_paginated(
-        principal.user_id, params.limit, params.offset
-    )
+    with platform_scope():  # their own memberships, in every company
+        tenants, total = await membership_service.get_tenants_for_user_paginated(
+            principal.user_id, params.limit, params.offset
+        )
     return paginate(
         [
             {
