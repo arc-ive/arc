@@ -523,7 +523,8 @@ class PostgreSQLObservabilityRepository:
                     (id, tenant_id, request_id, agent_run_id, principal_id,
                      provider, model, input_tokens, output_tokens, total_tokens,
                      latency_ms, cost_usd, call_type, succeeded, created_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                        COALESCE($15, CURRENT_TIMESTAMP))
                 """,
                 record.id,
                 record.tenant_id,

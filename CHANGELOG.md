@@ -13,6 +13,10 @@ ARC moves from a team project to a single maintainer.
 
 ### Added
 
+- Draft skills from documents, tickets and messages (`POST /tenants/{id}/skill-extractions`). Every rule carries the exact words
+  it came from, and a person publishes or rejects the draft.
+- A changed document keeps its earlier versions, and a skill that quotes words no longer in a document is flagged for review.
+- Contradictions between documents are listed until a person resolves them with a note.
 - Cloudflare Workers AI for answers and embeddings (`workers_ai`), within its free daily allowance.
 - A used-up AI allowance gives a clear message and `429` instead of a failure without a reason.
 
@@ -30,6 +34,7 @@ ARC moves from a team project to a single maintainer.
 
 ### Fixed
 
+- AI usage records are stored again: each one was dropped because it had no time.
 - A Skill title is no longer masked as if it were a person's name.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.
 - A dead-lettered webhook event no longer stops the application from starting.

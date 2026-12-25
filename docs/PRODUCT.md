@@ -34,7 +34,7 @@ Status is what the code does today, not what is planned.
 | 9 | Incident response | Structured logs with request ids | Tracing, incidents, post-mortems, customer messages |
 | 10 | Metering and billing | API and model usage recorded per tenant | Metered features, Stripe |
 | 11 | Onboarding | Nothing | Self-serve setup, checklist, time to first value |
-| 12 | Company Brain | Document knowledge, hand-written skills, bounded agent, approvals | Extraction of processes and rules, executable skill logic, conflict and staleness detection, history |
+| 12 | Company Brain | Document knowledge and its versions, draft skills extracted with exact quotes, conflict and staleness detection, hand-written skills, bounded agent, approvals | Executable skill logic, measured extraction quality with real models |
 | 13 | Public case study | Nothing | Runbook: architecture, integrations, failures, lessons, metrics |
 
 ## Rules that do not bend

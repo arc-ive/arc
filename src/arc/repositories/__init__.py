@@ -279,6 +279,7 @@ class KnowledgeRepository(Protocol):
         embeddings: List[List[float]],
         expected_version: Optional[int] = None,
         expected_updated_at: Optional[datetime] = None,
+        changed_by: Optional[str] = None,
     ) -> KnowledgeDocument:
         """Apply an accepted content change to an existing logical document.
 
@@ -296,6 +297,16 @@ class KnowledgeRepository(Protocol):
         row raises ``NotFoundError``. ``expected_updated_at`` adds the same
         lock against metadata-only writes.
         """
+        ...
+
+    async def list_versions(
+        self, document_id: str, tenant_id: str, limit: int, offset: int
+    ) -> tuple:
+        """Versions of a document, newest first, and the total count."""
+        ...
+
+    async def get_version(self, document_id: str, tenant_id: str, version: int) -> dict:
+        """One version with its text. Raises ``NotFoundError`` when there is none."""
         ...
 
     async def update_document_metadata(
