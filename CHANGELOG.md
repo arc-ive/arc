@@ -18,8 +18,8 @@ ARC moves from a team project to a single maintainer.
 - Employees can use the agent's low-risk tools. Gated tools still need the full permission.
 - The language model is loaded once per process instead of once per service.
 - Connectors: one bad record no longer stops a sync, issues of two GitHub repositories no longer overwrite each other, Slack
-  finds channels past the first page, and the Linear query is valid. GitHub issues synced before this release are added again
-  under their new id, so delete the old copies after the first sync.
+  finds channels past the first page, and the Linear query is valid. GitHub issues get a new id on
+  the next sync, and the copy under the old id is archived.
 - Knowledge: two people editing a document at once no longer lose a change, and search fills its result limit in small tenants.
 - Webhooks: events stuck in `received` are recovered, failures a retry cannot fix go straight to `dead_letter`, and an operator
   can replay them.
