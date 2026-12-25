@@ -136,7 +136,7 @@ class TestConnectorServiceGet:
 
 
 class TestConnectorServiceList:
-    """Test list_connectors delegation."""
+    """Test connector listing delegation."""
 
     async def test_list_connectors_delegates_to_repo(self, service, connector_repo, tenant_context):
         """Test list_connectors calls repository with tenant_id from context."""
@@ -149,12 +149,14 @@ class TestConnectorServiceList:
                 target="#general",
             )
         ]
-        connector_repo.list_for_tenant.return_value = expected
+        connector_repo.list_for_tenant_paginated.return_value = (expected, 1)
 
-        result = await service.list_connectors(tenant_context)
+        result = await service.list_connectors_paginated(tenant_context, 50, 0)
 
-        assert result == expected
-        connector_repo.list_for_tenant.assert_called_once_with(tenant_context.tenant_id)
+        assert result == (expected, 1)
+        connector_repo.list_for_tenant_paginated.assert_called_once_with(
+            tenant_context.tenant_id, 50, 0
+        )
 
 
 class TestConnectorServiceDelete:
@@ -239,13 +241,13 @@ class TestConnectorServiceTenantIsolation:
             user_id="user-b",
             role=UserRole.MEMBER,
         )
-        connector_repo.list_for_tenant.return_value = []
+        connector_repo.list_for_tenant_paginated.return_value = ([], 0)
 
-        await service.list_connectors(ctx_a)
-        assert connector_repo.list_for_tenant.call_args[0] == ("tenant-A",)
+        await service.list_connectors_paginated(ctx_a, 50, 0)
+        assert connector_repo.list_for_tenant_paginated.call_args[0] == ("tenant-A", 50, 0)
 
-        await service.list_connectors(ctx_b)
-        assert connector_repo.list_for_tenant.call_args[0] == ("tenant-B",)
+        await service.list_connectors_paginated(ctx_b, 50, 0)
+        assert connector_repo.list_for_tenant_paginated.call_args[0] == ("tenant-B", 50, 0)
 
     async def test_delete_uses_context_tenant_id(self, service, connector_repo):
         """Test delete_connector passes context.tenant_id to repository."""

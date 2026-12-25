@@ -29,6 +29,7 @@ from arc.services.connector_providers.base import (
     ProviderResponseError,
     ProviderTransportError,
     ProviderValidationError,
+    parse_provider_json,
 )
 from arc.services.connector_providers.targets import assert_approved_provider_url
 
@@ -40,7 +41,11 @@ SLACK_CHAT_POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
 #: messages. Refuse rather than post something the caller did not write.
 SLACK_MAX_MESSAGE_CHARS = 3000
 
-_SLACK_CHANNEL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+_SLACK_CHANNEL_RE = re.compile(r"^[a-z0-9_][a-z0-9_-]{0,79}$")
+
+# shortcut: channel lookup stops after 20 pages (~4000 channels), raise it if a workspace is bigger
+_CHANNEL_PAGE_SIZE = 200
+_MAX_CHANNEL_PAGES = 20
 
 _DEFAULT_TIMEOUT = httpx.Timeout(10.0)
 
@@ -51,7 +56,8 @@ def validate_slack_target(target: str) -> str:
     """Validate a Slack connector target (channel name)."""
     if not target or not _SLACK_CHANNEL_RE.match(target):
         raise ProviderValidationError(
-            "Slack connector target must be a channel name (lowercase letters, digits, dashes)"
+            "Slack connector target must be a channel name "
+            "(lowercase letters, digits, dashes, underscores)"
         )
     return target
 
@@ -77,13 +83,14 @@ class SlackProviderAdapter:
         response = await self._request(
             "GET", SLACK_CONVERSATIONS_HISTORY_URL, headers=headers, params=params
         )
-        payload = response.json()
+        payload = parse_provider_json(response)
         _assert_slack_ok(payload)
         messages = payload.get("messages", [])
         records = [
             _parse_slack_message(message, target)
             for message in messages
-            if isinstance(message, dict)
+            # Image and file posts carry no text: there is nothing to ingest.
+            if isinstance(message, dict) and message.get("text")
         ]
         return ProviderFetchResult(provider=self.provider, records=records)
 
@@ -117,7 +124,7 @@ class SlackProviderAdapter:
             },
             json={"channel": channel_id, "text": action.body},
         )
-        payload = response.json()
+        payload = parse_provider_json(response)
         _assert_slack_ok(payload)
         ts = payload.get("ts")
         if not isinstance(ts, str) or not ts:
@@ -130,17 +137,26 @@ class SlackProviderAdapter:
 
     async def _resolve_channel_id(self, credential: ProviderCredential, target: str) -> str:
         headers = {"Authorization": f"Bearer {credential.token}"}
-        response = await self._request("GET", SLACK_CONVERSATIONS_LIST_URL, headers=headers)
-        payload = response.json()
-        _assert_slack_ok(payload)
-        channels = payload.get("channels", [])
-        if not isinstance(channels, list):
-            raise ProviderResponseError("Slack channels response must be a list")
-        for channel in channels:
-            if isinstance(channel, dict) and channel.get("name") == target:
-                channel_id = channel.get("id")
-                if isinstance(channel_id, str) and channel_id:
-                    return channel_id
+        params: Dict[str, Any] = {"limit": _CHANNEL_PAGE_SIZE}
+        for _ in range(_MAX_CHANNEL_PAGES):
+            response = await self._request(
+                "GET", SLACK_CONVERSATIONS_LIST_URL, headers=headers, params=params
+            )
+            payload = parse_provider_json(response)
+            _assert_slack_ok(payload)
+            channels = payload.get("channels", [])
+            if not isinstance(channels, list):
+                raise ProviderResponseError("Slack channels response must be a list")
+            for channel in channels:
+                if isinstance(channel, dict) and channel.get("name") == target:
+                    channel_id = channel.get("id")
+                    if isinstance(channel_id, str) and channel_id:
+                        return channel_id
+            metadata = payload.get("response_metadata")
+            cursor = metadata.get("next_cursor") if isinstance(metadata, dict) else None
+            if not cursor:
+                break
+            params = {**params, "cursor": cursor}
         raise ProviderValidationError(f"Slack channel '{target}' was not found")
 
     async def _request(self, method: str, url: str, **kwargs):

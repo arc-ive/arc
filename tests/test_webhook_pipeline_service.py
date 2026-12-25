@@ -114,9 +114,6 @@ class FakeRepository:
                 return e
         raise NotFoundError("missing")
 
-    async def list_for_tenant(self, tenant_id: str, limit: int = 50) -> List[WebhookEvent]:
-        return [e for e in self._events.values() if e.tenant_id == tenant_id][:limit]
-
     async def claim_for_processing(self, event_id: str, tenant_id: str) -> WebhookEvent:
         for e in self._events.values():
             if e.event_id == event_id and e.tenant_id == tenant_id:
@@ -159,22 +156,6 @@ class FakeRepository:
                 e.next_retry_at = next_retry_at
                 return
         raise NotFoundError(f"event '{event_id}' not found")
-
-    async def claim_for_retry(self, tenant_id: str, limit: int = 10) -> List[WebhookEvent]:
-        now = datetime.now(timezone.utc)
-        claimed = []
-        for e in self._events.values():
-            if (
-                e.tenant_id == tenant_id
-                and e.status is WebhookEventStatus.RETRYING
-                and e.next_retry_at is not None
-                and e.next_retry_at <= now
-            ):
-                e.status = WebhookEventStatus.PROCESSING
-                claimed.append(e)
-                if len(claimed) >= limit:
-                    break
-        return claimed
 
     async def claim_single_for_retry(self, event_id: str, tenant_id: str) -> Optional[WebhookEvent]:
         now = datetime.now(timezone.utc)
@@ -525,7 +506,7 @@ async def test_process_skill_execution_denied():
 
 @pytest.mark.asyncio
 async def test_process_skill_execution_precondition_failed():
-    """precondition_failed is a transient failure — schedules a retry."""
+    """The conditions come from fixed configuration, so a retry cannot help."""
     action = WebhookActionConfig(
         type="skill",
         skill_id="skill-1",
@@ -538,13 +519,11 @@ async def test_process_skill_execution_precondition_failed():
     event = _make_event("tenant-1")
     await repo.create(event)
 
-    response = await svc.process("tenant-1", event.event_id)
-
-    assert response["status"] == "retrying"
-    assert response["retry_count"] == 1
+    with pytest.raises(WebhookProcessingError):
+        await svc.process("tenant-1", event.event_id)
 
     stored = await repo.get_by_event_id(event.event_id, "tenant-1")
-    assert stored.status is WebhookEventStatus.RETRYING
+    assert stored.status is WebhookEventStatus.DEAD_LETTER
 
 
 # --- Skill execution raises exception ---
@@ -771,7 +750,7 @@ def test_is_transient_failure():
     """Downstream and internal errors are transient; config/action/auth errors are not."""
     assert is_transient_failure("downstream_execution_error") is True
     assert is_transient_failure("pipeline_internal_error") is True
-    assert is_transient_failure("precondition_failed") is True
+    assert is_transient_failure("precondition_failed") is False
     assert is_transient_failure("no_action_configured") is False
     assert is_transient_failure("unknown_action_type") is False
     assert is_transient_failure("configuration_error") is False
@@ -985,34 +964,6 @@ async def test_unexpected_exception_retries_when_transient():
 
     stored = await repo.get_by_event_id(event.event_id, "tenant-1")
     assert stored.status is WebhookEventStatus.RETRYING
-
-
-@pytest.mark.asyncio
-async def test_claim_for_retry_returns_eligible_events():
-    """claim_for_retry returns events whose next_retry_at has passed."""
-    svc, repo = _build_service()
-
-    event = _make_event("tenant-1", status=WebhookEventStatus.RETRYING, retry_count=1)
-    event.next_retry_at = datetime.now(timezone.utc) - timedelta(seconds=10)
-    await repo.create(event)
-
-    claimed = await repo.claim_for_retry("tenant-1")
-    assert len(claimed) == 1
-    assert claimed[0].event_id == event.event_id
-    assert claimed[0].status is WebhookEventStatus.PROCESSING
-
-
-@pytest.mark.asyncio
-async def test_claim_for_retry_skips_future_events():
-    """claim_for_retry skips events whose next_retry_at is in the future."""
-    svc, repo = _build_service()
-
-    event = _make_event("tenant-1", status=WebhookEventStatus.RETRYING, retry_count=1)
-    event.next_retry_at = datetime.now(timezone.utc) + timedelta(hours=1)
-    await repo.create(event)
-
-    claimed = await repo.claim_for_retry("tenant-1")
-    assert len(claimed) == 0
 
 
 # --- C1: Single retry claim ---

@@ -713,14 +713,14 @@ class TestConnectorSyncMetadataPersistence:
         first = await knowledge_repo.list_for_tenant(tenant.id)
         assert len(first) == 3
         assert {doc.external_id for doc in first} == {
-            "github:github-issue-101",
-            "github:github-issue-102",
-            "github:github-issue-103",
+            "github:github-issue-example/acme#101",
+            "github:github-issue-example/acme#102",
+            "github:github-issue-example/acme#103",
         }
         assert {doc.provenance for doc in first} == {
-            "connector:github:github-issue-101",
-            "connector:github:github-issue-102",
-            "connector:github:github-issue-103",
+            "connector:github:github-issue-example/acme#101",
+            "connector:github:github-issue-example/acme#102",
+            "connector:github:github-issue-example/acme#103",
         }
         assert all(doc.version == 1 for doc in first)
 

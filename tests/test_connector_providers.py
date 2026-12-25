@@ -272,7 +272,7 @@ class TestGitHubAdapter:
             "example/acme",
         )
         assert len(result.records) == 1
-        assert result.records[0].source_id == "github-issue-42"
+        assert result.records[0].source_id == "github-issue-example/acme#42"
         assert result.records[0].title == "Fix bug"
         assert "Details here" in result.records[0].content
 
@@ -567,17 +567,15 @@ class TestLinearAdapter:
                 200,
                 json={
                     "data": {
-                        "team": {
-                            "issues": {
-                                "nodes": [
-                                    {
-                                        "identifier": "ABC-1",
-                                        "title": "Fix bug",
-                                        "description": "Details",
-                                        "url": "https://linear.app/x/issue/ABC-1",
-                                    }
-                                ]
-                            }
+                        "issues": {
+                            "nodes": [
+                                {
+                                    "identifier": "ABC-1",
+                                    "title": "Fix bug",
+                                    "description": "Details",
+                                    "url": "https://linear.app/x/issue/ABC-1",
+                                }
+                            ]
                         }
                     }
                 },
@@ -896,7 +894,7 @@ class TestGitHubMetadataMapping:
         assert not hasattr(record, "labels")
         assert not hasattr(record, "state")
         # Required content shape is unchanged.
-        assert record.source_id == "github-issue-7"
+        assert record.source_id == "github-issue-example/acme#7"
         assert record.content == "Issue #7: Fix flake\n\nDetails"
 
     async def test_absent_user_degrades_to_none(self):

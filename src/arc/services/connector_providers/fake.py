@@ -22,7 +22,10 @@ from arc.services.connector_providers.base import (
     ProviderTransportError,
     ProviderValidationError,
 )
-from arc.services.connector_providers.github import validate_github_target
+from arc.services.connector_providers.github import (
+    github_issue_source_id,
+    validate_github_target,
+)
 from arc.services.connector_providers.linear import validate_linear_target
 from arc.services.connector_providers.slack import (
     SLACK_MAX_MESSAGE_CHARS,
@@ -78,7 +81,8 @@ class FakeGitHubProvider(_FakeAdapter):
         # shapes, so fake/live parity holds field for field.
         records = [
             ProviderRecord(
-                source_id="github-issue-101",
+                source_id=github_issue_source_id(target, 101),
+                legacy_source_id="github-issue-101",
                 title="Fix tenant isolation regression",
                 content=(
                     "Issue #101: Fix tenant isolation regression\n\n"
@@ -91,7 +95,8 @@ class FakeGitHubProvider(_FakeAdapter):
                 container_id=target,
             ),
             ProviderRecord(
-                source_id="github-issue-102",
+                source_id=github_issue_source_id(target, 102),
+                legacy_source_id="github-issue-102",
                 title="Handle provider rate limits",
                 content=(
                     "Issue #102: Handle provider rate limits\n\n"
@@ -104,7 +109,8 @@ class FakeGitHubProvider(_FakeAdapter):
                 container_id=target,
             ),
             ProviderRecord(
-                source_id="github-issue-103",
+                source_id=github_issue_source_id(target, 103),
+                legacy_source_id="github-issue-103",
                 title="Onboard new support engineer",
                 content=(
                     "Issue #103: Onboard new support engineer\n\n"

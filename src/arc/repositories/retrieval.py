@@ -23,6 +23,8 @@ application layer, never from an arbitrary request payload.
 
 from typing import List, Optional
 
+import asyncpg
+
 from arc.db.connection import ArcDatabase
 from arc.domain.models import KnowledgeChunk, KnowledgeMatch, KnowledgeSource
 
@@ -30,6 +32,42 @@ from arc.domain.models import KnowledgeChunk, KnowledgeMatch, KnowledgeSource
 def _vector_to_text(vector: List[float]) -> str:
     """Encode a Python vector as pgvector text input (e.g. ``[0.1,0.2]``)."""
     return "[" + ",".join(repr(float(value)) for value in vector) + "]"
+
+
+async def insert_chunks(
+    conn: asyncpg.Connection,
+    chunks: List[KnowledgeChunk],
+    embeddings: List[List[float]],
+) -> None:
+    """Insert one prepared chunk set inside an open transaction."""
+    for chunk, embedding in zip(chunks, embeddings):
+        await conn.execute(
+            """
+            INSERT INTO knowledge_chunks (
+                id, document_id, tenant_id, content, sequence,
+                embedding, search_vector, created_at, embedding_model
+            )
+            VALUES ($1, $2, $3, $4, $5, $6::vector,
+                    to_tsvector('english', $4), $7, $8)
+            """,
+            chunk.id,
+            chunk.document_id,
+            chunk.tenant_id,
+            chunk.content,
+            chunk.sequence,
+            _vector_to_text(embedding),
+            chunk.created_at,
+            chunk.embedding_model,
+        )
+
+
+# pgvector filters by tenant after the HNSW scan, so keep scanning until the limit is filled.
+# The setting exists from pgvector 0.8 and is transaction-local.
+_ITERATIVE_SCAN_SQL = """
+    SELECT set_config('hnsw.iterative_scan', 'strict_order', true)
+    FROM pg_extension
+    WHERE extname = 'vector' AND string_to_array(extversion, '.')::int[] >= '{0,8}'
+"""
 
 
 class PostgreSQLKnowledgeChunkRepository:
@@ -56,24 +94,7 @@ class PostgreSQLKnowledgeChunkRepository:
             raise ValueError("All chunks in a batch must belong to the same tenant")
 
         async with self.db.transaction() as conn:
-            for chunk, embedding in zip(chunks, embeddings):
-                await conn.execute(
-                    """
-                    INSERT INTO knowledge_chunks (
-                        id, document_id, tenant_id, content, sequence,
-                        embedding, search_vector, created_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6::vector,
-                            to_tsvector('english', $4), $7)
-                    """,
-                    chunk.id,
-                    chunk.document_id,
-                    chunk.tenant_id,
-                    chunk.content,
-                    chunk.sequence,
-                    _vector_to_text(embedding),
-                    chunk.created_at,
-                )
+            await insert_chunks(conn, chunks, embeddings)
         return chunks
 
     async def search(
@@ -82,6 +103,7 @@ class PostgreSQLKnowledgeChunkRepository:
         query_embedding: List[float],
         limit: int = 5,
         source_type: Optional[KnowledgeSource] = None,
+        embedding_model: Optional[str] = None,
     ) -> List[KnowledgeMatch]:
         """Return tenant-scoped chunk matches ordered by similarity.
 
@@ -96,62 +118,37 @@ class PostgreSQLKnowledgeChunkRepository:
         if limit < 1:
             raise ValueError("Search limit must be a positive integer")
 
+        params = [tenant_id, _vector_to_text(query_embedding), limit, embedding_model]
+        source_filter = ""
         if source_type is not None:
-            sql = """
-                SELECT c.id AS chunk_id,
-                       c.document_id,
-                       c.tenant_id,
-                       c.content,
-                       c.sequence,
-                       d.source,
-                       d.provenance,
-                       d.version,
-                       d.external_id,
-                       1 - (c.embedding <=> $2::vector) AS similarity
-                FROM knowledge_chunks c
-                JOIN knowledge_documents d
-                  ON d.id = c.document_id AND d.tenant_id = c.tenant_id
-                WHERE c.tenant_id = $1
-                  AND d.status = 'active'
-                  AND d.source = $4
-                ORDER BY c.embedding <=> $2::vector
-                LIMIT $3
-                """
-            params = (
-                tenant_id,
-                _vector_to_text(query_embedding),
-                limit,
-                source_type.value,
-            )
-        else:
-            sql = """
-                SELECT c.id AS chunk_id,
-                       c.document_id,
-                       c.tenant_id,
-                       c.content,
-                       c.sequence,
-                       d.source,
-                       d.provenance,
-                       d.version,
-                       d.external_id,
-                       1 - (c.embedding <=> $2::vector) AS similarity
-                FROM knowledge_chunks c
-                JOIN knowledge_documents d
-                  ON d.id = c.document_id AND d.tenant_id = c.tenant_id
-                WHERE c.tenant_id = $1
-                  -- ADR-003 lifecycle: archived documents are retained for
-                  -- recovery but are never a retrieval source.
-                  AND d.status = 'active'
-                ORDER BY c.embedding <=> $2::vector
-                LIMIT $3
-                """
-            params = (
-                tenant_id,
-                _vector_to_text(query_embedding),
-                limit,
-            )
+            source_filter = "AND d.source = $5"
+            params.append(source_type.value)
+        sql = f"""
+            SELECT c.id AS chunk_id,
+                   c.document_id,
+                   c.tenant_id,
+                   c.content,
+                   c.sequence,
+                   d.source,
+                   d.provenance,
+                   d.version,
+                   d.external_id,
+                   1 - (c.embedding <=> $2::vector) AS similarity
+            FROM knowledge_chunks c
+            JOIN knowledge_documents d
+              ON d.id = c.document_id AND d.tenant_id = c.tenant_id
+            WHERE c.tenant_id = $1
+              -- ADR-003 lifecycle: archived documents are retained for
+              -- recovery but are never a retrieval source.
+              AND d.status = 'active'
+              AND ($4::text IS NULL OR c.embedding_model IS NULL OR c.embedding_model = $4)
+              {source_filter}
+            ORDER BY c.embedding <=> $2::vector
+            LIMIT $3
+            """
 
-        async with self.db._connection_pool.acquire() as conn:
+        async with self.db._connection_pool.acquire() as conn, conn.transaction():
+            await conn.execute(_ITERATIVE_SCAN_SQL)
             rows = await conn.fetch(sql, *params)
             return [
                 KnowledgeMatch(
@@ -169,6 +166,14 @@ class PostgreSQLKnowledgeChunkRepository:
                 )
                 for row in rows
             ]
+
+    async def label_unlabelled_chunks(self, embedding_model: str) -> None:
+        """Record the current model on chunks stored before models were tracked."""
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                "UPDATE knowledge_chunks SET embedding_model = $1 WHERE embedding_model IS NULL",
+                embedding_model,
+            )
 
     async def lexical_search(
         self,

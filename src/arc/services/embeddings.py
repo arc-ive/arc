@@ -178,6 +178,8 @@ class DeterministicEmbeddingProvider:
     This is NOT a semantic model and is never a production provider.
     """
 
+    model_name = "deterministic"
+
     def __init__(self, dimensions: int = EMBEDDING_DIMENSIONS):
         if dimensions < 1:
             raise ValueError("dimensions must be a positive integer")
@@ -228,6 +230,7 @@ class OpenAIEmbeddingProvider:
         if dimensions < 1:
             raise ValueError("dimensions must be a positive integer")
         self._model = model
+        self.model_name = model
         self._dimensions = dimensions
         self._timeout = timeout
 

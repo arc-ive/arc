@@ -42,6 +42,7 @@ from arc.services.external_actions import ExternalActionService
 from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import build_llm_provider, get_llm_settings
+from arc.services.llm_pricing import get_pricing_config
 from arc.services.observability import ObservabilityService
 from arc.services.ocr import build_ocr_provider
 from arc.services.pii import PiiGuardService
@@ -196,6 +197,12 @@ class Application:
             embedding_provider=build_embedding_provider(get_embedding_settings()),
         )
         self.services["retrieval_service"] = retrieval_service
+        # Chunks stored before models were recorded are taken to be from the configured one.
+        await self.repositories["knowledge_chunk"].label_unlabelled_chunks(
+            retrieval_service.embedding_model
+        )
+        # Report a bad LLM_PRICING_JSON at startup rather than after a paid model call.
+        get_pricing_config()
         pii_guard = PiiGuardService()
         self.services["knowledge_service"] = KnowledgeService(
             self.repositories["knowledge"], pii_guard=pii_guard, indexer=retrieval_service

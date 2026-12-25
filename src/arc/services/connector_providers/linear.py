@@ -21,6 +21,7 @@ from arc.services.connector_providers.base import (
     ProviderResponseError,
     ProviderTransportError,
     ProviderValidationError,
+    parse_provider_json,
 )
 from arc.services.connector_providers.targets import assert_approved_provider_url
 
@@ -32,14 +33,16 @@ _DEFAULT_TIMEOUT = httpx.Timeout(10.0)
 
 _TEAM_ISSUES_QUERY = """
 query TeamIssues($teamKey: String!, $first: Int!) {
-  team(key: $teamKey) {
-    issues(first: $first, orderBy: updatedAt) {
-      nodes {
-        identifier
-        title
-        description
-        url
-      }
+  issues(
+    first: $first
+    orderBy: updatedAt
+    filter: { team: { key: { eqIgnoreCase: $teamKey } } }
+  ) {
+    nodes {
+      identifier
+      title
+      description
+      url
     }
   }
 }
@@ -79,7 +82,7 @@ class LinearProviderAdapter:
             "variables": {"teamKey": target, "first": max(1, min(int(limit), 100))},
         }
         response = await self._request("POST", LINEAR_GRAPHQL_URL, headers=headers, json=body)
-        payload = response.json()
+        payload = parse_provider_json(response)
         return ProviderFetchResult(provider=self.provider, records=_parse_linear_issues(payload))
 
     async def _request(self, method: str, url: str, **kwargs):
@@ -119,10 +122,7 @@ def _parse_linear_issues(payload: Any) -> List[ProviderRecord]:
     data = payload.get("data")
     if not isinstance(data, dict):
         raise ProviderResponseError("Linear response is missing data")
-    team = data.get("team")
-    if not isinstance(team, dict):
-        raise ProviderResponseError("Linear team is missing from the response")
-    issues = team.get("issues", {})
+    issues = data.get("issues")
     if not isinstance(issues, dict):
         raise ProviderResponseError("Linear issues must be an object")
     nodes = issues.get("nodes")

@@ -161,6 +161,7 @@ from arc.services.intelligence import UnifiedIntelligenceService
 from arc.services.knowledge import KnowledgeService
 from arc.services.llm import LlmError
 from arc.services.observability import MAX_WINDOW_HOURS, ObservabilityService
+from arc.services.ocr import get_ocr_settings
 from arc.services.pii import PiiGuardError
 from arc.services.retrieval import RetrievalService
 from arc.services.skill_execution import SkillExecutionService
@@ -1564,7 +1565,11 @@ async def upload_knowledge_document(
         # twenty-page scan takes seconds per page and would stall every
         # other request on this worker for the duration.
         extracted = await run_in_threadpool(
-            extract_document, data, file.filename, app_context.ocr_provider
+            extract_document,
+            data,
+            file.filename,
+            app_context.ocr_provider,
+            get_ocr_settings()["max_pages"],
         )
     except FileTooLargeError as exc:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc))
@@ -2557,13 +2562,17 @@ async def process_webhook_event(
     Atomically claims the event (received -> processing), resolves the
     configured downstream Skill action, and executes it through the
     existing SkillExecutionService. On success the event transitions
-    to ``processed``; on any failure it transitions to ``failed`` with
-    a safe error category. At most one caller can claim a given event.
+    to ``processed``; on failure it transitions to ``failed``,
+    ``retrying`` or ``dead_letter`` with a safe error category. At most
+    one caller can claim a given event. Calling this for a
+    ``dead_letter`` event replays it with a fresh retry budget.
     """
     _require_path_tenant_matches_context(tenant_id, context)
 
     try:
-        result = await webhook_pipeline_service.process(tenant_id, event_id)
+        result = await webhook_pipeline_service.process(
+            tenant_id, event_id, replay_dead_letter=True
+        )
     except NotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

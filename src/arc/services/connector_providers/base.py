@@ -9,7 +9,7 @@ controlled errors. Credentials are never serialized or logged.
 """
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Protocol
+from typing import Any, List, Optional, Protocol
 
 from arc.domain.models import ConnectorProvider
 
@@ -36,6 +36,14 @@ class ProviderTransportError(ProviderError):
 
 class ProviderResponseError(ProviderError):
     """Raised when the provider returns an unexpected or malformed response."""
+
+
+def parse_provider_json(response: Any) -> Any:
+    """Decode a provider reply, failing closed as a controlled error when it is not JSON."""
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise ProviderResponseError("Provider returned a non-JSON response") from exc
 
 
 @dataclass(frozen=True)
@@ -108,6 +116,8 @@ class ProviderRecord:
     external_updated_at: Optional[str] = None
     parent_source_id: Optional[str] = None
     container_id: Optional[str] = None
+    #: An earlier ``source_id`` of this same record, so its old document can be retired.
+    legacy_source_id: Optional[str] = None
 
     def __post_init__(self):
         if not self.source_id:

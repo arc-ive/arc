@@ -278,7 +278,7 @@ class TestRetrievalServiceEndToEnd:
 
         prepared = await service.prepare_index(context, seeded_document)
         assert prepared is not None
-        await service.persist_index(prepared)
+        await service.chunk_repo.create_many(prepared.chunks, prepared.embeddings)
 
         matches = await service.search(context, "remote work", limit=5)
         assert len(matches) == 1
@@ -309,7 +309,7 @@ class TestRetrievalServiceEndToEnd:
         )
 
         prepared = await service.prepare_index(context_a, doc_a)
-        await service.persist_index(prepared)
+        await service.chunk_repo.create_many(prepared.chunks, prepared.embeddings)
 
         matches_a = await service.search(context_a, "secret strategy", limit=5)
         matches_b = await service.search(context_b, "secret strategy", limit=5)
@@ -645,7 +645,7 @@ class TestLexicalSearchEndToEnd:
 
         prepared = await service.prepare_index(context, seeded_document)
         assert prepared is not None
-        await service.persist_index(prepared)
+        await service.chunk_repo.create_many(prepared.chunks, prepared.embeddings)
 
         matches = await service.lexical_search(context, "remote work", limit=5)
         assert len(matches) == 1
@@ -680,7 +680,7 @@ class TestLexicalSearchEndToEnd:
         )
 
         prepared = await service.prepare_index(context, seeded_document)
-        await service.persist_index(prepared)
+        await service.chunk_repo.create_many(prepared.chunks, prepared.embeddings)
 
         # Reset tracker after prepare_index (which legitimately uses embeddings)
         tracker.called = False

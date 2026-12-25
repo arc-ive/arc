@@ -21,6 +21,7 @@ from arc.services.connector_providers.base import (
     ProviderResponseError,
     ProviderTransportError,
     ProviderValidationError,
+    parse_provider_json,
 )
 from arc.services.connector_providers.targets import assert_approved_provider_url
 
@@ -36,6 +37,11 @@ def validate_github_target(target: str) -> str:
     if not target or not _GITHUB_TARGET_RE.match(target):
         raise ProviderValidationError("GitHub connector target must be 'owner/repo'")
     return target
+
+
+def github_issue_source_id(repository: str, number: object) -> str:
+    """Issue numbers repeat across repositories, and repository names ignore case."""
+    return f"github-issue-{repository.lower()}#{number}"
 
 
 class GitHubProviderAdapter:
@@ -61,7 +67,8 @@ class GitHubProviderAdapter:
         params: Dict[str, Any] = {"state": "all", "per_page": max(1, min(int(limit), 100))}
         response = await self._request("GET", url, headers=headers, params=params)
         return ProviderFetchResult(
-            provider=self.provider, records=_parse_github_issues(response.json(), target)
+            provider=self.provider,
+            records=_parse_github_issues(parse_provider_json(response), target),
         )
 
     async def _request(self, method: str, url: str, **kwargs):
@@ -121,7 +128,8 @@ def _parse_github_issues(payload: Any, container: str) -> List[ProviderRecord]:
         try:
             records.append(
                 ProviderRecord(
-                    source_id=f"github-issue-{number}",
+                    source_id=github_issue_source_id(container, number),
+                    legacy_source_id=f"github-issue-{number}",
                     title=title,
                     content=content,
                     url=str(html_url) if html_url else None,

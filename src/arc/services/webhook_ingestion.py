@@ -198,10 +198,6 @@ class WebhookIngestionService:
         """
         return await self._repository.get_by_event_id(event_id, tenant_id)
 
-    async def list_events(self, context: TenantContext, limit: int = 50) -> list:
-        """List recent events for the caller's trusted tenant."""
-        return await self._repository.list_for_tenant(context.tenant_id, limit)
-
     async def list_events_paginated(self, context: TenantContext, limit: int, offset: int) -> tuple:
         """List events with LIMIT/OFFSET and total count."""
         return await self._repository.list_for_tenant_paginated(context.tenant_id, limit, offset)
