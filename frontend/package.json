@@ -31,6 +31,7 @@
   "devDependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource/special-gothic-expanded-one": "^5.3.1",
     "@playwright/test": "^1.63.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "jsdom": "^30.1.1",
     "oxlint": "^1.85.0",
+    "smooothy": "^0.0.35",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"
   },

@@ -1,4 +1,4 @@
-import './fonts.css'
+import './label.css'
 
 export { StartPage } from './StartPage.jsx'
 export { AskPage } from './AskPage.jsx'

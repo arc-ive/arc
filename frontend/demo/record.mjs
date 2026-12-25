@@ -127,8 +127,9 @@ async function verify(browser) {
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true })
 
 const provider = setting('LLM_PROVIDER')
-const modelName = setting('LLM_MODEL')
-const model = { fake: !provider || provider === 'deterministic' || !modelName }
+// Workers AI may leave the model blank and use its default.
+const modelName = setting('LLM_MODEL') || `${provider} default`
+const model = { fake: !provider || provider === 'deterministic' }
 
 const vite = await createServer({
   root,
