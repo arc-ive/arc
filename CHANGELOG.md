@@ -21,7 +21,8 @@ ARC moves from a team project to a single maintainer.
 - A changed document keeps its earlier versions, and a skill that quotes words no longer in a document is flagged for review.
 - Contradictions between documents are listed until a person resolves them with a note.
 - Cloudflare Workers AI for answers and embeddings (`workers_ai`), within its free daily allowance.
-- A used-up AI allowance gives a clear message and `429` instead of a failure without a reason.
+- A used-up AI allowance gives a clear message and `429` instead of a failure without a reason. An upload that meets it
+  continues after the reset.
 
 ### Breaking
 
@@ -39,6 +40,7 @@ ARC moves from a team project to a single maintainer.
 
 - AI usage records are stored again: each one was dropped because it had no time.
 - A Skill title is no longer masked as if it were a person's name.
+- Ask Arc names the documents it used by their title. Uploaded documents showed a generated id.
 - Model, embedding, PII and sign-in key calls no longer block other requests while they run.
 - A dead-lettered webhook event no longer stops the application from starting.
 - Approvals: the status filter and count cover every request, an expired request no longer blocks a new one, two people can
@@ -51,6 +53,8 @@ ARC moves from a team project to a single maintainer.
 - Knowledge: two people editing a document at once no longer lose a change, and search fills its result limit in small tenants.
 - Webhooks: events stuck in `received` are recovered, failures a retry cannot fix go straight to `dead_letter`, and an operator
   can replay them.
+- Web app: one crashed page no longer blanks the whole app, document lists show readable text instead of Markdown, and the
+  header shows a name instead of a user id.
 - Web app: dialogs keep focus while typing, lists load past the first page, buttons follow the caller's permissions, and
   creating a skill, searching and suspending a tenant give clear feedback.
 

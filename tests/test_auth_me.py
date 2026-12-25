@@ -80,7 +80,7 @@ async def test_me_lists_persisted_memberships(
     body = response.json()
     assert body["user_id"] == user.id
     assert body["email"] == user.email
-    assert body["display_name"] == user.display_name
+    assert body["display_name"] == user.username  # no display name of their own
     assert body["avatar_url"] == user.avatar_url
     assert len(body["memberships"]) >= 1
     matching = [m for m in body["memberships"] if m["tenant_id"] == tenant.id]

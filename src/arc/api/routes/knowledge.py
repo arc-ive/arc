@@ -152,7 +152,7 @@ async def search_knowledge(
 def _intelligence_answer_response(answer: IntelligenceAnswer) -> Dict[str, Any]:
     """Serialize an IntelligenceAnswer for API responses.
 
-    Only the answer text, citation references, and retrieval metadata are
+    Only the answer text, citations with their titles, and retrieval metadata are
     exposed. The LLM's raw prompt is never exposed, and no security
     internals (prompt construction, provider identity, error details) are
     included.
@@ -164,6 +164,7 @@ def _intelligence_answer_response(answer: IntelligenceAnswer) -> Dict[str, Any]:
         "query": answer.query,
         "answer": answer.answer,
         "citations": answer.citations,
+        "titles": answer.titles,
         "retrieval_method": answer.retrieval_method.value,
         "context_used": answer.context_used,
         "tool_executions": answer.tool_executions,

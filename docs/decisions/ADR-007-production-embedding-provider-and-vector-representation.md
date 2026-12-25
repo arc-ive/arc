@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed
+Accepted, then changed in December 2026: vectors have 1024 dimensions, so that the free `bge-m3` model on Workers AI and OpenAI's
+model fit the same column. The rest of this record describes the original decision.
 
 ## Date
 
